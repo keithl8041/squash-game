@@ -56,7 +56,7 @@ export interface Launch {
 
 const W = COURT.width;
 const MAX_SPEED = 26;
-const LOB_APEX = 4.3;
+const LOB_APEX = 5.0;
 
 export function isOnLeft(x: number): boolean {
   return x < W / 2;

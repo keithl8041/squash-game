@@ -78,7 +78,7 @@ export class MatchSim {
       separatePlayers(p0, p1);
       for (const p of this.players) {
         const live = this.state === 'rally' && this.referee.canHit(p.id);
-        const hit = p.hitCheck(dt, intents[p.id], this.ball, live);
+        const hit = p.hitCheck(intents[p.id], this.ball, live);
         if (hit) out.push(this.strike(p, hit));
       }
     }
@@ -130,7 +130,7 @@ export class MatchSim {
     this.ball.held = false;
     this.launch('serve', 1);
     this.referee.onStrike(p.id, true);
-    p.swing(this.ball.x >= p.x ? 1 : -1);
+    p.startSwing('serve', this.ball.x >= p.x ? 1 : -1, this.ball.y);
     p.recovering = true;
     this.lastStriker = p.id;
     this.state = 'rally';
@@ -146,8 +146,7 @@ export class MatchSim {
     opp.stats.chances++;
     if (distToT(opp.x, opp.z) <= T_RADIUS) {
       opp.stats.onT++;
-      opp.readyTimer = 0.6;
-      opp.readyReach = true;
+      opp.grantReady();
     }
     p.readyReach = false;
     p.recovering = true;
@@ -175,7 +174,7 @@ export class MatchSim {
     this.stateTimer = POINT_PAUSE + (outcome.gameWon ? GAME_PAUSE_EXTRA : 0);
     for (const p of this.players) {
       p.recovering = false;
-      p.buffer = null;
+      if (p.isPreparing()) p.anim = null;
     }
     return { type: 'rallyEnd', result, outcome, at };
   }

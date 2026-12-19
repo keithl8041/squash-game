@@ -152,6 +152,35 @@ Fading marks where the ball hits walls and floor; floating shot labels ("DRIVE",
 
 ---
 
+## Epic: Telegraphing & player art
+
+### ART-001 — Commit shot at press + visible backswing `done`
+The press locks in button and direction. Preparation (the backswing) shows until contact, up to 0.4 s, then the swing, or a whiff if the ball never arrives. This also removes the accidental-boast problem when running back (CTL-004): the direction only matters at the moment of the press.
+
+### ART-002 — Procedural 3D placeholder rig `done`
+`src/render/rig.ts`: keyframed poses (prep / contact / follow) per shot family, forehand and backhand, with two-bone IK for arms and legs. Drawn in 3D through the game camera, with a racket face that shows open or closed.
+
+### ART-003 — Pose Lab `done`
+Title → `L`. Loops every shot at near and far court, with freeze-frames (1/2/3), slow-mo and a run cycle. Used for tuning and as the reference for the art.
+
+### ART-004 — CPU reads the telegraph `done`
+`CpuSkill.read` (0 on blue → 0.85 on double yellow) is the chance the CPU reads your preparation, drifts toward where the shot is going and reacts faster.
+
+### ART-005 — Pose tuning pass `todo`
+Playtest whether each preparation is readable in real matches; adjust `SHOT_POSES`. Consider lengthening the telegraph (CPU `PRESS_LEAD`, human press window).
+
+### ART-006 — Choose art route `todo`
+glTF 3D model in the game (recommended) vs pre-rendered sprites. See `ART_BRIEF.md` §4.
+
+### ART-007 — Blender character + animations `todo`
+Per `ART_BRIEF.md`: Quaternius model → Mixamo rig → keyed shot clips (8 shots × fore/back × prep/swing).
+
+### ART-008 — Integrate player art `todo`
+Route A: three.js layer that shares the camera, plays glTF clips driven by `Player.anim` and blends by the same timeline. Route B: sprite atlas loader, picking elevation and facing.
+
+### ART-009 — Disguise / hold mechanic `later`
+Hold the shot button to delay the swing out of a neutral preparation. Rewards reading and disguise.
+
 ## Epic: Release
 
 ### REL-001 — Cloudflare Pages deploy `todo`
@@ -185,7 +214,6 @@ Measure rally pace against real latency. Compare input delay + lockstep, rollbac
 - **PAD-001** Gamepad support (Gamepad API) `later`
 - **RUL-004** Lets and strokes (interference) `later`
 - **RUL-005** Full serve rules (landing in the back quarter, foot faults) `later`
-- **SPR-001** Sprite or pixel-art characters and an art pass `later`
 - **MOB-001** Touch controls for mobile `later`
 - **PRG-001** Progression: beat each ball level to unlock the next `later`
 - **CPU-004** CPU personalities (retriever, attacker, lobber) `later`

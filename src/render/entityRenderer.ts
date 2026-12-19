@@ -1,13 +1,13 @@
 import type { Camera } from '../engine/camera';
 import { ellipse, line, text } from '../engine/draw';
 import { lerp } from '../engine/math';
+import { drawRig, labelAnchor } from './rig';
 import type { Ball } from '../game/ball';
 import type { BallType } from '../game/ballTypes';
 import { T_POS, distToT } from '../game/court';
 import { PLAYER, type Player } from '../game/player';
 
 const BALL_VIS_RADIUS = 0.055;
-const SKIN = '#f1c9a5';
 const FLOOR_SQUASH = 0.38;
 
 export interface PlayerView {
@@ -78,45 +78,18 @@ export function drawPlayer(ctx: CanvasRenderingContext2D, cam: Camera, v: Player
   ctx.save();
   if (fade) ctx.globalAlpha = 0.72;
 
+  if (p.burstT >= 0) drawBurst(ctx, cam, p, x, z);
   if (p.readyTimer > 0 || p.readyReach) {
     const glow = p.readyTimer > 0 ? 0.9 : 0.45;
     ellipse(ctx, feet.x, feet.y, 0.5 * s, 0.5 * s * FLOOR_SQUASH, undefined, `rgba(120,255,170,${glow})`, 3);
   }
 
-  // Legs
-  const stride = Math.sin(p.runPhase * Math.PI) * Math.min(1, p.speed() / 2) * 0.22;
-  const hip = cam.project(x, 0.9, z);
-  for (const side of [-1, 1]) {
-    const foot = cam.project(x + side * 0.12, 0.02, z + side * stride);
-    line(ctx, { x: hip.x + side * 0.07 * s, y: hip.y }, foot, '#2b2f3a', 0.13 * s);
-  }
+  drawRig(ctx, cam, { x, z, facing: p.facing, speed: p.speed(), runPhase: p.runPhase, anim: p.anim }, { shirt: p.color });
 
-  // Torso + head
-  const shoulder = cam.project(x, 1.42, z);
-  ctx.lineCap = 'round';
-  line(ctx, hip, shoulder, p.color, 0.38 * s);
-  const head = cam.project(x, 1.68, z);
-  ellipse(ctx, head.x, head.y, 0.13 * s, 0.13 * s, SKIN);
-
-  // Racket: idle on the forehand side, or sweeping through the swing arc.
-  let side: number = 1;
-  let ang = 0.9;
-  if (p.swingT >= 0) {
-    side = p.swingSide;
-    const u = Math.min(1, p.swingT / PLAYER.swingTime);
-    ang = lerp(1.25, -1.45, 1 - (1 - u) * (1 - u));
-  }
-  const hx = x + side * 0.22;
-  const hand = cam.project(hx, 1.05, z);
-  const rh = cam.project(hx + side * 0.5 * Math.cos(ang), 1.05 + 0.15 * Math.cos(ang), z + 0.55 * Math.sin(ang));
-  line(ctx, shoulder, hand, SKIN, 0.09 * s);
-  line(ctx, hand, rh, '#222', 0.035 * s);
-  ellipse(ctx, rh.x, rh.y, 0.13 * s, 0.16 * s, 'rgba(255,255,255,0.25)', '#222', Math.max(1.5, 0.03 * s));
-  ctx.lineCap = 'butt';
-
-  text(ctx, v.label, head.x, head.y - 0.32 * s, { size: Math.max(12, 0.16 * s), color: p.color, shadow: true });
+  const head = labelAnchor(cam, x, z);
+  text(ctx, v.label, head.x, head.y, { size: Math.max(12, 0.16 * s), color: p.color, shadow: true });
   if (v.showTCue) {
-    text(ctx, 'BACK TO THE T!', head.x, head.y - 0.55 * s, {
+    text(ctx, 'BACK TO THE T!', head.x, head.y - 0.25 * s, {
       size: Math.max(13, 0.15 * s),
       color: '#fff',
       shadow: true,
@@ -153,6 +126,47 @@ export function drawTrail(ctx: CanvasRenderingContext2D, cam: Camera, trail: { x
     const b = cam.project(trail[i].x, trail[i].y, trail[i].z);
     const t = i / trail.length;
     line(ctx, a, b, `rgba(255,255,255,${0.35 * t})`, Math.max(1, 0.06 * b.scale * t));
+  }
+  ctx.restore();
+}
+
+/** Floor marker where a high ball will first land (strength fades with ball level). */
+export function drawLandingMarker(
+  ctx: CanvasRenderingContext2D,
+  cam: Camera,
+  at: { x: number; z: number },
+  strength: number,
+  time: number,
+): void {
+  if (strength <= 0) return;
+  const c = cam.project(at.x, 0.005, at.z);
+  const r = 0.28 * c.scale;
+  const pulse = 0.5 + 0.5 * Math.sin(time * 12);
+  ctx.save();
+  ctx.globalAlpha = strength * (0.45 + 0.35 * pulse);
+  ellipse(ctx, c.x, c.y, r, r * FLOOR_SQUASH, undefined, '#ffffff', 2.5);
+  ellipse(ctx, c.x, c.y, r * 0.35, r * 0.35 * FLOOR_SQUASH, 'rgba(255,255,255,0.8)');
+  ctx.restore();
+}
+
+/** Split-step burst off the T: expanding ring plus speed streaks. */
+function drawBurst(ctx: CanvasRenderingContext2D, cam: Camera, p: Player, x: number, z: number): void {
+  const k = p.burstT / PLAYER.burstFxTime;
+  const feet = cam.project(x, 0, z);
+  const s = feet.scale;
+  ctx.save();
+  ctx.globalAlpha = 1 - k;
+  const r = (0.4 + 0.9 * k) * s;
+  ellipse(ctx, feet.x, feet.y, r, r * FLOOR_SQUASH, undefined, '#78ffaa', 4);
+  const sp = p.speed();
+  if (sp > 0.1) {
+    const ux = -p.vx / sp;
+    const uz = -p.vz / sp;
+    for (const [off, h] of [[-0.18, 0.5], [0, 1.0], [0.18, 1.4]]) {
+      const a = cam.project(x + ux * 0.35 - uz * off, h, z + uz * 0.35 + ux * off);
+      const b = cam.project(x + ux * (0.35 + 0.9 * (1 - k)) - uz * off, h, z + uz * (0.35 + 0.9 * (1 - k)) + ux * off);
+      line(ctx, a, b, '#78ffaa', 3);
+    }
   }
   ctx.restore();
 }

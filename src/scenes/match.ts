@@ -3,6 +3,7 @@ import { roundRect, text } from '../engine/draw';
 import { mulberry32 } from '../engine/math';
 import { VIEW_H, VIEW_W } from '../engine/view';
 import { BALL_TYPES } from '../game/ballTypes';
+import type { BallEvent } from '../game/ball';
 import { BINDINGS, readIntent, type PlayerIntent } from '../game/controls';
 import { distToT } from '../game/court';
 import { CpuController } from '../game/cpu';
@@ -11,7 +12,7 @@ import { SHOT_LABEL } from '../game/shots';
 import { MatchSim, type SimEvent } from '../game/sim';
 import { drawBackGlass, drawBackdrop, drawCourt } from '../render/courtRenderer';
 import { Effects } from '../render/effects';
-import { drawBall, drawPlayer, drawShadows, drawTArrow, drawTrail } from '../render/entityRenderer';
+import { drawBall, drawLandingMarker, drawPlayer, drawShadows, drawTArrow, drawTrail } from '../render/entityRenderer';
 import { drawBanner, drawHud, type Banner } from '../render/hud';
 import { GameOverScene } from './gameOver';
 import { PLAYER_COLORS, type App, type Scene } from './scene';
@@ -20,6 +21,8 @@ import { SetupScene } from './setup';
 const HITSTOP = 0.045;
 const HITSTOP_MIN_SPEED = 13;
 const TRAIL_LEN = 10;
+/** Show the landing marker only for balls above playable height. */
+const LANDING_HINT_MIN_Y = 1.8;
 
 const CALL_TEXT: Record<RallyResult['call'], string> = {
   TIN: 'TIN!',
@@ -39,6 +42,7 @@ export class MatchScene implements Scene {
   private time = 0;
   private banner: Banner | null = null;
   private trail: { x: number; y: number; z: number }[] = [];
+  private landing: { x: number; z: number } | null = null;
 
   constructor(private app: App) {
     const s = app.settings;
@@ -85,9 +89,27 @@ export class MatchScene implements Scene {
       if (this.trail.length > TRAIL_LEN) this.trail.shift();
     }
 
+    this.landing = this.predictLanding();
+
     if (sim.matchOver && sim.stateTimer <= 0) {
       this.app.go(new GameOverScene(this.app, sim.players, sim.match, sim.ballType));
     }
+  }
+
+  /** Where a high ball (e.g. a lob) will first hit the floor, once it's off the front wall. */
+  private predictLanding(): { x: number; z: number } | null {
+    const { ball, referee, ballType } = this.sim;
+    if (ballType.landingHint <= 0 || this.sim.state !== 'rally') return null;
+    if (referee.phase !== 'live' || referee.floorBounces > 0 || ball.y < LANDING_HINT_MIN_Y) return null;
+    const b = ball.copy();
+    const events: BallEvent[] = [];
+    for (let i = 0; i < 480; i++) {
+      events.length = 0;
+      b.step(1 / 120, events);
+      const floor = events.find((e) => e.surface === 'floor');
+      if (floor) return { x: floor.x, z: floor.z };
+    }
+    return null;
   }
 
   private onSimEvent(ev: SimEvent): void {
@@ -136,6 +158,7 @@ export class MatchScene implements Scene {
     drawCourt(ctx, this.cam, { tColor: recovering ? recovering.color : null, time: this.time });
     this.effects.drawMarks(ctx, this.cam);
     for (const p of players) if (p.recovering) drawTArrow(ctx, this.cam, p, alpha, this.time);
+    if (this.landing) drawLandingMarker(ctx, this.cam, this.landing, ballType.landingHint, this.time);
     drawShadows(ctx, this.cam, players, ball, alpha);
     drawTrail(ctx, this.cam, this.trail);
 
