@@ -16,6 +16,7 @@ import { drawBall, drawLandingMarker, drawPlayer, drawShadows, drawTArrow, drawT
 import { drawBanner, drawHud, type Banner } from '../render/hud';
 import { GameOverScene } from './gameOver';
 import { PLAYER_COLORS, type App, type Scene } from './scene';
+import { MatchAudio } from './matchAudio';
 import { SetupScene } from './setup';
 
 const HITSTOP = 0.045;
@@ -43,6 +44,7 @@ export class MatchScene implements Scene {
   private banner: Banner | null = null;
   private trail: { x: number; y: number; z: number }[] = [];
   private landing: { x: number; z: number } | null = null;
+  private audio: MatchAudio;
 
   constructor(private app: App) {
     const s = app.settings;
@@ -56,6 +58,7 @@ export class MatchScene implements Scene {
       [1, vsCpu ? ballType.cpu.aimError : 1],
       rng,
     );
+    this.audio = new MatchAudio(app.sound, ballType);
     if (vsCpu) this.cpu = new CpuController(this.sim.players[1], ballType.cpu, rng);
     this.cpu?.onRallyStart();
     this.cam.fit(VIEW_W, VIEW_H, { top: 78, bottom: 14, side: 40 });
@@ -64,7 +67,10 @@ export class MatchScene implements Scene {
   update(dt: number): void {
     const inp = this.app.input;
     this.time += dt;
-    if (inp.wasPressed('Escape', 'KeyP')) this.paused = !this.paused;
+    if (inp.wasPressed('Escape', 'KeyP')) {
+      this.paused = !this.paused;
+      this.app.sound.play(this.paused ? 'ui_back' : 'ui_select');
+    }
     if (this.paused) {
       if (inp.wasPressed('KeyQ')) this.app.go(new SetupScene(this.app));
       return;
@@ -81,7 +87,11 @@ export class MatchScene implements Scene {
       readIntent(inp, BINDINGS[0]),
       this.cpu ? this.cpu.think(dt, sim.world(1)) : readIntent(inp, BINDINGS[1]),
     ];
-    for (const ev of sim.step(dt, intents)) this.onSimEvent(ev);
+    for (const ev of sim.step(dt, intents)) {
+      this.onSimEvent(ev);
+      this.audio.onEvent(ev, sim.players);
+    }
+    this.audio.afterStep(dt, sim.players);
 
     const b = sim.ball;
     if (!b.held) {
@@ -204,6 +214,6 @@ export class MatchScene implements Scene {
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
     roundRect(ctx, VIEW_W / 2 - 220, VIEW_H / 2 - 90, 440, 180, 16, 'rgba(18,24,42,0.95)', '#5be49b');
     text(ctx, 'PAUSED', VIEW_W / 2, VIEW_H / 2 - 35, { size: 42, weight: '900' });
-    text(ctx, 'ESC resume  ·  Q quit to setup', VIEW_W / 2, VIEW_H / 2 + 30, { size: 18, color: '#b8c0d6', weight: '600' });
+    text(ctx, `ESC resume  ·  Q quit to setup  ·  M sound ${this.app.sound.muted ? 'off' : 'on'}`, VIEW_W / 2, VIEW_H / 2 + 30, { size: 18, color: '#b8c0d6', weight: '600' });
   }
 }

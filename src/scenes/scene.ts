@@ -1,3 +1,4 @@
+import type { SoundEngine } from '../audio/engine';
 import type { Input } from '../engine/input';
 
 export type GameMode = '1p' | '2p';
@@ -14,6 +15,7 @@ export interface Scene {
 
 export interface App {
   input: Input;
+  sound: SoundEngine;
   settings: Settings;
   go(scene: Scene): void;
 }

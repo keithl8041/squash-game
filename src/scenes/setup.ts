@@ -25,8 +25,15 @@ export class SetupScene implements Scene {
       if (ROWS[this.row] === 'mode') s.mode = s.mode === '1p' ? '2p' : '1p';
       else s.ballIndex = (s.ballIndex + dir + BALL_TYPES.length) % BALL_TYPES.length;
     }
-    if (inp.wasPressed(...CONFIRM_KEYS)) this.app.go(new MatchScene(this.app));
-    if (inp.wasPressed('Escape')) this.app.go(new TitleScene(this.app));
+    if (inp.wasPressed('ArrowUp', 'KeyW', 'ArrowDown', 'KeyS') || dir !== 0) this.app.sound.play('ui_move');
+    if (inp.wasPressed(...CONFIRM_KEYS)) {
+      this.app.sound.play('ui_select');
+      this.app.go(new MatchScene(this.app));
+    }
+    if (inp.wasPressed('Escape')) {
+      this.app.sound.play('ui_back');
+      this.app.go(new TitleScene(this.app));
+    }
   }
 
   render(ctx: CanvasRenderingContext2D): void {

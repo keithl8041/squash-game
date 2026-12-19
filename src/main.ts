@@ -1,3 +1,4 @@
+import { SoundEngine } from './audio/engine';
 import { Input } from './engine/input';
 import { startLoop } from './engine/loop';
 import { VIEW_H, VIEW_W } from './engine/view';
@@ -7,6 +8,9 @@ import { TitleScene } from './scenes/title';
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const ctx = canvas.getContext('2d')!;
 const input = new Input(window);
+const sound = new SoundEngine();
+// Audio can only start after a user gesture.
+for (const ev of ['keydown', 'pointerdown'] as const) window.addEventListener(ev, () => sound.unlock());
 
 let view = { scale: 1, ox: 0, oy: 0, dpr: 1 };
 
@@ -27,6 +31,7 @@ resize();
 let scene: Scene;
 const app: App = {
   input,
+  sound,
   settings: { mode: '1p', ballIndex: 0 },
   go(next) {
     scene = next;
@@ -36,6 +41,7 @@ scene = new TitleScene(app);
 
 startLoop(
   (dt) => {
+    if (input.wasPressed('KeyM')) sound.toggleMute();
     scene.update(dt);
     input.endStep();
   },

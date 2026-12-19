@@ -176,6 +176,12 @@ Run strides are matched to speed and step along the real direction of movement, 
 ### RUL-004 — Serve options `done`
 There are three serves: lob (soft), hard (hard) and corner (back + either). Each commits a 0.25 s preparation the receiver can read, with the hard and corner serves sharing a high backswing as disguise. The corner serve uses its own solver: front wall, then the far side wall, then the floor. The referee now enforces the back-quarter rule: a serve's first bounce, unless volleyed, must be in the opposite back quarter. Serve risk is measured through the sim: lob 0%, corner about 3%, hard about 5% faults. The CPU mostly lob-serves on blue and mixes in the others as the level rises.
 
+### SFX-001 — Sound engine + placeholders `done`
+Built on the browser's Web Audio API: one shared court reverb, panning and distance by court position, loudness and pitch from shot and ball speed, and a deader sound for harder balls. Every sound in `src/audio/sounds.ts` has a synthesised placeholder. Referee calls use the browser's speech voice until recorded. Triggers cover racket strikes, wall/floor/tin contacts, squeaks on hard stops, the split-step, whiffs, dive thuds, calls, point stings, applause after long rallies, and menus. `M` mutes.
+
+### SFX-002 — Record real sounds `todo`
+Per `SOUND_BRIEF.md`: record at a court, trim in Audacity, drop the files into `src/audio/sfx/`. Optional: a hand clap to capture the court's real reverb.
+
 ### CTL-006 — Dive `done`
 Both shot buttons together, or the second within 0.1 s of the first, dive in the held direction (or toward the ball). Reach is 1.85 m, but only for balls below 1.3 m. The ball goes back as a loose lob, and the diver is on the floor for about 1 s. The CPU sometimes dives on harder balls. Covered in the Pose Lab (`V`).
 

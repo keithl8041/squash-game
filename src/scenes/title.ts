@@ -16,7 +16,10 @@ export class TitleScene implements Scene {
 
   update(dt: number): void {
     this.time += dt;
-    if (this.app.input.wasPressed(...CONFIRM_KEYS)) this.app.go(new SetupScene(this.app));
+    if (this.app.input.wasPressed(...CONFIRM_KEYS)) {
+      this.app.sound.play('ui_select');
+      this.app.go(new SetupScene(this.app));
+    }
     if (this.app.input.wasPressed('KeyL')) this.app.go(new PoseLabScene(this.app));
   }
 
@@ -29,6 +32,6 @@ export class TitleScene implements Scene {
     text(ctx, 'arcade squash', VIEW_W / 2, 318, { size: 26, weight: '600', color: '#5be49b' });
     const a = 0.55 + 0.45 * Math.sin(this.time * 4);
     text(ctx, 'Press ENTER to play', VIEW_W / 2, 470, { size: 24, alpha: a });
-    text(ctx, 'L — pose lab', VIEW_W / 2, 680, { size: 13, color: '#9aa4bf', weight: '600' });
+    text(ctx, `L — pose lab  ·  M — sound ${this.app.sound.muted ? 'off' : 'on'}`, VIEW_W / 2, 680, { size: 13, color: '#9aa4bf', weight: '600' });
   }
 }

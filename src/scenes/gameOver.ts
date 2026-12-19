@@ -22,8 +22,14 @@ export class GameOverScene implements Scene {
   update(dt: number): void {
     this.time += dt;
     if (this.time < 0.5) return;
-    if (this.app.input.wasPressed(...CONFIRM_KEYS)) this.app.go(new MatchScene(this.app));
-    if (this.app.input.wasPressed('Escape')) this.app.go(new SetupScene(this.app));
+    if (this.app.input.wasPressed(...CONFIRM_KEYS)) {
+      this.app.sound.play('ui_select');
+      this.app.go(new MatchScene(this.app));
+    }
+    if (this.app.input.wasPressed('Escape')) {
+      this.app.sound.play('ui_back');
+      this.app.go(new SetupScene(this.app));
+    }
   }
 
   render(ctx: CanvasRenderingContext2D): void {

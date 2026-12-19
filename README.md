@@ -39,7 +39,9 @@ Pressing a shot key **commits** the shot and starts your backswing, which your o
 
 As in real squash, a serve must hit the front wall above the service line and, unless it's volleyed, first bounce in the opposite back quarter. Otherwise it's a FAULT.
 
-`Esc` pauses the game; `Q` from the pause screen quits to setup.
+`Esc` pauses the game; `Q` from the pause screen quits to setup. `M` toggles sound.
+
+**Sound:** every sound is a synthesised placeholder until a recording replaces it. [SOUND_BRIEF.md](SOUND_BRIEF.md) is the recording list: drop files named after each sound's id into `src/audio/sfx/` and they're used automatically.
 
 **Pose Lab:** press `L` on the title screen to review every shot's preparation, contact and follow-through poses. See [ART_BRIEF.md](ART_BRIEF.md) for the player art plan.
 
