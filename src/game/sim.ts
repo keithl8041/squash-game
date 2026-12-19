@@ -1,0 +1,182 @@
+import type { Rng } from '../engine/math';
+import { Ball, physicsFor, type BallEvent } from './ball';
+import type { BallType } from './ballTypes';
+import { NO_INTENT, type PlayerIntent } from './controls';
+import { COURT, T_RADIUS, distToT } from './court';
+import type { CpuWorld, RallyState } from './cpu';
+import { Match, type PointOutcome } from './match';
+import { Player, separatePlayers, type HitResult } from './player';
+import { Referee, type RallyResult } from './referee';
+import { perturb, shotSpec, solveShot, type ShotKind } from './shots';
+
+const POINT_PAUSE = 1.7;
+const GAME_PAUSE_EXTRA = 0.8;
+const RECOVERED_DIST = 0.6;
+
+export type SimEvent =
+  | { type: 'strike'; player: number; kind: ShotKind; quality: number; speed: number; x: number; y: number; z: number }
+  | { type: 'ball'; e: BallEvent }
+  | { type: 'rallyEnd'; result: RallyResult; outcome: PointOutcome; at: BallEvent }
+  | { type: 'serveReady' };
+
+/**
+ * The whole match simulation: no DOM, no rendering, deterministic given the
+ * seeded RNG and the per-step intents. Presentation reads its state and
+ * reacts to the events returned from `step`.
+ */
+export class MatchSim {
+  readonly ball: Ball;
+  readonly players: [Player, Player];
+  readonly referee = new Referee();
+  readonly match = new Match();
+  state: RallyState = 'serve';
+  stateTimer = 0;
+  matchOver = false;
+  /** Player who last struck the ball, or -1. */
+  lastStriker = -1;
+
+  constructor(
+    readonly ballType: BallType,
+    names: [string, string],
+    colors: readonly [string, string],
+    /** Per-player multiplier on aim error (CPU skill). */
+    private aimErrorMul: [number, number],
+    private rng: Rng,
+  ) {
+    this.ball = new Ball(physicsFor(ballType));
+    this.players = [new Player(0, names[0], colors[0]), new Player(1, names[1], colors[1])];
+    this.setupServe();
+  }
+
+  world(forPlayer: number): CpuWorld {
+    return {
+      ball: this.ball,
+      referee: this.referee,
+      state: this.state,
+      serverId: this.match.server,
+      opponent: this.players[1 - forPlayer],
+    };
+  }
+
+  step(dt: number, intents: [PlayerIntent, PlayerIntent]): SimEvent[] {
+    const out: SimEvent[] = [];
+    const [p0, p1] = this.players;
+
+    if (this.state === 'serve') {
+      const server = this.match.server;
+      const serveIntent = intents[server];
+      const moves: [PlayerIntent, PlayerIntent] = [intents[0], intents[1]];
+      moves[server] = NO_INTENT;
+      p0.move(dt, moves[0]);
+      p1.move(dt, moves[1]);
+      separatePlayers(p0, p1);
+      this.holdBall();
+      if (serveIntent.hard || serveIntent.soft) out.push(this.serve());
+    } else {
+      p0.move(dt, intents[0]);
+      p1.move(dt, intents[1]);
+      separatePlayers(p0, p1);
+      for (const p of this.players) {
+        const live = this.state === 'rally' && this.referee.canHit(p.id);
+        const hit = p.hitCheck(dt, intents[p.id], this.ball, live);
+        if (hit) out.push(this.strike(p, hit));
+      }
+    }
+
+    const ballEvents: BallEvent[] = [];
+    this.ball.step(dt, ballEvents);
+    for (const e of ballEvents) {
+      out.push({ type: 'ball', e });
+      if (this.state !== 'rally') continue;
+      const result = this.referee.onEvent(e);
+      if (result) out.push(this.endRally(result, e));
+    }
+
+    for (const p of this.players) {
+      if (p.recovering && distToT(p.x, p.z) < RECOVERED_DIST) p.recovering = false;
+    }
+
+    if (this.state === 'point') {
+      this.stateTimer -= dt;
+      if (this.stateTimer <= 0 && !this.matchOver) {
+        this.setupServe();
+        out.push({ type: 'serveReady' });
+      }
+    }
+    return out;
+  }
+
+  private setupServe(): void {
+    const s = this.match.server;
+    const W = COURT.width;
+    const right = this.match.box[s] === 'R';
+    this.players[s].place(right ? W - 0.8 : 0.8, COURT.shortLineZ + 0.8);
+    this.players[1 - s].place(right ? 1.7 : W - 1.7, 7.7);
+    this.referee.reset();
+    this.ball.held = true;
+    this.holdBall();
+    this.state = 'serve';
+    this.lastStriker = -1;
+  }
+
+  private holdBall(): void {
+    const p = this.players[this.match.server];
+    const toward = p.x > COURT.width / 2 ? -1 : 1;
+    this.ball.set(p.x + toward * 0.3, 1.0, p.z - 0.25);
+  }
+
+  private serve(): SimEvent {
+    const p = this.players[this.match.server];
+    this.ball.held = false;
+    this.launch('serve', 1);
+    this.referee.onStrike(p.id, true);
+    p.swing(this.ball.x >= p.x ? 1 : -1);
+    p.recovering = true;
+    this.lastStriker = p.id;
+    this.state = 'rally';
+    return this.strikeEvent(p.id, 'serve', 1);
+  }
+
+  private strike(p: Player, hit: HitResult): SimEvent {
+    const opp = this.players[1 - p.id];
+    this.launch(hit.kind, (0.45 + 1.6 * (1 - hit.quality)) * this.aimErrorMul[p.id]);
+    this.referee.onStrike(p.id, false);
+
+    // Back to the T: was the opponent on the T when we struck?
+    opp.stats.chances++;
+    if (distToT(opp.x, opp.z) <= T_RADIUS) {
+      opp.stats.onT++;
+      opp.readyTimer = 0.6;
+      opp.readyReach = true;
+    }
+    p.readyReach = false;
+    p.recovering = true;
+    opp.recovering = false;
+    this.lastStriker = p.id;
+    return this.strikeEvent(p.id, hit.kind, hit.quality);
+  }
+
+  private strikeEvent(player: number, kind: ShotKind, quality: number): SimEvent {
+    const b = this.ball;
+    return { type: 'strike', player, kind, quality, speed: b.speed(), x: b.x, y: b.y, z: b.z };
+  }
+
+  private launch(kind: ShotKind, errMul: number): void {
+    const b = this.ball;
+    const spec = perturb(shotSpec(kind, b.x, b.z), errMul, this.rng);
+    const v = solveShot(b, spec, b.phys.gravity, this.ballType.speed);
+    b.set(b.x, b.y, b.z, v.vx, v.vy, v.vz);
+  }
+
+  private endRally(result: RallyResult, at: BallEvent): SimEvent {
+    const outcome = this.match.pointWon(result.winner);
+    this.matchOver = outcome.matchWon;
+    this.state = 'point';
+    this.stateTimer = POINT_PAUSE + (outcome.gameWon ? GAME_PAUSE_EXTRA : 0);
+    for (const p of this.players) {
+      p.recovering = false;
+      p.buffer = null;
+    }
+    return { type: 'rallyEnd', result, outcome, at };
+  }
+}

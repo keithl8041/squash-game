@@ -1,0 +1,182 @@
+import { Camera } from '../engine/camera';
+import { roundRect, text } from '../engine/draw';
+import { mulberry32 } from '../engine/math';
+import { VIEW_H, VIEW_W } from '../engine/view';
+import { BALL_TYPES } from '../game/ballTypes';
+import { BINDINGS, readIntent, type PlayerIntent } from '../game/controls';
+import { distToT } from '../game/court';
+import { CpuController } from '../game/cpu';
+import type { RallyResult } from '../game/referee';
+import { SHOT_LABEL } from '../game/shots';
+import { MatchSim, type SimEvent } from '../game/sim';
+import { drawBackGlass, drawBackdrop, drawCourt } from '../render/courtRenderer';
+import { Effects } from '../render/effects';
+import { drawBall, drawPlayer, drawShadows, drawTArrow, drawTrail } from '../render/entityRenderer';
+import { drawBanner, drawHud, type Banner } from '../render/hud';
+import { GameOverScene } from './gameOver';
+import { PLAYER_COLORS, type App, type Scene } from './scene';
+import { SetupScene } from './setup';
+
+const HITSTOP = 0.045;
+const HITSTOP_MIN_SPEED = 13;
+const TRAIL_LEN = 10;
+
+const CALL_TEXT: Record<RallyResult['call'], string> = {
+  TIN: 'TIN!',
+  DOWN: 'DOWN',
+  OUT: 'OUT!',
+  'NOT UP': 'NOT UP',
+  FAULT: 'FAULT',
+};
+
+export class MatchScene implements Scene {
+  private cam = new Camera();
+  private sim: MatchSim;
+  private cpu: CpuController | null = null;
+  private effects = new Effects();
+  private paused = false;
+  private hitstop = 0;
+  private time = 0;
+  private banner: Banner | null = null;
+  private trail: { x: number; y: number; z: number }[] = [];
+
+  constructor(private app: App) {
+    const s = app.settings;
+    const rng = mulberry32(Date.now() & 0xffffffff);
+    const ballType = BALL_TYPES[s.ballIndex];
+    const vsCpu = s.mode === '1p';
+    this.sim = new MatchSim(
+      ballType,
+      ['PLAYER 1', vsCpu ? 'CPU' : 'PLAYER 2'],
+      PLAYER_COLORS,
+      [1, vsCpu ? ballType.cpu.aimError : 1],
+      rng,
+    );
+    if (vsCpu) this.cpu = new CpuController(this.sim.players[1], ballType.cpu, rng);
+    this.cpu?.onRallyStart();
+    this.cam.fit(VIEW_W, VIEW_H, { top: 78, bottom: 14, side: 40 });
+  }
+
+  update(dt: number): void {
+    const inp = this.app.input;
+    this.time += dt;
+    if (inp.wasPressed('Escape', 'KeyP')) this.paused = !this.paused;
+    if (this.paused) {
+      if (inp.wasPressed('KeyQ')) this.app.go(new SetupScene(this.app));
+      return;
+    }
+    this.effects.update(dt);
+    if (this.banner) this.banner.age += dt;
+    if (this.hitstop > 0) {
+      this.hitstop -= dt;
+      return;
+    }
+
+    const sim = this.sim;
+    const intents: [PlayerIntent, PlayerIntent] = [
+      readIntent(inp, BINDINGS[0]),
+      this.cpu ? this.cpu.think(dt, sim.world(1)) : readIntent(inp, BINDINGS[1]),
+    ];
+    for (const ev of sim.step(dt, intents)) this.onSimEvent(ev);
+
+    const b = sim.ball;
+    if (!b.held) {
+      this.trail.push({ x: b.x, y: b.y, z: b.z });
+      if (this.trail.length > TRAIL_LEN) this.trail.shift();
+    }
+
+    if (sim.matchOver && sim.stateTimer <= 0) {
+      this.app.go(new GameOverScene(this.app, sim.players, sim.match, sim.ballType));
+    }
+  }
+
+  private onSimEvent(ev: SimEvent): void {
+    switch (ev.type) {
+      case 'strike': {
+        this.cpu?.onStrike(ev.player);
+        this.trail = [];
+        const p = this.sim.players[ev.player];
+        const label = SHOT_LABEL[ev.kind];
+        this.effects.float(ev.x, ev.y + 0.5, ev.z, ev.quality >= 0.95 ? label : `${label}…`, p.color, 18, 0.8);
+        if (ev.speed > HITSTOP_MIN_SPEED) this.hitstop = HITSTOP;
+        break;
+      }
+      case 'ball':
+        this.effects.mark(ev.e);
+        break;
+      case 'rallyEnd': {
+        const winner = this.sim.players[ev.result.winner];
+        const call = CALL_TEXT[ev.result.call];
+        this.banner = {
+          title: call,
+          sub: ev.outcome.matchWon ? `${winner.name} wins the match!` : `Point to ${winner.name}`,
+          color: winner.color,
+          age: 0,
+        };
+        this.effects.float(ev.at.x, ev.at.y + 0.3, ev.at.z, call, '#fff', 26, 1.2);
+        if (ev.result.call === 'TIN') this.effects.shake(12);
+        break;
+      }
+      case 'serveReady':
+        this.banner = null;
+        this.trail = [];
+        this.cpu?.onRallyStart();
+        break;
+    }
+  }
+
+  render(ctx: CanvasRenderingContext2D, alpha: number): void {
+    const { ball, players, ballType } = this.sim;
+    drawBackdrop(ctx, VIEW_W, VIEW_H);
+    ctx.save();
+    const sh = this.effects.shakeOffset(Math.random);
+    ctx.translate(sh.x, sh.y);
+
+    const recovering = players.find((p) => p.recovering && p.id === this.sim.lastStriker);
+    drawCourt(ctx, this.cam, { tColor: recovering ? recovering.color : null, time: this.time });
+    this.effects.drawMarks(ctx, this.cam);
+    for (const p of players) if (p.recovering) drawTArrow(ctx, this.cam, p, alpha, this.time);
+    drawShadows(ctx, this.cam, players, ball, alpha);
+    drawTrail(ctx, this.cam, this.trail);
+
+    // Depth sort: further from the camera (smaller z) first.
+    const items: { z: number; draw: () => void }[] = [
+      { z: ball.z, draw: () => drawBall(ctx, this.cam, ball, ballType, alpha, false) },
+      ...players.map((p) => ({
+        z: p.z,
+        draw: () => {
+          const human = !(this.cpu && p.id === 1);
+          const label = p.id === 0 ? 'P1' : this.cpu ? 'CPU' : 'P2';
+          const showTCue = human && p.recovering && distToT(p.x, p.z) > 1.4;
+          drawPlayer(ctx, this.cam, { p, label, showTCue }, alpha, this.time, p.z > ball.z);
+        },
+      })),
+    ];
+    items.sort((a, b) => a.z - b.z);
+    for (const it of items) it.draw();
+    drawBall(ctx, this.cam, ball, ballType, alpha, true);
+    drawBackGlass(ctx, this.cam);
+    this.effects.drawTexts(ctx, this.cam);
+    ctx.restore();
+
+    drawHud(ctx, players, this.sim.match, ballType);
+    if (this.sim.state === 'serve') this.drawServePrompt(ctx);
+    if (this.banner) drawBanner(ctx, this.banner, VIEW_H * 0.42);
+    if (this.paused) this.drawPause(ctx);
+  }
+
+  private drawServePrompt(ctx: CanvasRenderingContext2D): void {
+    const server = this.sim.players[this.sim.match.server];
+    if (this.cpu && server.id === 1) return;
+    const a = 0.6 + 0.4 * Math.sin(this.time * 5);
+    text(ctx, `${server.name}: press a shot key to serve`, VIEW_W / 2, 98, { size: 18, color: server.color, shadow: true, alpha: a });
+  }
+
+  private drawPause(ctx: CanvasRenderingContext2D): void {
+    ctx.fillStyle = 'rgba(6,8,16,0.7)';
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    roundRect(ctx, VIEW_W / 2 - 220, VIEW_H / 2 - 90, 440, 180, 16, 'rgba(18,24,42,0.95)', '#5be49b');
+    text(ctx, 'PAUSED', VIEW_W / 2, VIEW_H / 2 - 35, { size: 42, weight: '900' });
+    text(ctx, 'ESC resume  ·  Q quit to setup', VIEW_W / 2, VIEW_H / 2 + 30, { size: 18, color: '#b8c0d6', weight: '600' });
+  }
+}

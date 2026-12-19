@@ -1,0 +1,102 @@
+import { describe, expect, it } from 'vitest';
+import { Ball, physicsFor, type BallEvent } from '../src/game/ball';
+import { BALL_TYPES } from '../src/game/ballTypes';
+import { COURT } from '../src/game/court';
+import { RALLY_SHOTS, chooseShot, intentForShot, shotSpec, solveShot, type ShotKind } from '../src/game/shots';
+
+const XS = [0.4, 1.6, 3.0, 3.4, 4.8, 6.0];
+const ZS = [1.5, 3.5, 5.5, 7.0, 9.2];
+const YS = [0.3, 0.9];
+
+/** Fly a zero-error shot until its second floor bounce, recording events. */
+function fly(kind: ShotKind, x: number, y: number, z: number, typeIndex: number) {
+  const type = BALL_TYPES[typeIndex];
+  const ball = new Ball(physicsFor(type));
+  ball.set(x, y, z);
+  const v = solveShot(ball, shotSpec(kind, x, z), ball.phys.gravity, type.speed);
+  ball.set(x, y, z, v.vx, v.vy, v.vz);
+  const events: BallEvent[] = [];
+  let floors = 0;
+  for (let i = 0; i < 1200 && floors < 2; i++) {
+    const evs: BallEvent[] = [];
+    ball.step(1 / 120, evs);
+    for (const e of evs) {
+      events.push(e);
+      if (e.surface === 'floor') floors++;
+    }
+  }
+  return { events, speed: Math.hypot(v.vx, v.vy, v.vz) };
+}
+
+describe('shot solver', () => {
+  for (const kind of [...RALLY_SHOTS, 'serve'] as ShotKind[]) {
+    it(`${kind}: legal from every court position, for every ball`, () => {
+      for (let t = 0; t < BALL_TYPES.length; t++) {
+        for (const x of XS) for (const z of ZS) for (const y of YS) {
+          const where = `${kind} from (${x}, ${y}, ${z}) ball ${BALL_TYPES[t].id}`;
+          const { events } = fly(kind, x, y, z, t);
+          const firstFront = events.findIndex((e) => e.surface === 'front' || e.surface === 'tin' || e.surface === 'floor');
+          expect(firstFront, where).toBeGreaterThanOrEqual(0);
+          const hit = events[firstFront];
+          expect(hit.surface, where).toBe('front');
+          expect(hit.y, where).toBeGreaterThan(COURT.tin);
+          expect(hit.y, where).toBeLessThan(COURT.frontOut);
+          expect(events.some((e) => e.out), `${where} went out`).toBe(false);
+        }
+      }
+    });
+  }
+
+  it('drives land deep, drops land short', () => {
+    const firstFloor = (kind: ShotKind) => fly(kind, 1.6, 0.6, 5.5, 2).events.find((e) => e.surface === 'floor')!;
+    expect(firstFloor('drive').z).toBeGreaterThan(6.5);
+    expect(firstFloor('crossDrive').z).toBeGreaterThan(6.5);
+    expect(firstFloor('lob').z).toBeGreaterThan(7.5);
+    expect(firstFloor('drop').z).toBeLessThan(2);
+    expect(firstFloor('boast').z).toBeLessThan(4);
+  });
+
+  it('boast hits the near side wall before the front wall', () => {
+    const { events } = fly('boast', 1.2, 0.6, 8, 2);
+    const iSide = events.findIndex((e) => e.surface === 'left');
+    const iFront = events.findIndex((e) => e.surface === 'front');
+    expect(iSide).toBeGreaterThanOrEqual(0);
+    expect(iSide).toBeLessThan(iFront);
+  });
+
+  it('cross-court drive ends up on the far side', () => {
+    const land = fly('crossDrive', 1.2, 0.6, 7, 2).events.find((e) => e.surface === 'floor')!;
+    expect(land.x).toBeGreaterThan(COURT.width / 2);
+  });
+
+  it('respects ball speed: faster balls get there sooner', () => {
+    expect(fly('drive', 1.6, 0.6, 7, 3).speed).toBeGreaterThan(fly('drive', 1.6, 0.6, 7, 0).speed);
+  });
+});
+
+describe('shot selection', () => {
+  it('maps button + direction to shots on the left side', () => {
+    expect(chooseShot('hard', 0, 0, 1)).toBe('drive');
+    expect(chooseShot('hard', 1, 0, 1)).toBe('crossDrive');
+    expect(chooseShot('hard', -1, 0, 1)).toBe('drive');
+    expect(chooseShot('hard', 0, 1, 1)).toBe('boast');
+    expect(chooseShot('soft', 0, 0, 1)).toBe('drop');
+    expect(chooseShot('soft', 1, 0, 1)).toBe('crossDrop');
+    expect(chooseShot('soft', 0, 1, 1)).toBe('lob');
+    expect(chooseShot('soft', 1, 1, 1)).toBe('crossLob');
+  });
+
+  it('mirrors on the right side', () => {
+    expect(chooseShot('hard', -1, 0, 5)).toBe('crossDrive');
+    expect(chooseShot('hard', 1, 0, 5)).toBe('drive');
+  });
+
+  it('intentForShot round-trips through chooseShot', () => {
+    for (const x of [1, 5]) {
+      for (const kind of RALLY_SHOTS) {
+        const i = intentForShot(kind, x);
+        expect(chooseShot(i.button, i.mx, i.mz, x)).toBe(kind);
+      }
+    }
+  });
+});

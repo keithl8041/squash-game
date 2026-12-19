@@ -1,0 +1,185 @@
+import { BALL_RADIUS, WALL_RESTITUTION } from './ball';
+import { COURT } from './court';
+import { clamp, gaussian, type Rng } from '../engine/math';
+
+export type ShotKind = 'drive' | 'crossDrive' | 'boast' | 'drop' | 'crossDrop' | 'lob' | 'crossLob' | 'serve';
+export type RallyShot = Exclude<ShotKind, 'serve'>;
+export type ShotButton = 'hard' | 'soft';
+
+export const RALLY_SHOTS: readonly RallyShot[] = ['drive', 'crossDrive', 'boast', 'drop', 'crossDrop', 'lob', 'crossLob'];
+
+export const SHOT_LABEL: Record<ShotKind, string> = {
+  drive: 'DRIVE',
+  crossDrive: 'CROSS-COURT',
+  boast: 'BOAST',
+  drop: 'DROP',
+  crossDrop: 'CROSS DROP',
+  lob: 'LOB',
+  crossLob: 'CROSS LOB',
+  serve: 'SERVE',
+};
+
+/** Rally shot aimed by where it should first land, via a front-wall height. */
+export interface AimSpec {
+  kind: 'aim';
+  xLand: number;
+  zLand: number;
+  ty: number;
+  err: number;
+  /** Highest the ball may fly (keeps front-court lobs under the out lines). */
+  maxApex?: number;
+}
+
+/** Boast: off the nearer side wall first, onto the front wall at (tx, ty). */
+export interface BoastSpec {
+  kind: 'boast';
+  wall: 'left' | 'right';
+  tx: number;
+  ty: number;
+  hspeed: number;
+  err: number;
+}
+
+export type ShotSpec = AimSpec | BoastSpec;
+
+export interface Vec3 {
+  x: number;
+  y: number;
+  z: number;
+}
+
+export interface Launch {
+  vx: number;
+  vy: number;
+  vz: number;
+}
+
+const W = COURT.width;
+const MAX_SPEED = 26;
+const LOB_APEX = 4.3;
+
+export function isOnLeft(x: number): boolean {
+  return x < W / 2;
+}
+
+/**
+ * Direction held at contact picks the shot. "Cross" = pushing toward the far
+ * side of the court from where the ball is; "back" = away from the front wall.
+ */
+export function chooseShot(button: ShotButton, mx: number, mz: number, ballX: number): RallyShot {
+  const cross = isOnLeft(ballX) ? mx > 0.35 : mx < -0.35;
+  const back = mz > 0.35;
+  if (button === 'hard') return back ? 'boast' : cross ? 'crossDrive' : 'drive';
+  if (back) return cross ? 'crossLob' : 'lob';
+  return cross ? 'crossDrop' : 'drop';
+}
+
+/** The intent (button + direction) that produces a given shot. Used by the CPU. */
+export function intentForShot(kind: RallyShot, ballX: number): { button: ShotButton; mx: number; mz: number } {
+  const cross = isOnLeft(ballX) ? 1 : -1;
+  switch (kind) {
+    case 'drive': return { button: 'hard', mx: 0, mz: 0 };
+    case 'crossDrive': return { button: 'hard', mx: cross, mz: 0 };
+    case 'boast': return { button: 'hard', mx: 0, mz: 1 };
+    case 'drop': return { button: 'soft', mx: 0, mz: 0 };
+    case 'crossDrop': return { button: 'soft', mx: cross, mz: 0 };
+    case 'lob': return { button: 'soft', mx: 0, mz: 1 };
+    case 'crossLob': return { button: 'soft', mx: cross, mz: 1 };
+  }
+}
+
+export function shotSpec(kind: ShotKind, bx: number, bz: number): ShotSpec {
+  const onLeft = isOnLeft(bx);
+  const near = (d: number) => (onLeft ? d : W - d);
+  const far = (d: number) => (onLeft ? W - d : d);
+  const lobHeight = Math.min(4.0, 2.8 + bz * 0.13);
+  switch (kind) {
+    case 'drive': return { kind: 'aim', xLand: near(0.35), zLand: 7.6, ty: 1.9, err: 0.1 };
+    case 'crossDrive': return { kind: 'aim', xLand: far(1.0), zLand: 7.4, ty: 1.95, err: 0.12 };
+    case 'drop': return { kind: 'aim', xLand: near(0.45), zLand: 1.0, ty: 0.74, err: 0.07 };
+    case 'crossDrop': return { kind: 'aim', xLand: far(0.55), zLand: 1.0, ty: 0.78, err: 0.08 };
+    case 'lob': return { kind: 'aim', xLand: near(0.6), zLand: 8.6, ty: lobHeight, err: 0.14, maxApex: LOB_APEX };
+    case 'crossLob': return { kind: 'aim', xLand: far(1.3), zLand: 8.6, ty: lobHeight, err: 0.14, maxApex: LOB_APEX };
+    case 'boast': return { kind: 'boast', wall: onLeft ? 'left' : 'right', tx: far(2.1), ty: 0.95, hspeed: 12, err: 0.08 };
+    case 'serve': return { kind: 'aim', xLand: far(1.4), zLand: 8.1, ty: 2.7, err: 0.04 };
+  }
+}
+
+/** Random aim error, scaled by the shot's base error and a multiplier (timing / skill). */
+export function perturb(spec: ShotSpec, mul: number, rng: Rng): ShotSpec {
+  const e = spec.err * mul;
+  if (spec.kind === 'boast') {
+    return { ...spec, tx: spec.tx + gaussian(rng) * e * 3, ty: spec.ty + gaussian(rng) * e };
+  }
+  return {
+    ...spec,
+    xLand: spec.xLand + gaussian(rng) * e * 2,
+    zLand: spec.zLand + gaussian(rng) * e * 4,
+    ty: spec.ty + gaussian(rng) * e,
+  };
+}
+
+/**
+ * Solve the launch velocity. With no drag and walls that only scale the normal
+ * component, the path to the front wall and on to the first bounce is analytic.
+ * `g` is the ball's gravity; `speedMul` its time-scale.
+ */
+export function solveShot(from: Vec3, spec: ShotSpec, g: number, speedMul: number): Launch {
+  const r = BALL_RADIUS;
+  const e = WALL_RESTITUTION;
+  const d = Math.max(0.05, from.z - r);
+  const vyFor = (ty: number, T: number) => (ty - from.y + 0.5 * g * T * T) / T;
+
+  if (spec.kind === 'boast') {
+    const left = spec.wall === 'left';
+    const tx = clamp(spec.tx, 0.3, W - 0.3);
+    const mirrorX = left ? 2 * r - tx : 2 * (W - r) - tx;
+    const T = Math.hypot(from.x - mirrorX, d) / (spec.hspeed * speedMul);
+    const toWall = Math.max(0.01, left ? from.x - r : W - r - from.x);
+    const wallToTarget = left ? tx - r : W - r - tx;
+    const v = (toWall + wallToTarget / e) / T;
+    return { vx: left ? -v : v, vy: vyFor(spec.ty, T), vz: -d / T };
+  }
+
+  const ty = spec.ty;
+  const zTarget = clamp(spec.zLand, 0.3, COURT.length - 0.3);
+  const landZ = (T: number) => {
+    const vyWall = (ty - from.y) / T - 0.5 * g * T;
+    const tl = (vyWall + Math.sqrt(Math.max(0, vyWall * vyWall + 2 * g * (ty - r)))) / g;
+    return r + e * (d / T) * tl;
+  };
+
+  // landZ decreases monotonically with flight time T: bisect.
+  let lo = 0.06;
+  let hi = 3.0;
+  let T: number;
+  if (landZ(lo) <= zTarget) T = lo;
+  else if (landZ(hi) >= zTarget) T = hi;
+  else {
+    for (let i = 0; i < 40; i++) {
+      const mid = (lo + hi) / 2;
+      if (landZ(mid) > zTarget) lo = mid;
+      else hi = mid;
+    }
+    T = (lo + hi) / 2;
+  }
+
+  const vmax = MAX_SPEED * speedMul;
+  while (T < 3 && Math.hypot(d / T, vyFor(ty, T)) > vmax) T *= 1.04;
+  if (spec.maxApex !== undefined) {
+    const apex = (T: number) => {
+      const vy0 = vyFor(ty, T);
+      if (vy0 / g < T) return from.y + (vy0 * vy0) / (2 * g);
+      const vyWall = vy0 - g * T;
+      return ty + (vyWall > 0 ? (vyWall * vyWall) / (2 * g) : 0);
+    };
+    while (T < 3 && apex(T) > spec.maxApex) T *= 1.03;
+  }
+
+  // x travels linearly; after the front wall |vz| shrinks by e, so the
+  // sideways drift per metre of depth grows by 1/e.
+  const zl = landZ(T);
+  const A = (zl - r) / (e * d);
+  const tx = clamp((spec.xLand + from.x * A) / (1 + A), r + 0.05, W - r - 0.05);
+  return { vx: (tx - from.x) / T, vy: vyFor(ty, T), vz: -d / T };
+}

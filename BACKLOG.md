@@ -1,0 +1,193 @@
+# Backlog
+
+Pseudo-tickets for the squash arcade game. IDs are stable; status is tracked inline.
+Status: `todo` · `doing` · `done` · `later`
+
+**MVP status (2026-12-19):** all MVP tickets are built and tested. What's left needs a human at the keyboard: CTL-005 (ghosting check), LVL-002 (difficulty tuning) and the CTL-004 playtest risk.
+
+Platform target: browser build hosted on **Cloudflare Pages**. Online multiplayer comes later via **Cloudflare Workers + Durable Objects**. Until then, the MVP code follows the rules in MP-001 so that adding networking later doesn't need a rewrite.
+
+---
+
+## Epic: Foundation
+
+### SQ-001 — Project scaffold `done`
+Vite + TypeScript (strict) + Vitest. Scripts: `dev`, `build`, `test`, `typecheck`.
+**Done when:** `npm run dev` serves a blank canvas, and `npm test` and `npm run build` pass.
+
+### SQ-002 — Fixed-timestep game loop `done`
+120 Hz simulation step with an accumulator; rendering gets an interpolation `alpha`; frame time is capped at 250 ms.
+**Done when:** the game feels the same at 60 Hz and 144 Hz, and switching tabs doesn't cause a "spiral of death".
+
+### SQ-003 — Keyboard input layer `done`
+Per-step `isDown` / `wasPressed`; key repeat ignored; keys released when the window loses focus; page scrolling blocked for arrow keys and Space.
+**Done when:** two players can hold keys at the same time with no dropped presses.
+
+### SQ-004 — Canvas sizing & letterboxing `done`
+Logical 1280×720 view, scaled to the window, DPR-aware, with letterbox bars.
+**Done when:** the view is crisp on HiDPI screens and has no distortion at any window size.
+
+### SQ-005 — Scene manager `done`
+Scenes: Title → Setup → Match → Game Over, with pause inside Match.
+
+---
+
+## Epic: Graphics engine (behind-the-back 3/4 view)
+
+### GFX-001 — Perspective camera `done`
+Pinhole camera behind and above the back wall. `project(x,y,z) → {sx, sy, scale, depth}`, with auto-fit so the court fills the view.
+**Done when:** a unit test confirms nearer points get a larger scale.
+
+### GFX-002 — Court renderer `done`
+Floor with wood planks, side walls with the sloping out line, front wall (tin, service line, out line), floor lines (short line, half line, service boxes), faint lines for the glass back wall, and a highlighted T with a "ready zone" ring.
+
+### GFX-003 — Entity renderer `done`
+Depth-sorted players and ball. The ball's floor shadow is the main height cue. The ball is drawn slightly larger than life for readability, with a motion trail. A faint ball "ghost" outline is drawn on top so the ball never disappears behind a player.
+
+### GFX-004 — Vector player characters `done`
+Body, head, legs animated by running, and a racket that swings on the forehand or backhand side. Each player has a distinct colour and a name tag. No art assets yet (SPR-001 swaps in sprites later).
+
+### GFX-005 — HUD `done`
+Scores, server marker, ball-type badge, T-control meters, rally result banner, pause overlay.
+
+---
+
+## Epic: Physics & shots
+
+### PHY-001 — Ball physics `done`
+3D position and velocity, gravity scaled by ball speed, wall/floor restitution, floor friction, rolling detection. Emits events: `front`, `back`, `left`, `right`, `floor`, `tin` (each with an `out` flag).
+**Done when:** unit tests check restitution per ball type and the out-line checks.
+
+### PHY-002 — Shot solver `done`
+Analytic launch-velocity solve. Rally shots are defined by (landing x, landing depth, front-wall height); boasts use the mirror method off the side wall. Speed cap.
+**Done when:** with zero aim error, every shot from a grid of court positions hits the front wall between the tin and the out line and lands in court.
+
+### PHY-003 — Aim error & timing quality `done`
+Gaussian error on the target, scaled by timing quality (sweet spot vs. edge of reach), the shot's base error and the CPU's skill.
+
+---
+
+## Epic: Controls
+
+### CTL-001 — Bindings & intents `done`
+`PlayerIntent {mx, mz, hard, soft}`; humans and the CPU produce the same intent. Default keys: P1 `WASD` + `F`/`G`, P2 arrows + `K`/`L`. Bindings live in one file.
+
+### CTL-002 — Movement model `done`
+Acceleration and deceleration (no instant top speed), slower movement while swinging, court bounds, players pushed apart when they overlap.
+
+### CTL-003 — Swing model `done`
+Buffered press (0.35 s), auto-swing when the ball reaches the sweet spot, whiff if it never arrives, forehand/backhand picked automatically.
+
+### CTL-004 — Shot selection by direction `done`
+| Button | Neutral | Toward far side | Held back | Back + far side |
+|---|---|---|---|---|
+| Hard | Drive | Cross-court drive | Boast | Boast |
+| Soft | Drop | Cross-court drop | Lob | Cross-court lob |
+
+**Playtest risk:** holding "back" while running to a deep ball may trigger accidental boasts. Re-evaluate after the first playtest (options: read direction at press time, or use a dedicated modifier key).
+
+### CTL-005 — Ghosting check `todo`
+Test the default bindings on a typical laptop keyboard with both players holding diagonals and pressing shots at once. Adjust the defaults if any combination drops keys.
+
+---
+
+## Epic: Rules & scoring
+
+### RUL-001 — Rally referee `done`
+State machine: `idle → toFront → live → over`. Calls: TIN, DOWN (floor before the front wall), OUT, NOT UP (second bounce), FAULT (serve below the service line).
+**Done when:** a unit test covers each call.
+
+### RUL-002 — Match scoring `done`
+Point-a-rally to 11, win by 2. Serve stays with the rally winner, and the server alternates boxes. Best of 1 game (configurable).
+
+### RUL-003 — Simplified serve `done`
+Server locked in the box; a button press plays an automatic lob serve to the opposite back quarter; only the service-line check applies.
+
+---
+
+## Epic: Back to the T
+
+### T-001 — Ready stance boost `done`
+A player within 0.8 m of the T when the opponent strikes gets faster acceleration and extra reach for the next shot. A ring glows under them.
+
+### T-002 — Recovery cue `done`
+After a player strikes, the T pulses in their colour, a floor arrow points from them to the T, and a "BACK TO THE T!" prompt shows until they arrive.
+
+### T-003 — T-control stat `done`
+Share of the opponent's strikes where the player was on the T. Shown in the HUD and on the game-over screen.
+
+---
+
+## Epic: Levels (ball types)
+
+### LVL-001 — Ball type data `done`
+Blue → Red → Single Yellow → Double Yellow. Each sets floor restitution, speed multiplier, dot colour and count, and the CPU skill profile.
+
+### LVL-002 — Per-level tuning pass `todo`
+First data point from headless CPU-vs-CPU matches: rallies average 9.8 shots (blue) down to 5.1 (double yellow). Almost every rally ends NOT UP and unforced tins are rare, so CPU aim error probably needs raising on the lower levels.
+**Done when:** the blue ball is clearly forgiving, the double yellow clearly "dead", and a blue match against the CPU is winnable for a new player.
+
+---
+
+## Epic: CPU opponent
+
+### CPU-001 — Intercept prediction `done`
+Forward-simulate a copy of the ball to find the earliest reachable hittable point, then move to a stance beside it.
+
+### CPU-002 — Shot choice `done`
+Weighted by court zone and the opponent's position (drop when the opponent is deep, length when the opponent is forward, lob under pressure). A `shotSense` skill sets how smart the choices are.
+
+### CPU-003 — Recovery & reaction `done`
+Returns to the T after every shot. Reaction delay, speed, timing jitter and aim error all come from the ball type.
+
+---
+
+## Epic: Game feel
+
+### FX-001 — Hitstop & screen shake `done`
+About 40 ms hitstop on hard hits; a small shake on the tin.
+
+### FX-002 — Impact marks & floating text `done`
+Fading marks where the ball hits walls and floor; floating shot labels ("DRIVE", "BOAST") and call text.
+
+---
+
+## Epic: Release
+
+### REL-001 — Cloudflare Pages deploy `todo`
+Static `dist/` output; Pages project connected to the repo (or `wrangler pages deploy dist`). Preview deploys per branch.
+**Needs from Keith:** Cloudflare account, and a GitHub remote if using git-connected deploys.
+
+---
+
+## Epic: Multiplayer-ready (cheap now, pays off later)
+
+### MP-001 — Keep the simulation deterministic & input-driven `done` (MVP rule, not a feature)
+- The simulation (`game/`) never touches the DOM, canvas or `Math.random` directly. It uses an injected seeded RNG.
+- The only things that affect the simulation are `PlayerIntent`s per fixed step.
+- Match state can be serialised to plain JSON (for snapshots and resync).
+- Rendering reads state and never writes it.
+
+Implemented as `src/game/sim.ts` (`MatchSim`). `tests/sim.test.ts` plays full CPU-vs-CPU matches headlessly.
+**Why:** this makes lockstep, rollback, or an authoritative server running in a Durable Object possible later, reusing the same TypeScript simulation code.
+
+### MP-002 — Online multiplayer via Cloudflare `later`
+A Durable Object per match room, using WebSocket hibernation. Start with a relay plus host-authoritative play (the simplest option), then consider running the authoritative simulation inside the DO, since it's the same TS code. Room codes for invites.
+
+### MP-003 — Netcode strategy spike `later`
+Measure rally pace against real latency. Compare input delay + lockstep, rollback, and server-authoritative play with client prediction.
+
+---
+
+## Later / ideas
+
+- **SND-001** Sound: thwack, tin clang, squeak, crowd murmur (WebAudio) `later`
+- **PAD-001** Gamepad support (Gamepad API) `later`
+- **RUL-004** Lets and strokes (interference) `later`
+- **RUL-005** Full serve rules (landing in the back quarter, foot faults) `later`
+- **SPR-001** Sprite or pixel-art characters and an art pass `later`
+- **MOB-001** Touch controls for mobile `later`
+- **PRG-001** Progression: beat each ball level to unlock the next `later`
+- **CPU-004** CPU personalities (retriever, attacker, lobber) `later`
+- **TUT-001** Interactive tutorial: movement, the T, each shot `later`
+- **SET-001** Key rebinding UI `later`

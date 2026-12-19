@@ -1,0 +1,31 @@
+import { Camera } from '../engine/camera';
+import { text } from '../engine/draw';
+import { VIEW_H, VIEW_W } from '../engine/view';
+import { drawBackdrop, drawCourt } from '../render/courtRenderer';
+import { CONFIRM_KEYS, type App, type Scene } from './scene';
+import { SetupScene } from './setup';
+
+export class TitleScene implements Scene {
+  private cam = new Camera();
+  private time = 0;
+
+  constructor(private app: App) {
+    this.cam.fit(VIEW_W, VIEW_H, { top: 40, bottom: 20, side: 40 });
+  }
+
+  update(dt: number): void {
+    this.time += dt;
+    if (this.app.input.wasPressed(...CONFIRM_KEYS)) this.app.go(new SetupScene(this.app));
+  }
+
+  render(ctx: CanvasRenderingContext2D): void {
+    drawBackdrop(ctx, VIEW_W, VIEW_H);
+    drawCourt(ctx, this.cam, { tColor: '#5be49b', time: this.time });
+    ctx.fillStyle = 'rgba(8,11,22,0.62)';
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    text(ctx, 'BACK TO THE T', VIEW_W / 2, 250, { size: 84, weight: '900', shadow: true });
+    text(ctx, 'arcade squash', VIEW_W / 2, 318, { size: 26, weight: '600', color: '#5be49b' });
+    const a = 0.55 + 0.45 * Math.sin(this.time * 4);
+    text(ctx, 'Press ENTER to play', VIEW_W / 2, 470, { size: 24, alpha: a });
+  }
+}

@@ -1,0 +1,23 @@
+import type { Input } from '../engine/input';
+
+export type GameMode = '1p' | '2p';
+
+export interface Settings {
+  mode: GameMode;
+  ballIndex: number;
+}
+
+export interface Scene {
+  update(dt: number): void;
+  render(ctx: CanvasRenderingContext2D, alpha: number): void;
+}
+
+export interface App {
+  input: Input;
+  settings: Settings;
+  go(scene: Scene): void;
+}
+
+export const CONFIRM_KEYS = ['Enter', 'Space', 'NumpadEnter'];
+
+export const PLAYER_COLORS = ['#3d8bff', '#ff7a2f'] as const;
