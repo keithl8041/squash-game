@@ -117,11 +117,24 @@ export const SHOT_POSES: Record<ShotKind, ShotPoses> = {
     contact: pose({ crouch: 0.38, lean: 0.3, torsoYaw: 0.1, footL: [0.05, 0, -0.75], footR: LUNGE_R, hand: [0.45, 0.75, -0.35], aim: [0.8, 0.7, -0.55], face: [-0.4, 0.85, -0.4], free: [-0.35, 1.0, 0.15] }),
     follow: pose({ crouch: 0.3, lean: 0.2, torsoYaw: -0.45, footL: [0.05, 0, -0.75], footR: LUNGE_R, hand: [0.05, 1.75, -0.5], aim: [-0.1, 2.3, -0.5], face: [-0.4, 0.5, -0.8], free: [-0.35, 1.05, 0.15] }),
   },
-  // Underarm-ish lob serve from an upright stance.
-  serve: {
-    prep: pose({ crouch: 0.08, lean: 0.15, torsoYaw: 0.9, hand: [0.4, 0.85, 0.15], aim: [0.6, 0.6, 0.4], face: [0, 0.7, -0.7], free: [0.2, 1.0, -0.3] }),
-    contact: pose({ crouch: 0.1, lean: 0.15, torsoYaw: 0.4, hand: [0.45, 0.95, -0.2], aim: [0.82, 1.0, -0.4], face: [0, 0.4, -1], free: [-0.3, 1.0, 0.0] }),
-    follow: pose({ crouch: 0.08, lean: 0.1, torsoYaw: -0.2, hand: [0.2, 1.6, -0.45], aim: [0.1, 2.1, -0.5], face: [0, 0.3, -1], free: [-0.3, 1.0, 0.1] }),
+  // Lob serve: upright, racket dropped low with an open face, lifted high.
+  lobServe: {
+    prep: pose({ crouch: 0.08, lean: 0.15, torsoYaw: 0.9, hand: [0.4, 0.7, 0.15], aim: [0.6, 0.42, 0.42], face: [0, 0.8, -0.6], free: [0.2, 1.0, -0.3] }),
+    contact: pose({ crouch: 0.1, lean: 0.15, torsoYaw: 0.4, hand: [0.45, 0.9, -0.25], aim: [0.82, 0.95, -0.45], face: [0, 0.6, -0.8], free: [-0.3, 1.0, 0.0] }),
+    follow: pose({ crouch: 0.08, lean: 0.1, torsoYaw: -0.1, hand: [0.25, 1.75, -0.45], aim: [0.15, 2.3, -0.5], face: [0, 0.4, -0.9], free: [-0.3, 1.0, 0.1] }),
+  },
+  // Hard serve: racket right up behind the head, weight back, then thrown flat.
+  hardServe: {
+    prep: pose({ crouch: 0.14, lean: 0.1, torsoYaw: 1.15, footL: [0.05, 0, -0.4], footR: [0.35, 0, 0.3], hand: [0.3, 1.65, 0.28], aim: [0.15, 2.15, 0.48], face: [1, 0, 0], free: [0.0, 1.2, -0.45] }),
+    contact: pose({ crouch: 0.18, lean: 0.3, torsoYaw: 0.25, footL: [0.05, 0, -0.4], footR: [0.35, 0, 0.3], hand: [0.5, 1.05, -0.42], aim: [0.95, 1.0, -0.6], face: [0, 0, -1], free: [-0.35, 1.0, 0.0] }),
+    follow: pose({ crouch: 0.18, lean: 0.3, torsoYaw: -0.1, footL: [0.05, 0, -0.4], footR: [0.35, 0, 0.3], hand: [0.15, 1.4, -0.6], aim: [-0.05, 1.9, -0.8], face: [-0.3, 0.3, -0.9], free: [-0.38, 1.05, 0.1] }),
+  },
+  // Corner serve: same high start as the hard serve (disguise), but an open
+  // stance and the face angled across, toward the far side wall.
+  cornerServe: {
+    prep: pose({ crouch: 0.14, lean: 0.1, torsoYaw: 0.95, footL: [-0.1, 0, -0.4], footR: [0.35, 0, 0.25], hand: [0.34, 1.65, 0.24], aim: [0.22, 2.15, 0.44], face: [1, 0, 0], free: [0.0, 1.2, -0.45] }),
+    contact: pose({ crouch: 0.18, lean: 0.3, torsoYaw: -0.2, footL: [-0.1, 0, -0.4], footR: [0.35, 0, 0.25], hand: [0.42, 1.05, -0.55], aim: [0.75, 1.0, -0.92], face: [-0.5, 0.1, -0.9], free: [-0.35, 1.0, 0.0] }),
+    follow: pose({ crouch: 0.18, lean: 0.28, torsoYaw: -0.45, footL: [-0.1, 0, -0.4], footR: [0.35, 0, 0.25], hand: [-0.05, 1.4, -0.6], aim: [-0.35, 1.85, -0.8], face: [-0.6, 0.3, -0.7], free: [-0.4, 1.05, 0.15] }),
   },
 };
 

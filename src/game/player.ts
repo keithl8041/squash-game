@@ -1,7 +1,7 @@
 import { COURT } from './court';
 import type { Ball } from './ball';
 import type { PlayerIntent } from './controls';
-import { chooseShot, type RallyShot, type ShotKind } from './shots';
+import { chooseShot, isServe, type RallyShot, type ShotKind } from './shots';
 
 export const PLAYER = {
   maxSpeed: 4.8,
@@ -342,7 +342,7 @@ export class Player {
         : overhead
           ? PLAYER.overheadQuality
           : 0.35;
-      const kind = anim.kind === 'serve' ? 'drive' : anim.kind;
+      const kind = isServe(anim.kind) ? 'drive' : anim.kind;
       this.startSwing(kind, anim.side, ball.y);
       this.stats.shots++;
       return { kind, quality };

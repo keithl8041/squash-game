@@ -29,7 +29,7 @@ function fly(kind: ShotKind, x: number, y: number, z: number, typeIndex: number)
 }
 
 describe('shot solver', () => {
-  for (const kind of [...RALLY_SHOTS, 'serve'] as ShotKind[]) {
+  for (const kind of RALLY_SHOTS) {
     it(`${kind}: legal from every court position, for every ball`, () => {
       for (let t = 0; t < BALL_TYPES.length; t++) {
         for (const x of XS) for (const z of ZS) for (const y of YS) {

@@ -4,7 +4,7 @@ import { mulberry32 } from '../engine/math';
 import { VIEW_H, VIEW_W } from '../engine/view';
 import { BALL_TYPES } from '../game/ballTypes';
 import type { BallEvent } from '../game/ball';
-import { BINDINGS, readIntent, type PlayerIntent } from '../game/controls';
+import { BINDINGS, keyLabel, readIntent, type PlayerIntent } from '../game/controls';
 import { distToT } from '../game/court';
 import { CpuController } from '../game/cpu';
 import type { RallyResult } from '../game/referee';
@@ -191,8 +191,12 @@ export class MatchScene implements Scene {
   private drawServePrompt(ctx: CanvasRenderingContext2D): void {
     const server = this.sim.players[this.sim.match.server];
     if (this.cpu && server.id === 1) return;
+    if (server.anim) return;
+    const b = BINDINGS[server.id];
     const a = 0.6 + 0.4 * Math.sin(this.time * 5);
-    text(ctx, `${server.name}: press a shot key to serve`, VIEW_W / 2, 98, { size: 18, color: server.color, shadow: true, alpha: a });
+    text(ctx, `${server.name} to serve`, VIEW_W / 2, 92, { size: 18, color: server.color, shadow: true, alpha: a });
+    const opts = `${keyLabel(b.soft)} lob (safe)   ·   ${keyLabel(b.hard)} hard (risky)   ·   ${keyLabel(b.down)} + either: corner (tricky)`;
+    text(ctx, opts, VIEW_W / 2, 118, { size: 15, color: '#fff', shadow: true, weight: '600' });
   }
 
   private drawPause(ctx: CanvasRenderingContext2D): void {

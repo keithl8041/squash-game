@@ -173,6 +173,9 @@ Playtest whether each preparation is readable in real matches; adjust `SHOT_POSE
 ### ART-010 — Grounded feet `done`
 Run strides are matched to speed and step along the real direction of movement, so planted feet don't slide. The pelvis drops when needed so feet always reach the floor. Planted feet get contact shadows. When running, players turn at most about 70° from the front wall, side-on when going back.
 
+### RUL-004 — Serve options `done`
+There are three serves: lob (soft), hard (hard) and corner (back + either). Each commits a 0.25 s preparation the receiver can read, with the hard and corner serves sharing a high backswing as disguise. The corner serve uses its own solver: front wall, then the far side wall, then the floor. The referee now enforces the back-quarter rule: a serve's first bounce, unless volleyed, must be in the opposite back quarter. Serve risk is measured through the sim: lob 0%, corner about 3%, hard about 5% faults. The CPU mostly lob-serves on blue and mixes in the others as the level rises.
+
 ### CTL-006 — Dive `done`
 Both shot buttons together, or the second within 0.1 s of the first, dive in the held direction (or toward the ball). Reach is 1.85 m, but only for balls below 1.3 m. The ball goes back as a loose lob, and the diver is on the floor for about 1 s. The CPU sometimes dives on harder balls. Covered in the Pose Lab (`V`).
 

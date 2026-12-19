@@ -2,13 +2,13 @@ import { Camera } from '../engine/camera';
 import { ellipse, roundRect, text } from '../engine/draw';
 import { VIEW_H, VIEW_W } from '../engine/view';
 import { PLAYER, strideFor, type ShotAnim } from '../game/player';
-import { RALLY_SHOTS, SHOT_LABEL, type ShotKind } from '../game/shots';
+import { RALLY_SHOTS, SERVES, SHOT_LABEL, type ShotKind } from '../game/shots';
 import { drawBackdrop, drawCourt } from '../render/courtRenderer';
 import { SWING_TIMELINE, drawRig } from '../render/rig';
 import { PLAYER_COLORS, type App, type Scene } from './scene';
 import { TitleScene } from './title';
 
-const SHOTS: ShotKind[] = [...RALLY_SHOTS, 'serve'];
+const SHOTS: ShotKind[] = [...RALLY_SHOTS, ...SERVES];
 const IDLE = 0.5;
 const PREP = 0.4;
 const TAIL = 0.4;

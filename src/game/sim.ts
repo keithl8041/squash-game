@@ -7,7 +7,10 @@ import type { CpuWorld, RallyState } from './cpu';
 import { Match, type PointOutcome } from './match';
 import { Player, separatePlayers, type HitResult } from './player';
 import { Referee, type RallyResult } from './referee';
-import { perturb, shotSpec, solveShot, type ShotKind } from './shots';
+import { chooseServe, perturb, shotSpec, solveShot, type ServeKind, type ShotKind } from './shots';
+
+/** Serve preparation shown before the ball is struck (the receiver's read). */
+const SERVE_PREP = 0.25;
 
 const POINT_PAUSE = 1.7;
 const GAME_PAUSE_EXTRA = 0.8;
@@ -34,6 +37,7 @@ export class MatchSim {
   matchOver = false;
   /** Player who last struck the ball, or -1. */
   lastStriker = -1;
+  private pendingServe: { kind: ServeKind; t: number } | null = null;
 
   constructor(
     readonly ballType: BallType,
@@ -71,7 +75,17 @@ export class MatchSim {
       p1.move(dt, moves[1]);
       separatePlayers(p0, p1);
       this.holdBall();
-      if (serveIntent.hard || serveIntent.soft) out.push(this.serve());
+      const srv = this.players[server];
+      if (!this.pendingServe && (serveIntent.hard || serveIntent.soft)) {
+        // Commit the serve and show its preparation, so the receiver can read it.
+        const kind = chooseServe(serveIntent.hard ? 'hard' : 'soft', serveIntent.mz);
+        this.pendingServe = { kind, t: 0 };
+        srv.anim = { kind, side: this.ball.x >= srv.x ? 1 : -1, phase: 'prep', t: 0, contactY: 1 };
+      }
+      if (this.pendingServe) {
+        this.pendingServe.t += dt;
+        if (this.pendingServe.t >= SERVE_PREP) out.push(this.serve(this.pendingServe.kind));
+      }
     } else {
       p0.move(dt, intents[0]);
       p1.move(dt, intents[1]);
@@ -116,6 +130,7 @@ export class MatchSim {
     this.ball.held = true;
     this.holdBall();
     this.state = 'serve';
+    this.pendingServe = null;
     this.lastStriker = -1;
   }
 
@@ -125,16 +140,18 @@ export class MatchSim {
     this.ball.set(p.x + toward * 0.3, 1.0, p.z - 0.25);
   }
 
-  private serve(): SimEvent {
+  private serve(kind: ServeKind): SimEvent {
     const p = this.players[this.match.server];
+    this.pendingServe = null;
     this.ball.held = false;
-    this.launch('serve', 1);
-    this.referee.onStrike(p.id, true);
-    p.startSwing('serve', this.ball.x >= p.x ? 1 : -1, this.ball.y);
+    // CPU rally error is tuned high; serves are a set piece, so cap it.
+    this.launch(kind, Math.min(this.aimErrorMul[p.id], 1.5));
+    this.referee.onStrike(p.id, true, p.x > COURT.width / 2);
+    p.startSwing(kind, this.ball.x >= p.x ? 1 : -1, this.ball.y);
     p.recovering = true;
     this.lastStriker = p.id;
     this.state = 'rally';
-    return this.strikeEvent(p.id, 'serve', 1);
+    return this.strikeEvent(p.id, kind, 1);
   }
 
   private strike(p: Player, hit: HitResult): SimEvent {

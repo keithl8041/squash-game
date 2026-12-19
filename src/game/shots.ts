@@ -2,11 +2,17 @@ import { BALL_RADIUS, WALL_RESTITUTION } from './ball';
 import { COURT } from './court';
 import { clamp, gaussian, type Rng } from '../engine/math';
 
-export type ShotKind = 'drive' | 'crossDrive' | 'boast' | 'drop' | 'crossDrop' | 'lob' | 'crossLob' | 'serve';
-export type RallyShot = Exclude<ShotKind, 'serve'>;
+export type ServeKind = 'lobServe' | 'hardServe' | 'cornerServe';
+export type ShotKind = 'drive' | 'crossDrive' | 'boast' | 'drop' | 'crossDrop' | 'lob' | 'crossLob' | ServeKind;
+export type RallyShot = Exclude<ShotKind, ServeKind>;
 export type ShotButton = 'hard' | 'soft';
 
 export const RALLY_SHOTS: readonly RallyShot[] = ['drive', 'crossDrive', 'boast', 'drop', 'crossDrop', 'lob', 'crossLob'];
+export const SERVES: readonly ServeKind[] = ['lobServe', 'hardServe', 'cornerServe'];
+
+export function isServe(kind: ShotKind): kind is ServeKind {
+  return (SERVES as readonly ShotKind[]).includes(kind);
+}
 
 export const SHOT_LABEL: Record<ShotKind, string> = {
   drive: 'DRIVE',
@@ -16,7 +22,9 @@ export const SHOT_LABEL: Record<ShotKind, string> = {
   crossDrop: 'CROSS DROP',
   lob: 'LOB',
   crossLob: 'CROSS LOB',
-  serve: 'SERVE',
+  lobServe: 'LOB SERVE',
+  hardServe: 'HARD SERVE',
+  cornerServe: 'CORNER SERVE',
 };
 
 /** Rally shot aimed by where it should first land, via a front-wall height. */
@@ -40,7 +48,20 @@ export interface BoastSpec {
   err: number;
 }
 
-export type ShotSpec = AimSpec | BoastSpec;
+/**
+ * Corner serve: front wall at height ty, then into the far side wall at depth
+ * sz and height sy, so it comes off the wall low into the back corner.
+ */
+export interface SideSpec {
+  kind: 'side';
+  wall: 'left' | 'right';
+  ty: number;
+  sz: number;
+  sy: number;
+  err: number;
+}
+
+export type ShotSpec = AimSpec | BoastSpec | SideSpec;
 
 export interface Vec3 {
   x: number;
@@ -74,6 +95,20 @@ export function chooseShot(button: ShotButton, mx: number, mz: number, ballX: nu
   return cross ? 'crossDrop' : 'drop';
 }
 
+/**
+ * Serve choice: soft = high lob serve (safe), hard = low fast serve that only
+ * just clears the service line (risky), back + either = corner serve.
+ */
+export function chooseServe(button: ShotButton, mz: number): ServeKind {
+  if (mz > 0.35) return 'cornerServe';
+  return button === 'hard' ? 'hardServe' : 'lobServe';
+}
+
+export function intentForServe(kind: ServeKind): { button: ShotButton; mx: number; mz: number } {
+  if (kind === 'cornerServe') return { button: 'hard', mx: 0, mz: 1 };
+  return { button: kind === 'hardServe' ? 'hard' : 'soft', mx: 0, mz: 0 };
+}
+
 /** The intent (button + direction) that produces a given shot. Used by the CPU. */
 export function intentForShot(kind: RallyShot, ballX: number): { button: ShotButton; mx: number; mz: number } {
   const cross = isOnLeft(ballX) ? 1 : -1;
@@ -101,7 +136,10 @@ export function shotSpec(kind: ShotKind, bx: number, bz: number): ShotSpec {
     case 'lob': return { kind: 'aim', xLand: near(0.6), zLand: 8.6, ty: lobHeight, err: 0.14, maxApex: LOB_APEX };
     case 'crossLob': return { kind: 'aim', xLand: far(1.3), zLand: 8.6, ty: lobHeight, err: 0.14, maxApex: LOB_APEX };
     case 'boast': return { kind: 'boast', wall: onLeft ? 'left' : 'right', tx: far(2.1), ty: 0.95, hspeed: 12, err: 0.08 };
-    case 'serve': return { kind: 'aim', xLand: far(1.4), zLand: 8.1, ty: 2.7, err: 0.04 };
+    // Serves go to the far back quarter.
+    case 'lobServe': return { kind: 'aim', xLand: far(0.75), zLand: 8.7, ty: 4.0, err: 0.05, maxApex: LOB_APEX };
+    case 'hardServe': return { kind: 'aim', xLand: far(1.0), zLand: 9.1, ty: 2.0, err: 0.13 };
+    case 'cornerServe': return { kind: 'side', wall: onLeft ? 'right' : 'left', ty: 2.0, sz: 7.4, sy: 0.75, err: 0.13 };
   }
 }
 
@@ -110,6 +148,9 @@ export function perturb(spec: ShotSpec, mul: number, rng: Rng): ShotSpec {
   const e = spec.err * mul;
   if (spec.kind === 'boast') {
     return { ...spec, tx: spec.tx + gaussian(rng) * e * 3, ty: spec.ty + gaussian(rng) * e };
+  }
+  if (spec.kind === 'side') {
+    return { ...spec, ty: spec.ty + gaussian(rng) * e, sz: spec.sz + gaussian(rng) * e * 4, sy: spec.sy + gaussian(rng) * e * 2 };
   }
   return {
     ...spec,
@@ -139,6 +180,16 @@ export function solveShot(from: Vec3, spec: ShotSpec, g: number, speedMul: numbe
     const wallToTarget = left ? tx - r : W - r - tx;
     const v = (toWall + wallToTarget / e) / T;
     return { vx: left ? -v : v, vy: vyFor(spec.ty, T), vz: -d / T };
+  }
+
+  if (spec.kind === 'side') {
+    // y(t) passes ty at the front wall (time T1) and sy at the side wall
+    // (time (1+k)·T1, since after the wall |vz| is scaled by e). Solve for T1.
+    const k = (spec.sz - r) / (e * d);
+    const num = 2 * ((1 + k) * (spec.ty - from.y) - (spec.sy - from.y));
+    const T1 = Math.sqrt(Math.max(0.0025, num / (g * k * (1 + k))));
+    const sideX = spec.wall === 'left' ? r : W - r;
+    return { vx: (sideX - from.x) / ((1 + k) * T1), vy: vyFor(spec.ty, T1), vz: -d / T1 };
   }
 
   const ty = spec.ty;

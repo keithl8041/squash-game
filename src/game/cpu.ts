@@ -4,7 +4,7 @@ import type { PlayerIntent } from './controls';
 import { COURT, T_POS } from './court';
 import { PLAYER, type Player, type ShotAnim } from './player';
 import type { Referee } from './referee';
-import { intentForShot, shotSpec, type RallyShot, type ShotKind } from './shots';
+import { intentForServe, intentForShot, shotSpec, type RallyShot, type ServeKind, type ShotKind } from './shots';
 import { clamp, lerp, weightedPick, type Rng } from '../engine/math';
 
 export type RallyState = 'serve' | 'rally' | 'point';
@@ -82,6 +82,11 @@ export function chooseCpuShot(self: Player, opp: Player, ball: Ball, skill: CpuS
   return weightedPick(w, rng);
 }
 
+/** Easy CPUs mostly lob-serve; sharper ones mix in hard and corner serves. */
+export function chooseCpuServe(skill: CpuSkill, rng: Rng): ServeKind {
+  return weightedPick({ lobServe: 1, hardServe: 0.2 + skill.read * 0.8, cornerServe: 0.15 + skill.read * 0.85 }, rng);
+}
+
 /** Lead time: the CPU commits its shot this long before the ball arrives, so it telegraphs. */
 const PRESS_LEAD = 0.28;
 
@@ -89,6 +94,7 @@ const PRESS_LEAD = 0.28;
 function anticipate(kind: ShotKind, opp: Player): { x: number; z: number } {
   const spec = shotSpec(kind, opp.x, opp.z);
   if (spec.kind === 'boast') return { x: lerp(HOME.x, spec.tx, 0.5), z: lerp(HOME.z, 1.8, 0.45) };
+  if (spec.kind === 'side') return { x: spec.wall === 'left' ? 1.2 : COURT.width - 1.2, z: 7.6 };
   const deep = spec.zLand > COURT.shortLineZ;
   return {
     x: clamp(lerp(HOME.x, spec.xLand, 0.4), PLAYER.radius, COURT.width - PLAYER.radius),
@@ -156,7 +162,10 @@ export class CpuController {
       if (w.serverId === me.id) {
         this.serveDelay -= dt;
         if (this.serveDelay <= 0) {
-          intent.hard = true;
+          const s = intentForServe(chooseCpuServe(this.skill, this.rng));
+          intent[s.button] = true;
+          intent.mx = s.mx;
+          intent.mz = s.mz;
           this.serveDelay = Infinity;
         }
       }

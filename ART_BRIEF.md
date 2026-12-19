@@ -19,7 +19,9 @@ The game already contains a working reference for every pose and timing: the **P
    | **Cross drop** | As the drop, slightly more open | Face angled across | Short |
    | **Lob** | Racket dropped right under the ball, very open face | Low contact, face up | Finishes high above the head |
    | **Cross lob** | As the lob, more open | Angled across | High |
-   | **Serve** | Upright, underarm-ish | Waist height | High |
+   | **Lob serve** | Upright, racket dropped low, open face | Waist height | Finishes high |
+   | **Hard serve** | Racket right up behind the head, weight back | Flat, waist height | Short, toward the front wall |
+   | **Corner serve** | *Same as the hard serve* (disguise), stance more open | Face angled across | Finishes across the body |
 
 2. **Cross-court shots are meant to look like their straight version.** This is disguise and it's intentional. The difference should be subtle (stance and contact point), not a different silhouette.
 3. **The racket face must be readable**: a ring seen face-on (open) versus edge-on (closed) is a strong cue. Keep the strings light and the frame dark.
@@ -38,7 +40,7 @@ All timing is set by the game. The art must hit these beats. Authoring at **60 f
 | `<shot>_prep` | blend in **0.15 s**, then hold up to 0.4 s | **The telegraph.** Must be readable within the first 0.15 s. Holds until the ball arrives. |
 | `<shot>_swing` | **0.44 s** total | Contact at **0.06 s** (frame 4 at 60 fps); follow-through peak at **0.24 s** (frame 14); recovery to `ready` by 0.44 s (frame 26). |
 
-Here `<shot>` is each of `drive, crossDrive, boast, drop, crossDrop, lob, crossLob, serve`, and each needs a **forehand** and a **backhand** version. That makes 8 × 2 × 2 = **32 shot clips**, plus ready and run.
+Here `<shot>` is each of `drive, crossDrive, boast, drop, crossDrop, lob, crossLob, lobServe, hardServe, cornerServe`, and each needs a **forehand** and a **backhand** version. That makes 10 × 2 × 2 = **40 shot clips**, plus ready, run and `dive` (launch, slide, get up: about 1 s).
 
 The contact height varies in play (ball at knee height up to overhead), and the game shifts the arm to meet the ball. If using sprites, supply contact frames at **low / mid / high** (0.4 m, 0.95 m, 1.8 m ball height).
 

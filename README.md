@@ -29,6 +29,16 @@ Hold a direction as you hit:
 
 Pressing a shot key **commits** the shot and starts your backswing, which your opponent can read. Press a little before the ball reaches you (up to 0.4 s); the swing fires when the ball is in the sweet spot. If you're on the T when your opponent hits, you get a split-step burst, a speed boost and extra reach. High balls can be volleyed overhead. **Dive** (both shot keys) reaches a low ball that's out of reach and digs it back as a loose lob, but it leaves you on the floor for about a second.
 
+**Serving:** the server picks one of three serves. Each shows its own preparation for a moment before the ball is struck, so the receiver can read it:
+
+| Serve | Keys | What it does |
+|---|---|---|
+| Lob | Soft | High and slow into the far back corner. Safe, but it gives the receiver time. |
+| Hard | Hard | Low and fast, just over the service line. It faults about 1 time in 20. |
+| Corner | Back + either | Into the far side wall by the back of the service box, so it dies low in the corner. Faults about 1 time in 30. |
+
+As in real squash, a serve must hit the front wall above the service line and, unless it's volleyed, first bounce in the opposite back quarter. Otherwise it's a FAULT.
+
 `Esc` pauses the game; `Q` from the pause screen quits to setup.
 
 **Pose Lab:** press `L` on the title screen to review every shot's preparation, contact and follow-through poses. See [ART_BRIEF.md](ART_BRIEF.md) for the player art plan.

@@ -21,6 +21,8 @@ export class Referee {
   lastHitter = -1;
   floorBounces = 0;
   isServe = false;
+  /** Serve must first land in this back quarter (left = x below half court). */
+  serveToLeft: boolean | null = null;
   result: RallyResult | null = null;
 
   reset(): void {
@@ -28,14 +30,23 @@ export class Referee {
     this.lastHitter = -1;
     this.floorBounces = 0;
     this.isServe = false;
+    this.serveToLeft = null;
     this.result = null;
   }
 
-  onStrike(playerId: number, isServe: boolean): void {
+  onStrike(playerId: number, isServe: boolean, serveToLeft: boolean | null = null): void {
     this.phase = 'toFront';
     this.lastHitter = playerId;
     this.floorBounces = 0;
     this.isServe = isServe;
+    this.serveToLeft = isServe ? serveToLeft : null;
+  }
+
+  /** First bounce of a serve (unless volleyed) must be in the opposite back quarter. */
+  private serveLandsIn(x: number, z: number): boolean {
+    if (this.serveToLeft === null) return true;
+    const leftHalf = x < COURT.width / 2;
+    return z > COURT.shortLineZ && leftHalf === this.serveToLeft;
   }
 
   /** Player is the one who must play the ball next. */
@@ -59,6 +70,7 @@ export class Referee {
     } else if (this.phase === 'live') {
       if (e.out) return this.end(this.lastHitter, 'OUT');
       if (e.surface === 'floor') {
+        if (this.isServe && this.floorBounces === 0 && !this.serveLandsIn(e.x, e.z)) return this.end(this.lastHitter, 'FAULT');
         this.floorBounces++;
         if (this.floorBounces >= 2) return this.end(1 - this.lastHitter, 'NOT UP');
       }
