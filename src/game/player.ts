@@ -30,8 +30,29 @@ export const PLAYER = {
   swingVisTime: 0.44,
   /** How fast the body turns toward its running direction (rad/s). */
   turnRate: 9,
+  /** Squaring up to the wall you're about to hit is quicker than that. */
+  shotTurnRate: 20,
+  /** Furthest the body turns from the front wall while running (rad, ~70°). */
+  maxRunTurn: 1.2,
   radius: 0.28,
+  /** Second button within this long of the first turns the shot into a dive. */
+  diveWindow: 0.1,
+  diveSpeed: 7.2,
+  /** Sliding along the floor; then lying there until diveTime. */
+  diveSlide: 0.35,
+  diveTime: 1.05,
+  diveReach: 1.85,
+  /** Ball must be below this to be dug out by a dive. */
+  diveTop: 1.3,
+  /** The dive can make contact for this long. */
+  diveHitTime: 0.4,
+  diveQuality: 0.4,
 } as const;
+
+/** Run stride (m from the centre to the front of a step) at a given speed. */
+export function strideFor(speed: number): number {
+  return 0.12 + 0.24 * Math.min(1, speed / 2.5);
+}
 
 export interface HitResult {
   kind: RallyShot;
@@ -53,6 +74,15 @@ export interface ShotAnim {
   t: number;
   /** Ball height at contact, so the swing meets the ball. */
   contactY: number;
+  /** Which button committed it (a second button soon after means dive). */
+  button?: 'hard' | 'soft';
+}
+
+export interface DiveState {
+  t: number;
+  /** Unit direction of the dive. */
+  dx: number;
+  dz: number;
 }
 
 export interface PlayerStats {
@@ -69,6 +99,7 @@ export class Player {
   vx = 0;
   vz = 0;
   anim: ShotAnim | null = null;
+  dive: DiveState | null = null;
   /** Body yaw: 0 = facing the front wall, + = turned toward the right wall. */
   facing = 0;
   /** Remaining time of the ready-stance acceleration boost. */
@@ -96,6 +127,7 @@ export class Player {
     this.z = this.pz = z;
     this.vx = this.vz = 0;
     this.anim = null;
+    this.dive = null;
     this.facing = 0;
     this.readyTimer = 0;
     this.readyReach = false;
@@ -113,6 +145,10 @@ export class Player {
 
   isSwinging(): boolean {
     return this.anim !== null && this.anim.phase === 'swing' && this.anim.t < PLAYER.swingTime;
+  }
+
+  isDiving(): boolean {
+    return this.dive !== null;
   }
 
   isPreparing(): boolean {
@@ -137,6 +173,10 @@ export class Player {
   move(dt: number, intent: PlayerIntent): void {
     this.px = this.x;
     this.pz = this.z;
+    if (this.dive) {
+      this.stepDive(dt);
+      return;
+    }
 
     let mx = intent.mx;
     let mz = intent.mz;
@@ -177,6 +217,15 @@ export class Player {
     this.vx += dvx * k;
     this.vz += dvz * k;
 
+    this.integrate(dt);
+    // One phase unit per step; matching it to the stride keeps planted feet still.
+    const sp = this.speed();
+    this.runPhase += (sp * dt) / (2 * strideFor(sp));
+    this.advanceAnim(dt);
+    this.turn(dt);
+  }
+
+  private integrate(dt: number): void {
     this.x += this.vx * dt;
     this.z += this.vz * dt;
     const m = PLAYER.radius;
@@ -188,23 +237,72 @@ export class Player {
       this.z = Math.min(COURT.length - m, Math.max(0.4, this.z));
       this.vz = 0;
     }
-
-    this.runPhase += this.speed() * dt * 2.8;
-    if (this.anim) {
-      this.anim.t += dt;
-      if (this.anim.phase === 'swing' && this.anim.t > PLAYER.swingVisTime) this.anim = null;
-    }
-    this.turn(dt);
   }
 
-  /** Face the running direction when moving fast; square up to the front wall otherwise. */
+  private advanceAnim(dt: number): void {
+    if (!this.anim) return;
+    this.anim.t += dt;
+    if (this.anim.phase === 'swing' && this.anim.t > PLAYER.swingVisTime) this.anim = null;
+  }
+
+  /**
+   * Squash players keep the front wall in view: running back they turn
+   * side-on and look over the shoulder rather than turning their back to it.
+   * With a shot committed they square up to the wall the ball is going to.
+   */
   private turn(dt: number): void {
     const sp = this.speed();
     let target = 0;
-    if (!this.anim && sp > 1.2) target = Math.max(-1.75, Math.min(1.75, Math.atan2(this.vx, -this.vz)));
+    let rate: number = PLAYER.turnRate;
+    if (this.anim) {
+      target = activeWallYaw(this.anim);
+      rate = PLAYER.shotTurnRate;
+    } else if (sp > 1.2) {
+      let f = Math.atan2(this.vx, -this.vz);
+      // Straight back: keep turning the way we already are, don't flip.
+      if (Math.abs(f) > 2.6 && Math.abs(this.facing) > 0.1) f = Math.sign(this.facing) * Math.abs(f);
+      target = Math.max(-PLAYER.maxRunTurn, Math.min(PLAYER.maxRunTurn, f));
+    }
     const diff = target - this.facing;
-    const step = PLAYER.turnRate * dt;
+    const step = rate * dt;
     this.facing += Math.abs(diff) <= step ? diff : Math.sign(diff) * step;
+  }
+
+  /** Both buttons: throw yourself at a ball that's out of reach. */
+  startDive(intent: PlayerIntent, ball: Ball): void {
+    let dx = intent.mx;
+    let dz = intent.mz;
+    if (Math.hypot(dx, dz) < 0.3) {
+      dx = ball.x - this.x;
+      dz = ball.z - this.z;
+    }
+    const l = Math.hypot(dx, dz) || 1;
+    dx /= l;
+    dz /= l;
+    this.dive = { t: 0, dx, dz };
+    // Forehand if the ball is on the right of the dive direction.
+    const side = (ball.x - this.x) * -dz + (ball.z - this.z) * dx >= 0 ? 1 : -1;
+    this.anim = { kind: 'lob', side, phase: 'prep', t: 0, contactY: 0.5 };
+    this.facing = Math.atan2(dx, -dz);
+    this.vx = dx * PLAYER.diveSpeed * this.speedMul;
+    this.vz = dz * PLAYER.diveSpeed * this.speedMul;
+    this.readyTimer = 0;
+    this.burstReady = false;
+  }
+
+  private stepDive(dt: number): void {
+    const d = this.dive!;
+    d.t += dt;
+    const k = Math.max(0, 1 - d.t / PLAYER.diveSlide);
+    const v = PLAYER.diveSpeed * this.speedMul * k * k;
+    this.vx = d.dx * v;
+    this.vz = d.dz * v;
+    this.integrate(dt);
+    this.advanceAnim(dt);
+    if (d.t >= PLAYER.diveTime) {
+      this.dive = null;
+      this.vx = this.vz = 0;
+    }
   }
 
   /**
@@ -213,12 +311,20 @@ export class Player {
    * edge of reach as preparation runs out; if the ball never arrives it whiffs.
    */
   hitCheck(intent: PlayerIntent, ball: Ball, canHit: boolean): HitResult | null {
-    if ((intent.hard || intent.soft) && !this.anim) {
-      const kind = chooseShot(intent.hard ? 'hard' : 'soft', intent.mx, intent.mz, this.x);
-      this.anim = { kind, side: ball.x >= this.x ? 1 : -1, phase: 'prep', t: 0, contactY: 1 };
+    if (!this.dive && (intent.hard || intent.soft)) {
+      const a = this.anim;
+      const both = intent.hard && intent.soft;
+      const second = a?.phase === 'prep' && a.button !== undefined && a.t <= PLAYER.diveWindow && intent[a.button === 'hard' ? 'soft' : 'hard'];
+      if ((both && !this.isSwinging()) || second) this.startDive(intent, ball);
+      else if (!a) {
+        const button = intent.hard ? 'hard' : 'soft';
+        const kind = chooseShot(button, intent.mx, intent.mz, this.x);
+        this.anim = { kind, side: ball.x >= this.x ? 1 : -1, phase: 'prep', t: 0, contactY: 1, button };
+      }
     }
     const anim = this.anim;
     if (!anim || anim.phase !== 'prep') return null;
+    if (this.dive) return this.diveHitCheck(anim, ball, canHit);
 
     const dx = ball.x - this.x;
     const dz = ball.z - this.z;
@@ -244,6 +350,24 @@ export class Player {
     if (expiring) this.startSwing(anim.kind, anim.side, 1);
     return null;
   }
+
+  /** A dive digs the ball out as a lob: long reach, low balls only, loose. */
+  private diveHitCheck(anim: ShotAnim, ball: Ball, canHit: boolean): HitResult | null {
+    const d = Math.hypot(ball.x - this.x, ball.z - this.z);
+    if (canHit && !ball.held && d <= PLAYER.diveReach && ball.y > 0.03 && ball.y < PLAYER.diveTop) {
+      this.startSwing('lob', anim.side, ball.y);
+      this.stats.shots++;
+      return { kind: 'lob', quality: PLAYER.diveQuality };
+    }
+    if (this.dive!.t >= PLAYER.diveHitTime) this.startSwing('lob', anim.side, 0.5);
+    return null;
+  }
+}
+
+/** Body yaw that squares the player up to the wall their shot is aimed at. */
+export function activeWallYaw(anim: ShotAnim): number {
+  // A boast is played into the near side wall; everything else at the front wall.
+  return anim.kind === 'boast' ? anim.side * 0.45 : 0;
 }
 
 /** Push overlapping players apart (no lets/strokes in the MVP). */

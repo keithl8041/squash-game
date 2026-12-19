@@ -74,9 +74,10 @@ export class SetupScene implements Scene {
       ['Move', move],
       ['Hard (drive / boast)', keyLabel(b.hard)],
       ['Soft (drop / lob)', keyLabel(b.soft)],
+      ['Dive (both)', `${keyLabel(b.hard)}+${keyLabel(b.soft)}`],
     ];
     rows.forEach(([label, key], i) => {
-      const ry = y + 80 + i * 52;
+      const ry = y + 76 + i * 46;
       text(ctx, label, x + 24, ry, { size: 16, align: 'left', color: '#b8c0d6', weight: '500' });
       roundRect(ctx, x + 250, ry - 18, 116, 36, 8, 'rgba(255,255,255,0.1)');
       text(ctx, key, x + 308, ry, { size: 18 });

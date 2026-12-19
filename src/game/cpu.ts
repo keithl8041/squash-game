@@ -113,6 +113,7 @@ export class CpuController {
   private target = { ...HOME };
   private serveDelay = 1;
   private pressDelay = -1;
+  private diveTried = false;
   /** The opponent preparation we've already tried to read, and where it told us to go. */
   private readOf: ShotAnim | null = null;
   private readTarget: { x: number; z: number } | null = null;
@@ -129,6 +130,7 @@ export class CpuController {
     this.react = 0;
     this.replan = 0;
     this.pressDelay = -1;
+    this.diveTried = false;
     this.readOf = null;
     this.readTarget = null;
     this.serveDelay = 0.8 + this.rng() * 0.6;
@@ -136,6 +138,7 @@ export class CpuController {
 
   onStrike(byId: number): void {
     this.pressDelay = -1;
+    this.diveTried = false;
     if (byId !== this.self.id) {
       // Reading the backswing means we're already moving: react faster.
       const readMul = this.readTarget ? 0.45 : 1;
@@ -174,6 +177,16 @@ export class CpuController {
 
       const ball = w.ball;
       const a = approach(ball, me);
+      // Ball about to slip past out of reach: sometimes throw in a dive.
+      const diveable = !me.anim && !me.dive && w.referee.canHit(me.id) && ball.y < 1.0 && a.t > 0.05 && a.t <= 0.3 && a.dist > me.reach() && a.dist < PLAYER.diveReach - 0.15;
+      if (diveable && !this.diveTried) {
+        this.diveTried = true;
+        if (this.rng() < this.skill.read * 0.6) {
+          intent.hard = intent.soft = true;
+          this.steer(intent, ball.x + ball.vx * a.t, ball.z + ball.vz * a.t);
+          return intent;
+        }
+      }
       const arriving = a.dist < PLAYER.sweetMax && a.t <= PRESS_LEAD;
       const canPress = !me.anim && w.referee.canHit(me.id) && ball.y < PLAYER.reachTop && arriving;
       if (canPress && this.pressDelay < 0) this.pressDelay = this.rng() * this.skill.pressJitter;

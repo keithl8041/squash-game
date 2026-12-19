@@ -18,6 +18,7 @@ npm run build    # static site in dist/ (for Cloudflare Pages)
 | Move | `W A S D` | Arrow keys |
 | Hard shot | `F` | `K` |
 | Soft shot | `G` | `L` |
+| Dive | `F`+`G` | `K`+`L` |
 
 Hold a direction as you hit:
 
@@ -26,7 +27,7 @@ Hold a direction as you hit:
 | **Hard** | Drive | Cross-court drive | Boast | Boast |
 | **Soft** | Drop | Cross-court drop | Lob | Cross-court lob |
 
-Pressing a shot key **commits** the shot and starts your backswing, which your opponent can read. Press a little before the ball reaches you (up to 0.4 s); the swing fires when the ball is in the sweet spot. If you're on the T when your opponent hits, you get a split-step burst, a speed boost and extra reach. High balls can be volleyed overhead.
+Pressing a shot key **commits** the shot and starts your backswing, which your opponent can read. Press a little before the ball reaches you (up to 0.4 s); the swing fires when the ball is in the sweet spot. If you're on the T when your opponent hits, you get a split-step burst, a speed boost and extra reach. High balls can be volleyed overhead. **Dive** (both shot keys) reaches a low ball that's out of reach and digs it back as a loose lob, but it leaves you on the floor for about a second.
 
 `Esc` pauses the game; `Q` from the pause screen quits to setup.
 

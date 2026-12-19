@@ -166,8 +166,15 @@ Title → `L`. Loops every shot at near and far court, with freeze-frames (1/2/3
 ### ART-004 — CPU reads the telegraph `done`
 `CpuSkill.read` (0 on blue → 0.85 on double yellow) is the chance the CPU reads your preparation, drifts toward where the shot is going and reacts faster.
 
-### ART-005 — Pose tuning pass `todo`
+### ART-005 — Pose tuning pass `in progress`
 Playtest whether each preparation is readable in real matches; adjust `SHOT_POSES`. Consider lengthening the telegraph (CPU `PRESS_LEAD`, human press window).
+- Done (first pass from coaching material): drive prep has the racket high and cocked, contact by the lead foot, compact follow-through toward the front wall; cross-courts open the shoulders and take the ball further in front; the head stays on the front wall; players square up to the wall they're hitting at (the side wall for a boast).
+
+### ART-010 — Grounded feet `done`
+Run strides are matched to speed and step along the real direction of movement, so planted feet don't slide. The pelvis drops when needed so feet always reach the floor. Planted feet get contact shadows. When running, players turn at most about 70° from the front wall, side-on when going back.
+
+### CTL-006 — Dive `done`
+Both shot buttons together, or the second within 0.1 s of the first, dive in the held direction (or toward the ball). Reach is 1.85 m, but only for balls below 1.3 m. The ball goes back as a loose lob, and the diver is on the floor for about 1 s. The CPU sometimes dives on harder balls. Covered in the Pose Lab (`V`).
 
 ### ART-006 — Choose art route `todo`
 glTF 3D model in the game (recommended) vs pre-rendered sprites. See `ART_BRIEF.md` §4.

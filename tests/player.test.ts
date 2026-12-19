@@ -60,3 +60,57 @@ describe('split-step off the T', () => {
     expect(p.speed()).toBeLessThan(0.5);
   });
 });
+
+describe('dive (both buttons)', () => {
+  it('both buttons at once launches a dive toward the held direction', () => {
+    const { p, ball } = setup();
+    p.hitCheck({ mx: 1, mz: 0, hard: true, soft: true }, ball, true);
+    expect(p.isDiving()).toBe(true);
+    p.move(1 / 120, NO_INTENT);
+    expect(p.vx).toBeGreaterThan(PLAYER.maxSpeed);
+  });
+
+  it('a second button just after the first converts the shot into a dive', () => {
+    const { p, ball } = setup();
+    p.hitCheck({ ...NO_INTENT, hard: true }, ball, true);
+    for (let i = 0; i < 6; i++) p.move(1 / 120, NO_INTENT);
+    p.hitCheck({ ...NO_INTENT, soft: true }, ball, true);
+    expect(p.isDiving()).toBe(true);
+  });
+
+  it('a late second button does not', () => {
+    const { p, ball } = setup();
+    p.hitCheck({ ...NO_INTENT, hard: true }, ball, true);
+    for (let i = 0; i < 30; i++) p.move(1 / 120, NO_INTENT);
+    p.hitCheck({ ...NO_INTENT, soft: true }, ball, true);
+    expect(p.isDiving()).toBe(false);
+  });
+
+  it('reaches a low ball beyond normal reach, as a loose lob', () => {
+    const { p, ball } = setup();
+    ball.set(2 + PLAYER.reach + 0.5, 0.3, 7);
+    expect(p.hitCheck({ ...NO_INTENT, soft: true }, ball, true)).toBeNull();
+    p.anim = null;
+    const hit = p.hitCheck({ mx: 1, mz: 0, hard: true, soft: true }, ball, true);
+    expect(hit).toMatchObject({ kind: 'lob', quality: PLAYER.diveQuality });
+  });
+
+  it('leaves the player on the floor for a while', () => {
+    const { p, ball } = setup();
+    p.hitCheck({ mx: -1, mz: 0, hard: true, soft: true }, ball, true);
+    for (let t = 0; t < PLAYER.diveTime * 0.8; t += 1 / 120) p.move(1 / 120, { ...NO_INTENT, mx: 1 });
+    expect(p.isDiving()).toBe(true);
+    expect(p.speed()).toBe(0);
+    for (let t = 0; t < PLAYER.diveTime * 0.3; t += 1 / 120) p.move(1 / 120, NO_INTENT);
+    expect(p.isDiving()).toBe(false);
+  });
+});
+
+describe('facing', () => {
+  it('running straight back turns side-on, never back to the front wall', () => {
+    const { p } = setup();
+    for (let i = 0; i < 50; i++) p.move(1 / 120, { ...NO_INTENT, mz: 1, mx: i < 5 ? 0.3 : 0 });
+    expect(Math.abs(p.facing)).toBeLessThanOrEqual(PLAYER.maxRunTurn + 1e-9);
+    expect(Math.abs(p.facing)).toBeGreaterThan(0.8);
+  });
+});

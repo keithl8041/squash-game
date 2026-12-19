@@ -1,7 +1,7 @@
 import type { Camera } from '../engine/camera';
 import { ellipse, line, poly, type Pt } from '../engine/draw';
 import { clamp, lerp } from '../engine/math';
-import { PLAYER, type ShotAnim } from '../game/player';
+import { PLAYER, strideFor, type ShotAnim } from '../game/player';
 import type { ShotKind } from '../game/shots';
 
 /**
@@ -74,17 +74,20 @@ function pose(base: Partial<Pose>): Pose {
 }
 
 export const SHOT_POSES: Record<ShotKind, ShotPoses> = {
-  // High backswing, shoulders closed to the side wall: "this is going deep".
+  // Racket high and back above the shoulder, elbow bent, wrist cocked; hips and
+  // shoulders sideways to the ball. Contact level with the lead foot, face
+  // square to the front wall; short follow-through *toward the front wall*.
   drive: {
-    prep: pose({ crouch: 0.2, lean: 0.25, torsoYaw: 1.1, footL: [0.15, 0, -0.45], footR: [0.35, 0, 0.25], hand: [0.35, 1.45, 0.22], aim: [0.25, 2.05, 0.4], face: [1, 0, 0], free: [-0.1, 1.15, -0.35] }),
-    contact: pose({ crouch: 0.22, lean: 0.25, torsoYaw: 0.25, footL: [0.15, 0, -0.45], footR: [0.35, 0, 0.25], hand: [0.5, 1.0, -0.2], aim: [0.98, 0.9, -0.32], face: [0, 0, -1], free: [-0.35, 1.0, 0.0] }),
-    follow: pose({ crouch: 0.2, lean: 0.2, torsoYaw: -0.55, footL: [0.15, 0, -0.45], footR: [0.35, 0, 0.25], hand: [-0.12, 1.5, -0.42], aim: [-0.5, 1.78, -0.2], face: [-0.5, 0.3, -0.8], free: [-0.4, 1.05, 0.15] }),
+    prep: pose({ crouch: 0.2, lean: 0.25, torsoYaw: 1.0, footL: [0.15, 0, -0.45], footR: [0.35, 0, 0.25], hand: [0.32, 1.55, 0.18], aim: [0.22, 2.1, 0.32], face: [1, 0, 0], free: [-0.1, 1.15, -0.4] }),
+    contact: pose({ crouch: 0.24, lean: 0.28, torsoYaw: 0.2, footL: [0.15, 0, -0.45], footR: [0.35, 0, 0.25], hand: [0.48, 0.98, -0.38], aim: [0.96, 0.88, -0.52], face: [0, 0, -1], free: [-0.35, 1.0, 0.0] }),
+    follow: pose({ crouch: 0.22, lean: 0.22, torsoYaw: 0.0, footL: [0.15, 0, -0.45], footR: [0.35, 0, 0.25], hand: [0.22, 1.42, -0.55], aim: [0.08, 1.95, -0.78], face: [-0.3, 0.3, -0.9], free: [-0.38, 1.05, 0.1] }),
   },
-  // Same high backswing, but a more open stance and the shoulders less turned.
+  // Same high backswing (disguise), then hips and shoulders open toward the
+  // target and the ball is taken further in front of the lead foot.
   crossDrive: {
-    prep: pose({ crouch: 0.2, lean: 0.25, torsoYaw: 0.75, footL: [0.0, 0, -0.45], footR: [0.35, 0, 0.2], hand: [0.4, 1.45, 0.18], aim: [0.4, 2.0, 0.35], face: [1, 0, 0], free: [-0.15, 1.15, -0.35] }),
-    contact: pose({ crouch: 0.22, lean: 0.25, torsoYaw: -0.1, footL: [0.0, 0, -0.45], footR: [0.35, 0, 0.2], hand: [0.45, 1.0, -0.35], aim: [0.82, 0.9, -0.62], face: [-0.4, 0, -1], free: [-0.35, 1.0, 0.0] }),
-    follow: pose({ crouch: 0.2, lean: 0.2, torsoYaw: -0.85, footL: [0.0, 0, -0.45], footR: [0.35, 0, 0.2], hand: [-0.3, 1.42, -0.38], aim: [-0.72, 1.5, -0.1], face: [-0.8, 0.3, -0.5], free: [-0.4, 1.05, 0.2] }),
+    prep: pose({ crouch: 0.2, lean: 0.25, torsoYaw: 0.85, footL: [0.05, 0, -0.45], footR: [0.35, 0, 0.22], hand: [0.36, 1.55, 0.16], aim: [0.3, 2.08, 0.3], face: [1, 0, 0], free: [-0.12, 1.15, -0.4] }),
+    contact: pose({ crouch: 0.24, lean: 0.28, torsoYaw: -0.15, footL: [0.05, 0, -0.45], footR: [0.35, 0, 0.22], hand: [0.42, 0.98, -0.55], aim: [0.78, 0.88, -0.9], face: [-0.4, 0, -1], free: [-0.35, 1.0, 0.0] }),
+    follow: pose({ crouch: 0.22, lean: 0.22, torsoYaw: -0.35, footL: [0.05, 0, -0.45], footR: [0.35, 0, 0.22], hand: [0.0, 1.42, -0.6], aim: [-0.3, 1.88, -0.82], face: [-0.6, 0.3, -0.7], free: [-0.4, 1.05, 0.15] }),
   },
   // Ball let past the body, racket back toward the camera, chest to the side wall.
   boast: {
@@ -95,8 +98,8 @@ export const SHOT_POSES: Record<ShotKind, ShotPoses> = {
   // Compact, short backswing, open face, deep lunge: "soft and short".
   drop: {
     prep: pose({ crouch: 0.38, lean: 0.45, torsoYaw: 0.9, footL: LUNGE_L, footR: LUNGE_R, hand: [0.45, 1.0, -0.05], aim: [0.78, 1.18, 0.1], face: [0.2, 0.8, -0.6], free: [-0.3, 1.0, 0.1] }),
-    contact: pose({ crouch: 0.4, lean: 0.45, torsoYaw: 0.5, footL: LUNGE_L, footR: LUNGE_R, hand: [0.5, 0.95, -0.42], aim: [0.85, 0.85, -0.62], face: [0.1, 0.6, -0.8], free: [-0.35, 1.0, 0.15] }),
-    follow: pose({ crouch: 0.38, lean: 0.45, torsoYaw: 0.3, footL: LUNGE_L, footR: LUNGE_R, hand: [0.45, 1.05, -0.62], aim: [0.7, 1.15, -0.92], face: [0.1, 0.7, -0.7], free: [-0.35, 1.0, 0.15] }),
+    contact: pose({ crouch: 0.4, lean: 0.45, torsoYaw: 0.45, footL: LUNGE_L, footR: LUNGE_R, hand: [0.48, 0.9, -0.52], aim: [0.84, 0.78, -0.78], face: [0.1, 0.6, -0.8], free: [-0.35, 1.0, 0.15] }),
+    follow: pose({ crouch: 0.38, lean: 0.45, torsoYaw: 0.25, footL: LUNGE_L, footR: LUNGE_R, hand: [0.42, 1.0, -0.72], aim: [0.62, 1.08, -1.08], face: [0.1, 0.7, -0.7], free: [-0.35, 1.0, 0.15] }),
   },
   crossDrop: {
     prep: pose({ crouch: 0.38, lean: 0.45, torsoYaw: 0.6, footL: [0.05, 0, -0.75], footR: LUNGE_R, hand: [0.45, 1.0, -0.1], aim: [0.75, 1.15, 0.0], face: [-0.2, 0.8, -0.6], free: [-0.3, 1.0, 0.1] }),
@@ -168,16 +171,29 @@ function shiftY(p: Pose, dy: number): Pose {
   };
 }
 
-function runPose(phase: number, amt: number): Pose {
+/**
+ * One foot's place in the step cycle (u in 0..2): planted for the first half,
+ * sliding back under the body at exactly running speed (so it stays put on
+ * the floor), then lifted and swung forward for the second half.
+ */
+function footCycle(u: number, stride: number, lift: number): [number, number] {
+  if (u < 1) return [stride * (1 - 2 * u), 0];
+  const s = u - 1;
+  return [stride * (-1 + 2 * smooth(s)), Math.sin(Math.PI * s) * lift];
+}
+
+/** Run pose; dl/dz is the running direction in body space (feet step along it). */
+function runPose(phase: number, amt: number, stride: number, dl: number, dz: number): Pose {
   const s = Math.sin(phase * Math.PI);
-  const c = Math.cos(phase * Math.PI);
-  const stride = 0.38 * amt;
+  const u = ((phase % 2) + 2) % 2;
+  const [aL, liftL] = footCycle(u, stride, 0.16 * amt);
+  const [aR, liftR] = footCycle((u + 1) % 2, stride, 0.16 * amt);
   return {
     crouch: 0.08,
     lean: 0.1 + 0.3 * amt,
     torsoYaw: s * 0.15 * amt,
-    footL: [-0.12, Math.max(0, c) * 0.18 * amt, -s * stride],
-    footR: [0.12, Math.max(0, -c) * 0.18 * amt, s * stride],
+    footL: [-0.13 + dl * aL, liftL, dz * aL],
+    footR: [0.13 + dl * aR, liftR, dz * aR],
     hand: [0.3, 1.1, -0.2 + s * 0.15 * amt],
     aim: [0.32, 1.62, -0.32 + s * 0.15 * amt],
     face: [0, 0, -1],
@@ -185,18 +201,67 @@ function runPose(phase: number, amt: number): Pose {
   };
 }
 
+/** Full-length dive: body flat toward the ball, racket arm stretched out. */
+const DIVE: Pose = {
+  crouch: 0.74,
+  lean: 1.35,
+  torsoYaw: 0.25,
+  footL: [-0.2, 0, 0.85],
+  footR: [0.15, 0.06, 0.78],
+  hand: [0.25, 0.32, -1.0],
+  aim: [0.4, 0.28, -1.5],
+  face: [0, 0.8, -0.5],
+  free: [-0.4, 0.12, -0.55],
+};
+/** The flick that digs the ball up from the dive. */
+const DIVE_FLICK: Partial<Pose> = { hand: [0.3, 0.45, -1.0], aim: [0.3, 0.95, -1.35], face: [0, 0.4, -0.9] };
+const DIVE_IN = 0.12;
+const DIVE_UP = 0.75;
+
 export interface RigInput {
   x: number;
   z: number;
   facing: number;
   speed: number;
+  /** World velocity, so the feet step the way the body actually moves. */
+  vx?: number;
+  vz?: number;
   runPhase: number;
   anim: ShotAnim | null;
+  /** Time into a dive, or null. */
+  dive?: number | null;
 }
 
 export function evalPose(inp: RigInput): Pose {
+  const shot = shotPose(inp);
+  if (inp.dive == null) return shot;
+  const t = inp.dive;
+  let dive = DIVE;
+  if (inp.anim?.phase === 'swing' && inp.anim.t < SWING_TIMELINE.follow) {
+    dive = lerpPose(DIVE, { ...DIVE, ...DIVE_FLICK }, Math.sin((inp.anim.t / SWING_TIMELINE.follow) * Math.PI));
+  }
+  if (inp.anim && inp.anim.side < 0) dive = mirrorPose(dive);
+  const w = t < DIVE_IN ? easeOut(t / DIVE_IN) : 1 - smooth(clamp((t - DIVE_UP) / (PLAYER.diveTime - DIVE_UP), 0, 1));
+  return lerpPose(shot, dive, w);
+}
+
+function shotPose(inp: RigInput): Pose {
   const runAmt = clamp(inp.speed / 2.5, 0, 1);
-  const base = lerpPose(READY, runPose(inp.runPhase, runAmt), runAmt);
+  let dl = 0;
+  let dz = -1;
+  const vx = inp.vx ?? 0;
+  const vz = inp.vz ?? 0;
+  if (Math.hypot(vx, vz) > 0.05) {
+    const c = Math.cos(inp.facing);
+    const s = Math.sin(inp.facing);
+    const lx = c * vx + s * vz;
+    const lz = -s * vx + c * vz;
+    const l = Math.hypot(lx, lz);
+    dl = lx / l;
+    dz = lz / l;
+  }
+  const run = runPose(inp.runPhase, runAmt, strideFor(inp.speed), dl, dz);
+  const base = lerpPose(READY, run, runAmt);
   const anim = inp.anim;
   if (!anim) return base;
 
@@ -275,24 +340,40 @@ const ARM_LOWER = 0.29;
 const LEG_UPPER = 0.47;
 const LEG_LOWER = 0.47;
 const RACKET_TO_HEAD = 0.48;
+/** Ankle height when the foot is flat on the floor. */
+export const ANKLE_Y = 0.06;
 
 /** Build the skeleton in local body space. */
 export function buildSkeleton(p: Pose): Skeleton {
-  const pelvis: V3 = [0, 0.95 - p.crouch, 0];
   const ty = p.torsoYaw;
   const fwdC: V3 = [Math.sin(ty), 0, -Math.cos(ty)];
   const rightC: V3 = [Math.cos(ty), 0, Math.sin(ty)];
+  // Hips turn about half as far as the shoulders.
   const hy = ty * 0.5;
   const fwdH: V3 = [Math.sin(hy), 0, -Math.cos(hy)];
   const rightH: V3 = [Math.cos(hy), 0, Math.sin(hy)];
+  // The head stays on the ball and the front wall, whatever the shoulders do.
+  const gy = ty * 0.2;
+  const fwdG: V3 = [Math.sin(gy), 0, -Math.cos(gy)];
+
+  // Drop the pelvis if a planted foot couldn't otherwise reach the floor.
+  const footTarget = (f: V3): V3 => [f[0], ANKLE_Y + f[1], f[2]];
+  const legMax = (LEG_UPPER + LEG_LOWER) * 0.985;
+  let pelvisY = 0.95 - p.crouch;
+  for (const [f, k] of [[p.footL, -0.1], [p.footR, 0.1]] as [V3, number][]) {
+    const h = Math.hypot(f[0] - rightH[0] * k, f[2] - rightH[2] * k);
+    if (h < legMax) pelvisY = Math.min(pelvisY, ANKLE_Y + f[1] + Math.sqrt(legMax * legMax - h * h));
+  }
+  const pelvis: V3 = [0, pelvisY, 0];
 
   const spine = 0.5;
-  const chest = add(pelvis, [fwdC[0] * Math.sin(p.lean) * spine, Math.cos(p.lean) * spine, fwdC[2] * Math.sin(p.lean) * spine]);
-  const head = add(chest, add(mul(fwdC, 0.05 + Math.sin(p.lean) * 0.08), [0, 0.27, 0]));
+  const sl = Math.sin(p.lean);
+  const cl = Math.cos(p.lean);
+  const chest = add(pelvis, [fwdC[0] * sl * spine, cl * spine, fwdC[2] * sl * spine]);
+  const head = add(chest, add(mul(fwdC, 0.04 + sl * 0.27), [0, cl * 0.27, 0]));
 
   const hipL = add(pelvis, mul(rightH, -0.1));
   const hipR = add(pelvis, mul(rightH, 0.1));
-  const footTarget = (f: V3): V3 => [f[0], 0.06 + f[1], f[2]];
   const [kneeL, footL] = ik(hipL, footTarget(p.footL), LEG_UPPER, LEG_LOWER, add(hipL, add(mul(fwdH, 1), [-0.15, -0.4, 0])));
   const [kneeR, footR] = ik(hipR, footTarget(p.footR), LEG_UPPER, LEG_LOWER, add(hipR, add(mul(fwdH, 1), [0.15, -0.4, 0])));
 
@@ -308,7 +389,7 @@ export function buildSkeleton(p: Pose): Skeleton {
   const racketSide = norm(cross(racketDir, n));
 
   return {
-    pelvis, chest, head, headFwd: fwdC,
+    pelvis, chest, head, headFwd: fwdG,
     hipL, hipR, kneeL, kneeR, footL, footR,
     shL, shR, elbowL, elbowR, handL, handR,
     racketDir, racketHead, racketSide,
@@ -358,7 +439,12 @@ export function drawRig(ctx: CanvasRenderingContext2D, cam: Camera, inp: RigInpu
   for (const [hip, knee, foot] of [[sk.hipL, sk.kneeL, sk.footL], [sk.hipR, sk.kneeR, sk.footR]] as [V3, V3, V3][]) {
     seg(hip, knee, 0.15, shorts);
     seg(knee, foot, 0.11, skin);
-    const pf = P(foot);
+    // Shoe sits on the floor below the ankle; a planted foot gets a contact shadow.
+    const pf = P([foot[0], foot[1] - 0.04, foot[2]]);
+    if (foot[1] < ANKLE_Y + 0.03) {
+      const ps = P([foot[0], 0, foot[2]]);
+      items.push({ depth: 1e9, draw: () => ellipse(ctx, ps.x, ps.y, 0.11 * ps.scale, 0.04 * ps.scale, 'rgba(30,18,8,0.35)') });
+    }
     items.push({ depth: pf.depth - 0.01, draw: () => ellipse(ctx, pf.x, pf.y, 0.08 * pf.scale, 0.045 * pf.scale, shoes) });
   }
 
