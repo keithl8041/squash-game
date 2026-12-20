@@ -28,8 +28,8 @@ export interface Bindings {
 }
 
 export const BINDINGS: readonly [Bindings, Bindings] = [
-  { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', hard: ['Digit1', 'KeyF'], soft: ['Digit2', 'KeyG'] },
   { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', hard: ['Comma'], soft: ['Period'] },
+  { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', hard: ['Digit1', 'KeyF'], soft: ['Digit2', 'KeyG'] },
 ];
 
 export function readIntent(input: Input, b: Bindings): PlayerIntent {

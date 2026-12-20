@@ -15,10 +15,10 @@ npm run build    # static site in dist/ (for Cloudflare Pages)
 
 | | Player 1 | Player 2 |
 |---|---|---|
-| Move | `W A S D` | Arrow keys |
-| Hard shot | `1` (or `F`) | `<` |
-| Soft shot | `2` (or `G`) | `>` |
-| Dive | `1`+`2` (or `F`+`G`) | `<`+`>` |
+| Move | Arrow keys | `W A S D` |
+| Hard shot | `<` | `1` (or `F`) |
+| Soft shot | `>` | `2` (or `G`) |
+| Dive | `<`+`>` | `1`+`2` (or `F`+`G`) |
 
 Hold a direction as you hit:
 
