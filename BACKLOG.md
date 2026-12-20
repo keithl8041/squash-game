@@ -193,6 +193,12 @@ If the player due to hit is held up for 0.12 s, the referee stops play. Held up 
 ### PRG-001 — Club ladder `done`
 A third mode on the setup screen. There are eight opponents (`src/game/ladder.ts`), two per ball level. Each takes its ball level's CPU skill with multipliers, plus a style that scales its shot and serve weights. Beating a rung unlocks the next, saved in `localStorage` with a fallback when storage is blocked. The game-over screen shows the unlock and ENTER plays the next rung. Human-like bot point share by rung: Newbie 0.69, Lobber 0.59, Boaster 0.49, Retriever 0.43, Shot-Maker 0.41, Grinder 0.38, Captain 0.29, Champion 0.20. Needs a human playtest.
 
+### TRN-001 — Coaching drills `done`
+A fourth setup mode with three drills (`src/game/drills.ts`): Length & Recover, Drop & Recover and Ghosting. Drills run on a `MatchSim` in practice mode, where player 2 is an unseen feeder and `feed()` plays any shot spec. The ball drills score the shot (bounce zone) and the recovery (on the T within 2 s); ghosting is timed. Floor guides show the target zone or spot. Bests are saved in `localStorage`.
+
+### STA-001 — Post-match stats `done`
+`MatchStats` (`src/game/stats.ts`) builds the breakdown from sim events: winners (opponent NOT UP) and errors (TIN, OUT, DOWN, FAULT) by the shot that caused them, rally count, average and longest rally, and where each player's shots first bounced. The game-over screen shows it per player, with a top-down landing map.
+
 ### SFX-001 — Sound engine + placeholders `done`
 Built on the browser's Web Audio API: one shared court reverb, panning and distance by court position, loudness and pitch from shot and ball speed, and a deader sound for harder balls. Every sound in `src/audio/sounds.ts` has a synthesised placeholder. Referee calls use the browser's speech voice until recorded. Triggers cover racket strikes, wall/floor/tin contacts, squeaks on hard stops, the split-step, whiffs, dive thuds, calls, point stings, applause after long rallies, and menus. `M` mutes.
 

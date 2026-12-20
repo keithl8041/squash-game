@@ -51,6 +51,16 @@ Brushing past each other is fine. The call only comes if you're held up while he
 
 **Club ladder:** pick *Club Ladder* as the mode on the setup screen. Eight club opponents, from Club Night Newbie on the blue ball up to the Club Champion on the double yellow, each with their own style: the Lobber, the Boaster, the Retriever, the Shot-Maker, the Box League Grinder and the Club Captain. Beat one to unlock the next. Progress is saved in your browser.
 
+**Coaching drills:** pick *Coaching Drills* as the mode. Each drill keeps your best score in the browser:
+
+| Drill | What you do | Score |
+|---|---|---|
+| Length & Recover | A feeder sends 10 balls into the back corners. Drive them deep, then get back to the T. | +1 for each drive that bounces behind the service box, +1 for each time you're back on the T within 2 s (out of 20) |
+| Drop & Recover | 10 balls fed short. Move up, drop, get back. | +1 for each soft shot that bounces in front of 3 m, +1 for each recovery (out of 20) |
+| Ghosting | No ball. Touch each lit target, then get back to the T. | Time for 12 targets |
+
+**After a match** the results screen shows each player's T control, winners and errors, their best and costliest shot, rally lengths, and a small map of where each player's shots bounced.
+
 `Esc` pauses the game; `Q` from the pause screen quits to setup. `M` toggles sound.
 
 **Sound:** every sound is a synthesised placeholder until a recording replaces it. [SOUND_BRIEF.md](SOUND_BRIEF.md) is the recording list: drop files named after each sound's id into `src/audio/sfx/` and they're used automatically.

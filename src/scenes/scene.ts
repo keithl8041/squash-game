@@ -1,13 +1,15 @@
 import type { SoundEngine } from '../audio/engine';
 import type { Input } from '../engine/input';
 
-export type GameMode = '1p' | 'ladder' | '2p';
+export type GameMode = '1p' | 'ladder' | '2p' | 'drills';
 
 export interface Settings {
   mode: GameMode;
   ballIndex: number;
   /** Club ladder opponent (index into LADDER). */
   rung: number;
+  /** Coaching drill (index into DRILLS). */
+  drill: number;
 }
 
 export interface Scene {

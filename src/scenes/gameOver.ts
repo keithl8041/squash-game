@@ -4,6 +4,9 @@ import type { BallType } from '../game/ballTypes';
 import { LADDER, loadProgress, recordWin, saveProgress } from '../game/ladder';
 import type { Match } from '../game/match';
 import type { Player } from '../game/player';
+import { SHOT_LABEL } from '../game/shots';
+import type { MatchStats } from '../game/stats';
+import { COURT } from '../game/court';
 import { drawBackdrop } from '../render/courtRenderer';
 import { drawBallBadge, tControlPct } from '../render/hud';
 import { MatchScene } from './match';
@@ -21,6 +24,7 @@ export class GameOverScene implements Scene {
     private players: Player[],
     private match: Match,
     private ballType: BallType,
+    private stats: MatchStats,
   ) {
     const s = app.settings;
     if (s.mode !== 'ladder') return;
@@ -68,18 +72,76 @@ export class GameOverScene implements Scene {
 
     text(ctx, `${this.match.scores[0]}  –  ${this.match.scores[1]}`, VIEW_W / 2, 250, { size: 56, weight: '800' });
 
-    this.players.forEach((p, i) => {
-      const x = i === 0 ? 300 : 680;
-      roundRect(ctx, x, 320, 300, 200, 14, 'rgba(255,255,255,0.06)', p.color);
-      text(ctx, p.name, x + 150, 352, { size: 22, color: p.color });
-      const pct = tControlPct(p);
-      text(ctx, pct === null ? '--' : `${Math.round(pct * 100)}%`, x + 150, 420, { size: 52, weight: '900', color: '#5be49b' });
-      text(ctx, 'T control', x + 150, 462, { size: 15, color: '#b8c0d6', weight: '600' });
-      text(ctx, `${p.stats.shots} shots played`, x + 150, 495, { size: 14, color: '#9aa4bf', weight: '500' });
-    });
+    const st = this.stats;
+    if (st.rallies > 0) {
+      text(ctx, `${st.rallies} rallies  ·  ${st.avgRally().toFixed(1)} shots a rally  ·  longest ${st.longest}`, VIEW_W / 2, 296, { size: 16, color: '#b8c0d6', weight: '600' });
+    }
+    this.players.forEach((p, i) => this.statsCard(ctx, p, i === 0 ? 190 : 660, 320));
 
-    text(ctx, 'T control = how often you were on the T when your opponent hit.', VIEW_W / 2, 570, { size: 15, color: '#dfe4f2', weight: '500' });
+    text(ctx, 'T control = how often you were on the T when your opponent hit.  Dots = where your shots bounced.', VIEW_W / 2, 580, { size: 15, color: '#dfe4f2', weight: '500' });
     if (this.ladderNote) text(ctx, this.ladderNote.text, VIEW_W / 2, 605, { size: 20, color: this.ladderNote.color, weight: '700' });
     text(ctx, `ENTER ${this.enterLabel}  ·  ESC setup`, VIEW_W / 2, 650, { size: 18, color: '#9aa4bf', weight: '600' });
+  }
+
+  /** One player's breakdown: T control, winners and errors, best and worst shot, and where their shots landed. */
+  private statsCard(ctx: CanvasRenderingContext2D, p: Player, x: number, y: number): void {
+    const st = this.stats.players[p.id];
+    const w = 430;
+    const h = 230;
+    roundRect(ctx, x, y, w, h, 14, 'rgba(255,255,255,0.06)', p.color);
+    text(ctx, p.name, x + 140, y + 30, { size: 22, color: p.color });
+
+    const pct = tControlPct(p);
+    const cols: [string, string, string][] = [
+      [pct === null ? '--' : `${Math.round(pct * 100)}%`, 'T control', '#5be49b'],
+      [String(st.winners), 'winners', '#ffffff'],
+      [String(st.errors), 'errors', '#ff8a7a'],
+    ];
+    cols.forEach(([v, label, color], j) => {
+      const cx = x + 55 + j * 85;
+      text(ctx, v, cx, y + 84, { size: 34, weight: '900', color });
+      text(ctx, label, cx, y + 114, { size: 13, color: '#b8c0d6', weight: '600' });
+    });
+
+    const best = this.stats.bestShot(p.id);
+    const worst = this.stats.worstShot(p.id);
+    const line = (label: string, v: string, ly: number, color: string) => {
+      text(ctx, label, x + 24, ly, { size: 14, align: 'left', color: '#9aa4bf', weight: '600' });
+      text(ctx, v, x + 110, ly, { size: 14, align: 'left', color, weight: '700' });
+    };
+    line('Best shot', best ? `${SHOT_LABEL[best.kind]} (${best.winners} won)` : '—', y + 154, '#dfe4f2');
+    line('Costly shot', worst ? `${SHOT_LABEL[worst.kind]} (${worst.errors} lost)` : '—', y + 180, '#dfe4f2');
+    text(ctx, `${p.stats.shots} shots played`, x + 24, y + 206, { size: 13, align: 'left', color: '#9aa4bf', weight: '500' });
+
+    // Top-down court with this player's landing spots (front wall at the top).
+    const cw = 120;
+    const ch = (cw * COURT.length) / COURT.width;
+    const cx0 = x + w - cw - 22;
+    const cy0 = y + (h - ch) / 2;
+    const sc = cw / COURT.width;
+    roundRect(ctx, cx0, cy0, cw, ch, 3, '#d9b27d');
+    ctx.fillStyle = '#9e2a24';
+    ctx.fillRect(cx0, cy0, cw, 3);
+    ctx.strokeStyle = 'rgba(200,16,46,0.8)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    const sy = cy0 + COURT.shortLineZ * sc;
+    ctx.moveTo(cx0, sy);
+    ctx.lineTo(cx0 + cw, sy);
+    ctx.moveTo(cx0 + cw / 2, sy);
+    ctx.lineTo(cx0 + cw / 2, cy0 + ch);
+    const box = COURT.boxSize * sc;
+    ctx.rect(cx0, sy, box, box);
+    ctx.rect(cx0 + cw - box, sy, box, box);
+    ctx.stroke();
+    ctx.save();
+    ctx.globalAlpha = 0.75;
+    ctx.fillStyle = p.color;
+    for (const l of st.landings) {
+      ctx.beginPath();
+      ctx.arc(cx0 + l.x * sc, cy0 + Math.min(COURT.length, l.z) * sc, 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
   }
 }

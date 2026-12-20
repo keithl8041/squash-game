@@ -8,7 +8,7 @@ import type { CpuWorld, RallyState } from './cpu';
 import { Match, type PointOutcome } from './match';
 import { Player, separatePlayers, type HitResult } from './player';
 import { Referee, type RallyResult } from './referee';
-import { chooseServe, perturb, shotSpec, solveShot, type ServeKind, type ShotKind } from './shots';
+import { chooseServe, perturb, shotSpec, solveShot, type ServeKind, type ShotKind, type ShotSpec } from './shots';
 
 /** Serve preparation shown before the ball is struck (the receiver's read). */
 const SERVE_PREP = 0.25;
@@ -41,6 +41,11 @@ export class MatchSim {
   private pendingServe: { kind: ServeKind; t: number } | null = null;
   /** How long the striker has been held up by the opponent. */
   private blockT = 0;
+  /**
+   * Practice (drills): no scoring or serving, and player 2 is an unseen
+   * feeder who never moves, blocks or hits. Balls come from `feed`.
+   */
+  practice = false;
 
   constructor(
     readonly ballType: BallType,
@@ -93,14 +98,14 @@ export class MatchSim {
     } else {
       p0.move(dt, intents[0]);
       p1.move(dt, intents[1]);
-      separatePlayers(p0, p1);
+      if (!this.practice) separatePlayers(p0, p1);
       for (const p of this.players) {
         const live = this.state === 'rally' && this.referee.canHit(p.id);
         p.assistToward(this.ball, live, dt);
         const hit = p.hitCheck(intents[p.id], this.ball, live);
         if (hit) out.push(this.strike(p, hit));
       }
-      const blocked = this.checkInterference(dt, intents);
+      const blocked = this.practice ? null : this.checkInterference(dt, intents);
       if (blocked) out.push(blocked);
     }
 
@@ -119,7 +124,7 @@ export class MatchSim {
 
     if (this.state === 'point') {
       this.stateTimer -= dt;
-      if (this.stateTimer <= 0 && !this.matchOver) {
+      if (this.stateTimer <= 0 && !this.matchOver && !this.practice) {
         this.setupServe();
         out.push({ type: 'serveReady' });
       }
@@ -148,6 +153,30 @@ export class MatchSim {
     // The call is shown over the two players.
     const at: BallEvent = { surface: 'floor', out: false, x: (s.x + opp.x) / 2, y: 1.2, z: (s.z + opp.z) / 2, speed: 0 };
     return this.endRally(this.referee.interference(s.id, decide(f, opp)), at);
+  }
+
+  /** Practice: the feeder plays this shot from (x, z), to the player. */
+  feed(spec: ShotSpec, x: number, z: number, errMul = 0.3): SimEvent {
+    const b = this.ball;
+    b.held = false;
+    b.set(x, 0.9, z);
+    const v = solveShot(b, perturb(spec, errMul, this.rng), b.phys.gravity, this.ballType.speed);
+    b.set(b.x, b.y, b.z, v.vx, v.vy, v.vz);
+    this.referee.reset();
+    this.referee.onStrike(1, false);
+    this.lastStriker = 1;
+    this.state = 'rally';
+    this.players[0].recovering = false;
+    return this.strikeEvent(1, 'lob', 1);
+  }
+
+  /** Practice with no ball (ghosting): park it out of play. */
+  noBall(): void {
+    this.ball.held = true;
+    this.ball.set(-10, 0, -10);
+    this.referee.reset();
+    this.state = 'point';
+    this.stateTimer = Infinity;
   }
 
   private setupServe(): void {
@@ -215,7 +244,7 @@ export class MatchSim {
   }
 
   private endRally(result: RallyResult, at: BallEvent): SimEvent {
-    const outcome = result.replay ? { gameWon: false, matchWon: false } : this.match.pointWon(result.winner);
+    const outcome = result.replay || this.practice ? { gameWon: false, matchWon: false } : this.match.pointWon(result.winner);
     this.matchOver = outcome.matchWon;
     this.state = 'point';
     this.blockT = 0;

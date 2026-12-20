@@ -24,12 +24,16 @@ function ballPos(b: Ball, alpha: number) {
   return { x: lerp(b.px, b.x, alpha), y: lerp(b.py, b.y, alpha), z: lerp(b.pz, b.z, alpha) };
 }
 
-export function drawShadows(ctx: CanvasRenderingContext2D, cam: Camera, players: Player[], ball: Ball, alpha: number): void {
+export function drawShadows(ctx: CanvasRenderingContext2D, cam: Camera, players: Player[], ball: Ball | null, alpha: number): void {
   ctx.save();
   for (const p of players) {
     const { x, z } = playerPos(p, alpha);
     const f = cam.project(x, 0, z);
     ellipse(ctx, f.x, f.y, 0.36 * f.scale, 0.36 * f.scale * FLOOR_SQUASH, 'rgba(40,25,10,0.28)');
+  }
+  if (!ball) {
+    ctx.restore();
+    return;
   }
   const b = ballPos(ball, alpha);
   const s = cam.project(b.x, 0, b.z);

@@ -1,5 +1,8 @@
-import { ellipse, roundRect, text } from '../engine/draw';
+import type { Camera } from '../engine/camera';
+import { ellipse, poly, roundRect, text } from '../engine/draw';
 import { VIEW_W } from '../engine/view';
+import { COURT } from '../game/court';
+import { formatScore, type DrillRunner, type DrillTarget } from '../game/drills';
 import type { BallType } from '../game/ballTypes';
 import type { Match } from '../game/match';
 import type { Player } from '../game/player';
@@ -69,5 +72,44 @@ export function drawBanner(ctx: CanvasRenderingContext2D, b: Banner, y: number):
   roundRect(ctx, -220, -44, 440, 88, 14, 'rgba(10,14,26,0.85)', b.color);
   text(ctx, b.title, 0, -12, { size: 38, weight: '900', color: b.color });
   text(ctx, b.sub, 0, 24, { size: 16, weight: '600', color: '#dfe4f2' });
+  ctx.restore();
+}
+
+/** Drill scoreboard: name, rep count, score so far (or the clock for ghosting). */
+export function drawDrillHud(ctx: CanvasRenderingContext2D, d: DrillRunner, type: BallType): void {
+  roundRect(ctx, VIEW_W / 2 - 260, 10, 520, 52, 10, 'rgba(10,14,26,0.78)');
+  text(ctx, d.def.name.toUpperCase(), VIEW_W / 2 - 240, 28, { size: 16, align: 'left' });
+  const sub = d.def.id === 'ghost' ? 'no ball' : `${type.name} ball`;
+  text(ctx, sub, VIEW_W / 2 - 240, 49, { size: 11, align: 'left', color: '#9aa4bf', weight: '600' });
+  const rep = Math.min(d.rep + 1, d.reps);
+  text(ctx, `${rep} / ${d.reps}`, VIEW_W / 2 + 40, 36, { size: 22, weight: '800' });
+  const score = d.def.scoring === 'time' ? formatScore(d.def, d.time, 0) : formatScore(d.def, d.score, d.maxScore);
+  text(ctx, score, VIEW_W / 2 + 240, 36, { size: 24, align: 'right', weight: '800', color: '#5be49b' });
+}
+
+/** Floor guides for drills: the target zone for the shot, or the ghosting spot. */
+export function drawDrillTargets(ctx: CanvasRenderingContext2D, cam: Camera, targets: DrillTarget[], time: number): void {
+  ctx.save();
+  for (const t of targets) {
+    if (t.kind === 'zone') {
+      const z1 = Math.max(0.02, t.z);
+      const z2 = Math.min(COURT.length - 0.02, t.z2 ?? t.z);
+      ctx.globalAlpha = 0.16;
+      poly(ctx, [cam.project(0, 0.002, z1), cam.project(COURT.width, 0.002, z1), cam.project(COURT.width, 0.002, z2), cam.project(0, 0.002, z2)], '#5be49b');
+      ctx.globalAlpha = 0.6;
+      poly(ctx, [cam.project(0, 0.003, z1), cam.project(COURT.width, 0.003, z1)], undefined, '#5be49b', 2);
+    } else {
+      const pulse = 0.5 + 0.5 * Math.sin(time * 8);
+      const ring = [];
+      for (let i = 0; i < 32; i++) {
+        const a = (i / 32) * Math.PI * 2;
+        ring.push(cam.project(t.x + Math.cos(a) * 0.45, 0.002, t.z + Math.sin(a) * 0.45));
+      }
+      ctx.globalAlpha = 0.25 + 0.25 * pulse;
+      poly(ctx, ring, '#ffd23a');
+      ctx.globalAlpha = 0.9;
+      poly(ctx, ring, undefined, '#ffd23a', 3);
+    }
+  }
   ctx.restore();
 }

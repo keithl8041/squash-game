@@ -2,6 +2,7 @@ import { roundRect, text } from '../engine/draw';
 import { VIEW_H, VIEW_W } from '../engine/view';
 import { BALL_TYPES } from '../game/ballTypes';
 import { BINDINGS, diveLabel, keyLabel, keysLabel, type Bindings } from '../game/controls';
+import { DRILLS, DRILL_CONFIG, formatScore, loadBests } from '../game/drills';
 import { LADDER, isUnlocked, loadProgress, type LadderProgress } from '../game/ladder';
 import { drawBackdrop } from '../render/courtRenderer';
 import { drawBallBadge } from '../render/hud';
@@ -9,16 +10,19 @@ import { MatchScene } from './match';
 import { CONFIRM_KEYS, PLAYER_COLORS, type App, type GameMode, type Scene } from './scene';
 import { TitleScene } from './title';
 
-const ROWS = ['mode', 'ball'] as const;
-const MODES: readonly GameMode[] = ['1p', 'ladder', '2p'];
+type Row = 'mode' | 'ball' | 'drill';
+const MODES: readonly GameMode[] = ['1p', 'ladder', '2p', 'drills'];
 const MODE_LABEL: Record<GameMode, string> = {
   '1p': '1 PLAYER vs CPU',
   ladder: 'CLUB LADDER',
   '2p': '2 PLAYERS (same keyboard)',
+  drills: 'COACHING DRILLS',
 };
+const ROW_Y = [140, 230, 320];
 
 export class SetupScene implements Scene {
   private row = 0;
+  private bests = loadBests();
   private progress: LadderProgress = loadProgress();
 
   constructor(private app: App) {
@@ -29,11 +33,16 @@ export class SetupScene implements Scene {
   update(): void {
     const inp = this.app.input;
     const s = this.app.settings;
-    if (inp.wasPressed('ArrowUp', 'KeyW')) this.row = (this.row + ROWS.length - 1) % ROWS.length;
-    if (inp.wasPressed('ArrowDown', 'KeyS')) this.row = (this.row + 1) % ROWS.length;
+    const rows = this.rows();
+    if (inp.wasPressed('ArrowUp', 'KeyW')) this.row = (this.row + rows.length - 1) % rows.length;
+    if (inp.wasPressed('ArrowDown', 'KeyS')) this.row = (this.row + 1) % rows.length;
     const dir = (inp.wasPressed('ArrowRight', 'KeyD') ? 1 : 0) - (inp.wasPressed('ArrowLeft', 'KeyA') ? 1 : 0);
     if (dir !== 0) {
-      if (ROWS[this.row] === 'mode') s.mode = MODES[(MODES.indexOf(s.mode) + dir + MODES.length) % MODES.length];
+      const row = rows[this.row];
+      if (row === 'mode') {
+        s.mode = MODES[(MODES.indexOf(s.mode) + dir + MODES.length) % MODES.length];
+        this.row = 0;
+      } else if (row === 'drill') s.drill = (s.drill + dir + DRILLS.length) % DRILLS.length;
       else if (s.mode === 'ladder') {
         // Only unlocked rungs can be picked.
         const open = Math.min(this.progress.beaten, LADDER.length - 1) + 1;
@@ -51,19 +60,28 @@ export class SetupScene implements Scene {
     }
   }
 
+  private rows(): readonly Row[] {
+    return this.app.settings.mode === 'drills' ? ['mode', 'drill', 'ball'] : ['mode', 'ball'];
+  }
+
   render(ctx: CanvasRenderingContext2D): void {
     const s = this.app.settings;
     drawBackdrop(ctx, VIEW_W, VIEW_H);
-    text(ctx, 'MATCH SETUP', VIEW_W / 2, 60, { size: 40, weight: '900' });
+    text(ctx, s.mode === 'drills' ? 'DRILL SETUP' : 'MATCH SETUP', VIEW_W / 2, 60, { size: 40, weight: '900' });
 
-    const rowY = [140, 230];
-    for (let i = 0; i < ROWS.length; i++) {
+    const rows = this.rows();
+    const rowY = rows.map((r) => ROW_Y[rows.indexOf(r)]);
+    for (let i = 0; i < rows.length; i++) {
       const sel = i === this.row;
       roundRect(ctx, 240, rowY[i] - 36, 800, 72, 12, sel ? 'rgba(91,228,155,0.14)' : 'rgba(255,255,255,0.05)', sel ? '#5be49b' : undefined);
     }
     text(ctx, 'MODE', 280, rowY[0], { size: 16, align: 'left', color: '#9aa4bf' });
     text(ctx, `◀  ${MODE_LABEL[s.mode]}  ▶`, 680, rowY[0], { size: 24 });
 
+    if (s.mode === 'drills') {
+      this.drillRows(ctx);
+      return;
+    }
     if (s.mode === 'ladder') {
       const rung = LADDER[s.rung];
       const ball = BALL_TYPES[rung.ballIndex];
@@ -97,6 +115,32 @@ export class SetupScene implements Scene {
     text(ctx, 'Hold a direction as you hit:  neutral = straight  ·  toward far side = cross-court  ·  back = boast / lob', VIEW_W / 2, 590, { size: 15, color: '#dfe4f2', weight: '500' });
     text(ctx, 'After every shot, get BACK TO THE T — being there when your opponent hits gives you a speed + reach boost.', VIEW_W / 2, 618, { size: 15, color: '#5be49b', weight: '600' });
     text(ctx, 'Serving:  soft = lob serve (safe)  ·  hard = hard serve (fast, can fault)  ·  back + either = corner serve (tricky)', VIEW_W / 2, 646, { size: 14, color: '#dfe4f2', weight: '500' });
+    text(ctx, '↑↓ choose  ·  ←→ change  ·  ENTER start  ·  ESC back', VIEW_W / 2, 690, { size: 14, color: '#9aa4bf', weight: '500' });
+  }
+
+  /** Drill mode: which drill, which ball, and how the drill works. */
+  private drillRows(ctx: CanvasRenderingContext2D): void {
+    const s = this.app.settings;
+    const d = DRILLS[s.drill];
+    text(ctx, 'DRILL', 280, ROW_Y[1], { size: 16, align: 'left', color: '#9aa4bf' });
+    text(ctx, `◀  ${d.name.toUpperCase()}  ▶`, 700, ROW_Y[1] - 10, { size: 24 });
+    text(ctx, d.blurb, 700, ROW_Y[1] + 18, { size: 14, color: '#b8c0d6', weight: '500' });
+
+    const ball = BALL_TYPES[s.ballIndex];
+    text(ctx, 'BALL', 280, ROW_Y[2], { size: 16, align: 'left', color: '#9aa4bf' });
+    drawBallBadge(ctx, ball, 520, ROW_Y[2] - 6, 16);
+    text(ctx, `◀  ${ball.name.toUpperCase()}  ▶`, 700, ROW_Y[2] - 10, { size: 24 });
+    text(ctx, d.id === 'ghost' ? 'No ball in this drill.' : ball.blurb, 700, ROW_Y[2] + 18, { size: 14, color: '#b8c0d6', weight: '500' });
+
+    roundRect(ctx, 240, 390, 800, 200, 12, 'rgba(255,255,255,0.05)');
+    text(ctx, 'HOW IT WORKS', 280, 420, { size: 14, align: 'left', color: '#9aa4bf' });
+    d.how.forEach((line, i) => text(ctx, `•  ${line}`, 280, 456 + i * 30, { size: 17, align: 'left', color: '#dfe4f2', weight: '500' }));
+    const best = this.bests[d.id];
+    const max = d.id === 'ghost' ? 0 : DRILL_CONFIG.reps * 2;
+    text(ctx, 'BEST', 1000, 420, { size: 14, align: 'right', color: '#9aa4bf' });
+    text(ctx, best === undefined ? '—' : formatScore(d, best, max), 1000, 456, { size: 26, align: 'right', color: '#5be49b', weight: '800' });
+    const b = BINDINGS[0];
+    text(ctx, `Player 1 keys:  ${[b.up, b.left, b.down, b.right].map(keyLabel).join(' ')} move  ·  ${keysLabel(b.hard)} hard  ·  ${keysLabel(b.soft)} soft`, 640, 566, { size: 14, color: '#b8c0d6', weight: '500' });
     text(ctx, '↑↓ choose  ·  ←→ change  ·  ENTER start  ·  ESC back', VIEW_W / 2, 690, { size: 14, color: '#9aa4bf', weight: '500' });
   }
 

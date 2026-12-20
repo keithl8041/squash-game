@@ -4,17 +4,20 @@ import { mulberry32 } from '../engine/math';
 import { VIEW_H, VIEW_W } from '../engine/view';
 import { BALL_TYPES } from '../game/ballTypes';
 import type { BallEvent } from '../game/ball';
-import { BINDINGS, keyLabel, keysLabel, readIntent, type PlayerIntent } from '../game/controls';
+import { BINDINGS, NO_INTENT, keyLabel, keysLabel, readIntent, type PlayerIntent } from '../game/controls';
+import { DRILLS, DrillRunner } from '../game/drills';
 import { distToT } from '../game/court';
 import { CpuController } from '../game/cpu';
 import { LADDER, rungSkill } from '../game/ladder';
 import type { RallyResult } from '../game/referee';
 import { SHOT_LABEL } from '../game/shots';
 import { MatchSim, type SimEvent } from '../game/sim';
+import { MatchStats } from '../game/stats';
 import { drawBackGlass, drawBackdrop, drawCourt } from '../render/courtRenderer';
 import { Effects } from '../render/effects';
 import { drawBall, drawLandingMarker, drawPlayer, drawShadows, drawTArrow, drawTrail } from '../render/entityRenderer';
-import { drawBanner, drawHud, type Banner } from '../render/hud';
+import { drawBanner, drawDrillHud, drawDrillTargets, drawHud, type Banner } from '../render/hud';
+import { DrillOverScene } from './drillOver';
 import { GameOverScene } from './gameOver';
 import { PLAYER_COLORS, type App, type Scene } from './scene';
 import { MatchAudio } from './matchAudio';
@@ -49,17 +52,22 @@ export class MatchScene implements Scene {
   private trail: { x: number; y: number; z: number }[] = [];
   private landing: { x: number; z: number } | null = null;
   private audio: MatchAudio;
+  private stats = new MatchStats();
+  private drill: DrillRunner | null = null;
+  /** Time since the drill finished, before the results screen. */
+  private drillEnd = 0;
 
   constructor(private app: App) {
     const s = app.settings;
     const rng = mulberry32(Date.now() & 0xffffffff);
     const rung = s.mode === 'ladder' ? LADDER[s.rung] : null;
     const ballType = BALL_TYPES[rung ? rung.ballIndex : s.ballIndex];
-    const vsCpu = s.mode !== '2p';
+    const drill = s.mode === 'drills';
+    const vsCpu = s.mode !== '2p' && !drill;
     const skill = rung ? rungSkill(rung) : ballType.cpu;
     this.sim = new MatchSim(
       ballType,
-      ['PLAYER 1', rung ? rung.short : vsCpu ? 'CPU' : 'PLAYER 2'],
+      ['PLAYER 1', rung ? rung.short : drill ? 'FEEDER' : vsCpu ? 'CPU' : 'PLAYER 2'],
       PLAYER_COLORS,
       [1, vsCpu ? skill.aimError : 1],
       rng,
@@ -67,6 +75,7 @@ export class MatchScene implements Scene {
     this.audio = new MatchAudio(app.sound, ballType);
     if (vsCpu) this.cpu = new CpuController(this.sim.players[1], skill, rng, rung?.style);
     this.cpu?.onRallyStart();
+    if (drill) this.drill = new DrillRunner(DRILLS[s.drill], this.sim, Date.now() & 0xffff);
     this.cam.fit(VIEW_W, VIEW_H, { top: 78, bottom: 14, side: 40 });
   }
 
@@ -91,13 +100,23 @@ export class MatchScene implements Scene {
     const sim = this.sim;
     const intents: [PlayerIntent, PlayerIntent] = [
       readIntent(inp, BINDINGS[0]),
-      this.cpu ? this.cpu.think(dt, sim.world(1)) : readIntent(inp, BINDINGS[1]),
+      this.drill ? NO_INTENT : this.cpu ? this.cpu.think(dt, sim.world(1)) : readIntent(inp, BINDINGS[1]),
     ];
     for (const ev of sim.step(dt, intents)) {
+      if (this.drill) {
+        this.drill.onEvent(ev);
+        // The feeder's rallies end with a call every ball; keep drills quiet.
+        if (ev.type !== 'rallyEnd') this.audio.onEvent(ev, sim.players);
+        if (ev.type === 'ball') this.effects.mark(ev.e);
+        if (ev.type === 'strike') this.trail = [];
+        continue;
+      }
       this.onSimEvent(ev);
+      this.stats.onEvent(ev);
       this.audio.onEvent(ev, sim.players);
     }
     this.audio.afterStep(dt, sim.players);
+    if (this.drill) this.updateDrill(dt);
 
     const b = sim.ball;
     if (!b.held) {
@@ -108,7 +127,19 @@ export class MatchScene implements Scene {
     this.landing = this.predictLanding();
 
     if (sim.matchOver && sim.stateTimer <= 0) {
-      this.app.go(new GameOverScene(this.app, sim.players, sim.match, sim.ballType));
+      this.app.go(new GameOverScene(this.app, sim.players, sim.match, sim.ballType, this.stats));
+    }
+  }
+
+  private updateDrill(dt: number): void {
+    const d = this.drill!;
+    d.update(dt);
+    const p = this.sim.players[0];
+    for (const c of d.callouts) this.effects.float(p.x, 2.3, p.z, c.text, c.good ? '#5be49b' : '#ff8a7a', 22, 1.0);
+    d.callouts.length = 0;
+    if (d.done) {
+      this.drillEnd += dt;
+      if (this.drillEnd > 1.2) this.app.go(new DrillOverScene(this.app, d.def, d.score, d.maxScore));
     }
   }
 
@@ -178,18 +209,24 @@ export class MatchScene implements Scene {
     const sh = this.effects.shakeOffset(Math.random);
     ctx.translate(sh.x, sh.y);
 
-    const recovering = players.find((p) => p.recovering && p.id === this.sim.lastStriker);
+    const drill = this.drill;
+    const shown = drill ? [players[0]] : players;
+    const recovering = drill
+      ? (drill.wantsT() ? players[0] : undefined)
+      : players.find((p) => p.recovering && p.id === this.sim.lastStriker);
     drawCourt(ctx, this.cam, { tColor: recovering ? recovering.color : null, time: this.time });
+    if (drill) drawDrillTargets(ctx, this.cam, drill.targets(), this.time);
     this.effects.drawMarks(ctx, this.cam);
-    for (const p of players) if (p.recovering) drawTArrow(ctx, this.cam, p, alpha, this.time);
+    for (const p of shown) if (p.recovering || (drill && p === recovering)) drawTArrow(ctx, this.cam, p, alpha, this.time);
     if (this.landing) drawLandingMarker(ctx, this.cam, this.landing, ballType.landingHint, this.time);
-    drawShadows(ctx, this.cam, players, ball, alpha);
+    const ballShown = !(drill && ball.held);
+    drawShadows(ctx, this.cam, shown, ballShown ? ball : null, alpha);
     drawTrail(ctx, this.cam, this.trail);
 
     // Depth sort: further from the camera (smaller z) first.
     const items: { z: number; draw: () => void }[] = [
-      { z: ball.z, draw: () => drawBall(ctx, this.cam, ball, ballType, alpha, false) },
-      ...players.map((p) => ({
+      ...(ballShown ? [{ z: ball.z, draw: () => drawBall(ctx, this.cam, ball, ballType, alpha, false) }] : []),
+      ...shown.map((p) => ({
         z: p.z,
         draw: () => {
           const human = !(this.cpu && p.id === 1);
@@ -201,13 +238,14 @@ export class MatchScene implements Scene {
     ];
     items.sort((a, b) => a.z - b.z);
     for (const it of items) it.draw();
-    drawBall(ctx, this.cam, ball, ballType, alpha, true);
+    if (ballShown) drawBall(ctx, this.cam, ball, ballType, alpha, true);
     drawBackGlass(ctx, this.cam);
     this.effects.drawTexts(ctx, this.cam);
     ctx.restore();
 
-    drawHud(ctx, players, this.sim.match, ballType);
-    if (this.sim.state === 'serve') this.drawServePrompt(ctx);
+    if (drill) drawDrillHud(ctx, drill, ballType);
+    else drawHud(ctx, players, this.sim.match, ballType);
+    if (this.sim.state === 'serve' && !drill) this.drawServePrompt(ctx);
     if (this.banner) drawBanner(ctx, this.banner, VIEW_H * 0.42);
     if (this.paused) this.drawPause(ctx);
   }
