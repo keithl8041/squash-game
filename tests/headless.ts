@@ -1,5 +1,5 @@
 // Shared headless match runner for tests (not a test file itself).
-import { mulberry32, type Rng } from '../src/engine/math';
+import { mulberry32, type Rng, type SeededRng } from '../src/engine/math';
 import { BALL_TYPES, type BallType, type CpuSkill } from '../src/game/ballTypes';
 import { CpuControl, stepWith, type Controller } from '../src/game/controllers';
 import { MatchSim, type SimEvent } from '../src/game/sim';
@@ -7,7 +7,7 @@ import { MatchSim, type SimEvent } from '../src/game/sim';
 export const DT = 1 / 120;
 
 /** A match sim on a ball level; aim error multipliers default to that level's CPU for both. */
-export function newSim(type: BallType, rng: Rng, aim: [number, number] = [type.cpu.aimError, type.cpu.aimError]): MatchSim {
+export function newSim(type: BallType, rng: SeededRng, aim: [number, number] = [type.cpu.aimError, type.cpu.aimError]): MatchSim {
   return new MatchSim(type, ['A', 'B'], ['#00f', '#f00'], aim, rng);
 }
 

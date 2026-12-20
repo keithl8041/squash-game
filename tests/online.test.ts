@@ -1,0 +1,145 @@
+import { describe, expect, it } from 'vitest';
+import { mulberry32 } from '../src/engine/math';
+import { BALL_TYPES } from '../src/game/ballTypes';
+import { CpuControl } from '../src/game/controllers';
+import { isRoomCode, newRoomCode, type ClientMsg, type ServerMsg } from '../src/net/protocol';
+import { MatchRoom, type Conn } from '../src/net/room';
+import { OnlineSession } from '../src/net/session';
+
+const DT = 1 / 120;
+
+/** A fake network: each message arrives after a one-way delay (with jitter), in order per link. */
+class Net {
+  now = 0;
+  private queue: { at: number; deliver: () => void }[] = [];
+  private lastAt = new Map<string, number>();
+  constructor(
+    private oneWay: number,
+    private jitter: number,
+    private rng: () => number,
+  ) {}
+  send(link: string, deliver: () => void): void {
+    const at = Math.max(this.now + this.oneWay + (this.rng() * 2 - 1) * this.jitter, this.lastAt.get(link) ?? 0);
+    this.lastAt.set(link, at);
+    this.queue.push({ at, deliver });
+  }
+  advance(dt: number): void {
+    this.now += dt;
+    const due = this.queue.filter((m) => m.at <= this.now).sort((a, b) => a.at - b.at);
+    this.queue = this.queue.filter((m) => m.at > this.now);
+    for (const m of due) m.deliver();
+  }
+}
+
+/** A player on the far end of the network: a CPU driving its own predicted session. */
+class Client {
+  session: OnlineSession | null = null;
+  cpu: CpuControl | null = null;
+  inbox: ServerMsg[] = [];
+  conn: Conn;
+  rallyEnds = 0;
+  constructor(
+    private net: Net,
+    private room: MatchRoom,
+    readonly name: string,
+  ) {
+    this.conn = { send: (data) => net.send(`${name}<`, () => this.receive(JSON.parse(data) as ServerMsg)) };
+  }
+  private sendToServer = (m: ClientMsg) => this.net.send(`${this.name}>`, () => this.room.message(this.conn, JSON.stringify(m)));
+  private receive(m: ServerMsg): void {
+    if (m.t === 'start') {
+      this.session = new OnlineSession(m, this.sendToServer, ['A', 'B'], ['#00f', '#f00']);
+      const type = BALL_TYPES[m.config.ball];
+      this.cpu = new CpuControl(this.session.sim, m.you, type.cpu, mulberry32(m.you + 5));
+    } else this.session?.onMessage(m);
+  }
+  step(): void {
+    if (!this.session || !this.cpu) return;
+    for (const ev of this.session.update(DT, this.cpu.think(DT))) {
+      this.cpu.onEvent(ev);
+      if (ev.type === 'rallyEnd' && !ev.result.replay) this.rallyEnds++;
+    }
+  }
+}
+
+function playOnline(oneWayMs: number, jitterMs: number) {
+  const net = new Net(oneWayMs / 1000, jitterMs / 1000, mulberry32(3));
+  const room = new MatchRoom(() => net.now * 1000, () => 1234);
+  const a = new Client(net, room, 'a');
+  const b = new Client(net, room, 'b');
+  net.send('a>', () => room.join(a.conn, 'host', { ball: 1, gamesToWin: 1, scoring: 'par' }));
+  // The guest joins once the host has the room (they need its code first).
+  let guestIn = false;
+  for (let t = 0; t < 1500 && !room.over; t += DT) {
+    if (!guestIn && t > 0.5) {
+      guestIn = true;
+      net.send('b>', () => room.join(b.conn, 'guest'));
+    }
+    net.advance(DT);
+    a.step();
+    b.step();
+    room.tick();
+  }
+  // Let the last messages land.
+  for (let t = 0; t < 1; t += DT) {
+    net.advance(DT);
+    a.step();
+    b.step();
+  }
+  return { room, a, b };
+}
+
+describe('online play', () => {
+  it('room codes are four unambiguous letters', () => {
+    const c = newRoomCode(mulberry32(1));
+    expect(isRoomCode(c)).toBe(true);
+    expect(isRoomCode('ABCD')).toBe(false); // A is a vowel
+    expect(isRoomCode('BCD')).toBe(false);
+  });
+
+  it('a whole match over a typical connection (40 ms each way, jittery): everyone agrees on the result', () => {
+    const { room, a, b } = playOnline(40, 15);
+    const server = room.state!;
+    expect(room.over).toBe(true);
+    expect(server.matchOver).toBe(true);
+    const total = server.match.scores[0] + server.match.scores[1];
+    expect(total).toBeGreaterThanOrEqual(11);
+    // Both clients end on the server's score, and saw every point's call.
+    for (const c of [a, b]) {
+      expect(c.session!.sim.match.scores).toEqual(server.match.scores);
+      expect(c.session!.sim.matchOver).toBe(true);
+      expect(c.rallyEnds).toBe(total);
+    }
+  }, 60000);
+
+  it('still works on a laggy connection (120 ms each way)', () => {
+    const { room, a } = playOnline(120, 30);
+    expect(room.state!.matchOver).toBe(true);
+    expect(a.session!.sim.match.scores).toEqual(room.state!.match.scores);
+  }, 60000);
+
+  it('a guest with a wrong code is turned away; a third player finds it full', () => {
+    const sent: ServerMsg[] = [];
+    const conn = (): Conn => ({ send: (d) => sent.push(JSON.parse(d) as ServerMsg) });
+    const empty = new MatchRoom(() => 0);
+    expect(empty.join(conn(), 'guest')).toBe(false);
+    expect(sent.at(-1)).toEqual({ t: 'error', reason: 'noroom' });
+    const room = new MatchRoom(() => 0);
+    room.join(conn(), 'host', { ball: 0, gamesToWin: 1, scoring: 'par' });
+    room.join(conn(), 'guest');
+    expect(room.join(conn(), 'guest')).toBe(false);
+    expect(sent.at(-1)).toEqual({ t: 'error', reason: 'full' });
+  });
+
+  it('if a player leaves, the other is told', () => {
+    const sent: ServerMsg[] = [];
+    const host: Conn = { send: (d) => sent.push(JSON.parse(d) as ServerMsg) };
+    const guest: Conn = { send: () => {} };
+    const room = new MatchRoom(() => 0);
+    room.join(host, 'host', { ball: 0, gamesToWin: 1, scoring: 'par' });
+    room.join(guest, 'guest');
+    room.leave(guest);
+    expect(sent.at(-1)).toEqual({ t: 'left' });
+    expect(room.over).toBe(true);
+  });
+});

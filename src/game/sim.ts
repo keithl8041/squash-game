@@ -1,4 +1,4 @@
-import type { Rng } from '../engine/math';
+import type { SeededRng } from '../engine/math';
 import { Ball, physicsFor, type BallEvent } from './ball';
 import type { BallType } from './ballTypes';
 import { NO_INTENT, type PlayerIntent } from './controls';
@@ -62,7 +62,7 @@ export class MatchSim {
     colors: readonly [string, string],
     /** Per-player multiplier on aim error (CPU skill). */
     private aimErrorMul: [number, number],
-    private rng: Rng,
+    readonly rng: SeededRng,
     match: Match = new Match(),
   ) {
     this.match = match;
@@ -204,7 +204,8 @@ export class MatchSim {
     this.ball.set(-10, 0, -10);
     this.referee.reset();
     this.state = 'point';
-    this.stateTimer = Infinity;
+    // "Never" (finite, so snapshots survive JSON).
+    this.stateTimer = 1e9;
   }
 
   private setupServe(): void {

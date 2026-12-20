@@ -1,0 +1,149 @@
+import type { PlayerIntent } from '../game/controls';
+import type { MatchSim, SimEvent } from '../game/sim';
+import { restore } from '../game/snapshot';
+import { createOnlineSim } from './onlineMatch';
+import { IDLE, TICK_RATE, decodeIntent, encodeIntent, serverDecides, withoutPresses, type ClientMsg, type ServerMsg, type WireIntent } from './protocol';
+
+const DT = 1 / TICK_RATE;
+/** Ticks the client starts ahead of the server. */
+const START_LEAD = 6;
+/** Wanted margin: our inputs should reach the server this many ticks before it needs them. */
+const AHEAD_MIN = 2;
+const AHEAD_MAX = 10;
+/** Speed-up / slow-down used to drift toward that margin (barely noticeable). */
+const NUDGE = 0.05;
+const PING_EVERY = 1;
+
+type StartMsg = Extract<ServerMsg, { t: 'start' }>;
+
+/**
+ * A player's side of an online match. It runs the match ahead of the server
+ * using its own inputs (so moving and hitting feel instant) and a guess at
+ * the opponent's (their last known input). Each server snapshot rewinds the
+ * sim to the true state and replays our inputs since, so predictions never
+ * drift. Rally results come from the server only.
+ */
+export class OnlineSession {
+  readonly sim: MatchSim;
+  readonly you: 0 | 1;
+  /** Next tick to simulate. */
+  tick = 0;
+  status: 'playing' | 'left' = 'playing';
+  /** Round trip to the server (ms), once measured. */
+  rtt: number | null = null;
+  private acc = 0;
+  private rate = 1;
+  private history = new Map<number, WireIntent>();
+  private unsent: WireIntent[] = [];
+  private unsentFrom = 0;
+  private opponent: WireIntent = IDLE;
+  private serverEvents: SimEvent[] = [];
+  private lastSnap = -1;
+  /** Presses seen since the last simulated tick (a frame can pass with no tick). */
+  private pendingPress = 0;
+  private pingIn = 0;
+  private clock = 0;
+
+  constructor(
+    start: StartMsg,
+    private send: (m: ClientMsg) => void,
+    names: [string, string],
+    colors: readonly [string, string],
+  ) {
+    this.you = start.you;
+    this.sim = createOnlineSim(start.config, names, colors);
+    this.tick = start.tick;
+    this.unsentFrom = this.tick;
+    for (let i = 0; i < START_LEAD; i++) this.stepLocal(IDLE);
+  }
+
+  onMessage(m: ServerMsg): void {
+    switch (m.t) {
+      case 'snap':
+        if (m.tick <= this.lastSnap) return;
+        this.lastSnap = m.tick;
+        this.opponent = m.inputs[1 - this.you];
+        this.steer(m.ahead[this.you]);
+        this.reconcile(m.tick, m);
+        break;
+      case 'ev':
+        this.serverEvents.push(m.e);
+        break;
+      case 'pong':
+        this.rtt = Math.max(0, this.clock * 1000 - m.c);
+        break;
+      case 'left':
+        this.status = 'left';
+        break;
+    }
+  }
+
+  /**
+   * Advance by `dt` of real time with our current intent; returns the events
+   * to present (our predicted strikes and bounces, and the server's calls).
+   */
+  update(dt: number, intent: PlayerIntent): SimEvent[] {
+    this.clock += dt;
+    const out: SimEvent[] = [];
+    const w = encodeIntent(intent);
+    this.pendingPress |= w[2] & 3;
+    this.acc += dt * this.rate;
+    while (this.acc >= DT) {
+      this.acc -= DT;
+      const press: WireIntent = [w[0], w[1], (w[2] & ~3) | this.pendingPress];
+      this.pendingPress = 0;
+      for (const e of this.stepLocal(press)) if (!serverDecides(e)) out.push(e);
+    }
+    out.push(...this.serverEvents.splice(0));
+    this.flush();
+    this.pingIn -= dt;
+    if (this.pingIn <= 0) {
+      this.pingIn = PING_EVERY;
+      this.send({ t: 'ping', c: this.clock * 1000 });
+    }
+    return out;
+  }
+
+  private stepLocal(mine: WireIntent): SimEvent[] {
+    this.history.set(this.tick, mine);
+    this.unsent.push(mine);
+    const events = this.sim.step(DT, this.intents(mine));
+    this.tick++;
+    return events;
+  }
+
+  private intents(mine: WireIntent): [PlayerIntent, PlayerIntent] {
+    // The opponent's presses are unknown until the server says; assume they keep moving.
+    const theirs = decodeIntent(withoutPresses(this.opponent));
+    const own = decodeIntent(mine);
+    return this.you === 0 ? [own, theirs] : [theirs, own];
+  }
+
+  /** Rewind to the server's state at `tick` and replay our inputs since. */
+  private reconcile(tick: number, m: Extract<ServerMsg, { t: 'snap' }>): void {
+    restore(this.sim, m.s);
+    for (const t of this.history.keys()) if (t < tick) this.history.delete(t);
+    if (tick >= this.tick) {
+      // We've fallen behind the server: jump to it.
+      this.tick = tick;
+      this.unsentFrom = tick;
+      this.unsent = [];
+      return;
+    }
+    for (let t = tick; t < this.tick; t++) {
+      this.sim.step(DT, this.intents(this.history.get(t) ?? IDLE));
+    }
+  }
+
+  /** Keep our inputs arriving a little ahead of when the server needs them. */
+  private steer(ahead: number): void {
+    this.rate = ahead < AHEAD_MIN ? 1 + NUDGE : ahead > AHEAD_MAX ? 1 - NUDGE : 1;
+  }
+
+  private flush(): void {
+    if (this.unsent.length === 0) return;
+    this.send({ t: 'in', from: this.unsentFrom, i: this.unsent });
+    this.unsentFrom += this.unsent.length;
+    this.unsent = [];
+  }
+}

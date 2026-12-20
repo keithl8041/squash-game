@@ -1,6 +1,6 @@
 import { Camera } from '../engine/camera';
 import { roundRect, text } from '../engine/draw';
-import { mulberry32, type Rng } from '../engine/math';
+import { mulberry32, type SeededRng } from '../engine/math';
 import { VIEW_H, VIEW_W } from '../engine/view';
 import { BALL_TYPES } from '../game/ballTypes';
 import type { BallEvent } from '../game/ball';
@@ -37,7 +37,7 @@ interface Setup {
 }
 
 /** Builds the sim and decides who controls each player, from the setup screen's choices. */
-function setUp(app: App, rng: Rng): Setup {
+function setUp(app: App, rng: SeededRng): Setup {
   const s = app.settings;
   const rung = s.mode === 'ladder' ? LADDER[s.rung] : null;
   const ballType = BALL_TYPES[rung ? rung.ballIndex : s.ballIndex];
