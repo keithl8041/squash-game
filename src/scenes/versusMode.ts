@@ -60,7 +60,9 @@ export class VersusMode implements MatchMode {
     if (sim.state === 'point' && !sim.matchOver && !this.replayed && app.input.wasPressed(...REPLAY_KEYS)) {
       const clip = this.recorder.tail(REPLAY_SECONDS);
       if (clip) {
+        // One replay per point: this one replaces the automatic nick replay.
         this.replayed = true;
+        this.nickReplay = false;
         this.host.replay(clip, REPLAY_SPEED, 'REPLAY');
       }
     }
@@ -116,7 +118,7 @@ export class VersusMode implements MatchMode {
     const { app, sim } = this.host;
     this.recorder.record(sim, this.stepEvents);
     this.stepEvents = [];
-    if (this.nickReplay && sim.state === 'point' && sim.stateTimer < 1.2) {
+    if (this.nickReplay && !this.replayed && sim.state === 'point' && sim.stateTimer < 1.2) {
       // Let the ball roll out a moment, then show it again, slowly.
       this.nickReplay = false;
       const clip = this.recorder.tail(NICK_REPLAY_SECONDS);

@@ -25,6 +25,8 @@ export interface App {
   settings: Settings;
   /** Saved preferences (settings screen). */
   options: Options;
+  /** Fixed random seed for matches (tests); otherwise each match is seeded from the clock. */
+  seed?: number;
   go(scene: Scene): void;
 }
 

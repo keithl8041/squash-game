@@ -87,7 +87,7 @@ export class MatchScene implements Scene, ModeHost {
   private replaying: { player: ReplayPlayer; onDone?: () => void } | null = null;
 
   constructor(readonly app: App) {
-    const { sim, controllers, drill, tutorial } = setUp(app, mulberry32(Date.now() & 0xffffffff));
+    const { sim, controllers, drill, tutorial } = setUp(app, mulberry32(app.seed ?? Date.now() & 0xffffffff));
     this.sim = sim;
     this.controllers = controllers;
     this.audio = new MatchAudio(app.sound, sim.ballType);

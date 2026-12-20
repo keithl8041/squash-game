@@ -94,8 +94,9 @@ describe('match scene, every mode, headless', () => {
     });
   }
 
-  it('R during the point pause plays a slow-motion replay, then play carries on', () => {
+  it.each([1, 2, 3, 2654435761, 3485492253, 4042277144, 360597397, 77, 1234, 98765])('R during the point pause plays a slow-motion replay, then play carries on (seed %i)', (seed) => {
     const a = app('1p');
+    a.seed = seed;
     const scene = new MatchScene(a);
     const ctx = stubContext();
     const step = () => {
