@@ -7,6 +7,9 @@ export const WALL_RESTITUTION = 0.72;
 const FLOOR_FRICTION = 0.86;
 const ROLL_FRICTION = 1.6;
 const BOUNCE_MIN_SPEED = 0.25;
+/** The nick: landing this close to a side wall (gap, m), or meeting the wall this low, kills the ball. */
+export const NICK_GAP = 0.012;
+export const NICK_HEIGHT = 0.045;
 
 export type Surface = 'front' | 'back' | 'left' | 'right' | 'floor' | 'tin';
 
@@ -18,6 +21,8 @@ export interface BallEvent {
   y: number;
   z: number;
   speed: number;
+  /** Floor touch in the join of floor and side wall: the ball rolls out dead. */
+  nick?: boolean;
 }
 
 export interface BallPhysics {
@@ -76,8 +81,9 @@ export class Ball {
 
     const r = BALL_RADIUS;
     const { width: W, length: L } = COURT;
-    const emit = (surface: Surface, out: boolean, speed: number) =>
-      events?.push({ surface, out, x: this.x, y: this.y, z: this.z, speed });
+    const emit = (surface: Surface, out: boolean, speed: number, nick = false) =>
+      events?.push({ surface, out, x: this.x, y: this.y, z: this.z, speed, ...(nick ? { nick } : {}) });
+    let lowSideWall = false;
 
     this.vy -= this.phys.gravity * dt;
     this.x += this.vx * dt;
@@ -106,13 +112,24 @@ export class Ball {
       this.x = r;
       emit('left', this.y > sideOutHeight(this.z), Math.abs(this.vx));
       this.vx = Math.abs(this.vx) * WALL_RESTITUTION;
+      lowSideWall = !this.rolling && this.y < r + NICK_HEIGHT && this.vy < -BOUNCE_MIN_SPEED;
     } else if (this.x > W - r) {
       this.x = W - r;
       emit('right', this.y > sideOutHeight(this.z), Math.abs(this.vx));
       this.vx = -Math.abs(this.vx) * WALL_RESTITUTION;
+      lowSideWall = !this.rolling && this.y < r + NICK_HEIGHT && this.vy < -BOUNCE_MIN_SPEED;
     }
 
-    if (this.y < r) {
+    const inJoin = this.x - r < NICK_GAP || W - r - this.x < NICK_GAP;
+    if ((this.y < r && inJoin && this.vy < -BOUNCE_MIN_SPEED) || lowSideWall) {
+      // The nick: caught in the join, it can't bounce; it rolls out along the floor.
+      this.y = r;
+      emit('floor', false, Math.abs(this.vy), true);
+      this.vy = 0;
+      this.vx = 0;
+      this.vz *= 0.5;
+      this.rolling = true;
+    } else if (this.y < r) {
       this.y = r;
       if (this.vy < -BOUNCE_MIN_SPEED) {
         emit('floor', false, -this.vy);

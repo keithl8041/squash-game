@@ -62,7 +62,7 @@ export class MatchStats {
           this.rallies++;
           this.totalShots += this.rallyShots;
           this.longest = Math.max(this.longest, this.rallyShots);
-          if (result.call === 'NOT UP') this.credit(result.winner, 'winners');
+          if (result.call === 'NOT UP' || result.call === 'NICK') this.credit(result.winner, 'winners');
           else if (ERROR_CALLS.has(result.call)) this.credit(result.loser, 'errors');
         }
         this.rallyShots = 0;

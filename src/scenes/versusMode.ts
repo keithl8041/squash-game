@@ -16,6 +16,9 @@ const HITSTOP_MIN_SPEED = 13;
 /** Point replay: the last this-many seconds, at this speed. */
 const REPLAY_SECONDS = 4;
 const REPLAY_SPEED = 0.45;
+/** A nick replays itself: the last this-many seconds, slower still. */
+const NICK_REPLAY_SECONDS = 2.5;
+const NICK_REPLAY_SPEED = 0.3;
 /** The rally of the match is shown if it had at least this many shots. */
 const BEST_RALLY_MIN_SHOTS = 6;
 export const REPLAY_KEYS = ['KeyR', 'PadBack'];
@@ -26,6 +29,7 @@ const CALL_TEXT: Record<RallyResult['call'], string> = {
   OUT: 'OUT!',
   'NOT UP': 'NOT UP',
   FAULT: 'FAULT',
+  NICK: 'NICK!',
   LET: 'LET',
   STROKE: 'STROKE',
   'NO LET': 'NO LET',
@@ -41,6 +45,8 @@ export class VersusMode implements MatchMode {
   /** The point's replay has been watched (once per point). */
   private replayed = false;
   private bestShown = false;
+  /** A nick just happened: replay it once its frame is recorded. */
+  private nickReplay = false;
 
   constructor(private host: ModeHost) {}
 
@@ -84,12 +90,15 @@ export class VersusMode implements MatchMode {
               ? `${winner.name} wins the match!`
               : ev.result.call === 'STROKE'
                 ? `Point to ${winner.name}: clear the ball!`
-                : `Point to ${winner.name}`,
+                : ev.result.call === 'NICK'
+                  ? `Point to ${winner.name}: unreturnable!`
+                  : `Point to ${winner.name}`,
           color: ev.result.replay ? '#ffffff' : winner.color,
           age: 0,
         };
         effects.float(ev.at.x, ev.at.y + 0.3, ev.at.z, call, '#fff', 26, 1.2);
         if (ev.result.call === 'TIN') effects.shake(12);
+        if (ev.result.call === 'NICK' && !ev.outcome.matchWon) this.nickReplay = true;
         break;
       }
       case 'serveReady':
@@ -103,6 +112,15 @@ export class VersusMode implements MatchMode {
     const { app, sim } = this.host;
     this.recorder.record(sim, this.stepEvents);
     this.stepEvents = [];
+    if (this.nickReplay && sim.state === 'point' && sim.stateTimer < 1.2) {
+      // Let the ball roll out a moment, then show it again, slowly.
+      this.nickReplay = false;
+      const clip = this.recorder.tail(NICK_REPLAY_SECONDS);
+      if (clip) {
+        this.replayed = true;
+        this.host.replay(clip, NICK_REPLAY_SPEED, 'THE NICK');
+      }
+    }
     if (sim.matchOver && sim.stateTimer <= 0) {
       const toResults = () => app.go(new GameOverScene(app, sim.players, sim.match, sim.ballType, this.stats));
       this.recorder.finish();

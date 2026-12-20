@@ -17,6 +17,7 @@ export const SOUNDS = {
   wall_glass: { group: 'Ball', what: 'Ball into the glass back wall: duller, slightly ringing.', takes: 4 },
   floor_bounce: { group: 'Ball', what: 'Ball bouncing on the wooden floor.', takes: 8 },
   tin: { group: 'Ball', what: 'Ball hitting the tin: loud metallic clang/rattle.', takes: 4 },
+  nick: { group: 'Ball', what: 'Ball dying in the nick: a dead "thup" where wall meets floor, then a short roll.', takes: 3 },
   // Feet and body
   shoe_squeak: { group: 'Feet', what: 'Shoe squeak on a sharp stop or change of direction.', takes: 8 },
   shoe_burst: { group: 'Feet', what: 'Split-step push-off: a quick double-tap of the feet plus a squeak.', takes: 4 },

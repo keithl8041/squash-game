@@ -28,6 +28,7 @@ const CALL: Record<RallyResult['call'], SoundId> = {
   OUT: 'call_out',
   'NOT UP': 'call_not_up',
   FAULT: 'call_fault',
+  NICK: 'applause',
   LET: 'call_let',
   STROKE: 'call_stroke',
   'NO LET': 'call_no_let',
@@ -112,7 +113,10 @@ export class MatchAudio {
       case 'right': this.at('wall_side', e.x, e.z, vol * 0.8, rate); break;
       case 'back': this.at('wall_glass', e.x, e.z, vol * 0.8, rate); break;
       case 'tin': this.at('tin', e.x, e.z, 1.1); break;
-      case 'floor': if (e.speed > 0.6) this.at('floor_bounce', e.x, e.z, vol * 0.8, rate); break;
+      case 'floor':
+        if (e.nick) this.at('nick', e.x, e.z, 1.0);
+        else if (e.speed > 0.6) this.at('floor_bounce', e.x, e.z, vol * 0.8, rate);
+        break;
     }
   }
 

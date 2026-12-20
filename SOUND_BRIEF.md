@@ -31,6 +31,7 @@ The master list lives in `src/audio/sounds.ts`. A test checks that this brief co
 | `wall_glass` | Ball into the glass back wall, if your court has one (otherwise a plaster back wall is fine). | 4 |
 | `floor_bounce` | Ball bouncing on the wooden floor. Drop it from waist height and from head height. | 8 |
 | `tin` | Ball hitting the tin: the loud metallic clang. Hit it at different speeds. | 4 |
+| `nick` | Ball dying in the nick: roll or throw it hard into the join of side wall and floor so it doesn't bounce. A dead "thup", then a short roll. | 3 |
 
 ### Feet and body
 | id | What to record | Takes |

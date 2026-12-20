@@ -2,7 +2,7 @@ import { COURT } from './court';
 import type { BallEvent } from './ball';
 import type { Decision } from './interference';
 
-export type Call = 'TIN' | 'DOWN' | 'OUT' | 'NOT UP' | 'FAULT' | Decision;
+export type Call = 'TIN' | 'DOWN' | 'OUT' | 'NOT UP' | 'FAULT' | 'NICK' | Decision;
 
 export interface RallyResult {
   winner: number;
@@ -74,6 +74,8 @@ export class Referee {
       if (e.out) return this.end(this.lastHitter, 'OUT');
       if (e.surface === 'floor') {
         if (this.isServe && this.floorBounces === 0 && !this.serveLandsIn(e.x, e.z)) return this.end(this.lastHitter, 'FAULT');
+        // In the nick on the first bounce: unreturnable, a winner.
+        if (e.nick && this.floorBounces === 0) return this.end(1 - this.lastHitter, 'NICK');
         this.floorBounces++;
         if (this.floorBounces >= 2) return this.end(1 - this.lastHitter, 'NOT UP');
       }

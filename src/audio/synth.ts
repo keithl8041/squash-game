@@ -156,6 +156,7 @@ const GENERATORS: Record<SoundId, Gen> = {
   },
   wall_front: (sr, rng) => wall(sr, rng, 140, 0.5, 0.06),
   wall_side: (sr, rng) => wall(sr, rng, 175, 0.4, 0.045),
+  nick: (sr, rng) => wall(sr, rng, 120, 0.55, 0.03),
   wall_glass: (sr, rng) => wall(sr, rng, 115, 0.3, 0.05, 0.22),
   floor_bounce: (sr, rng) => {
     const out = buf(sr, 0.15);
