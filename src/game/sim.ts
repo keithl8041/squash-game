@@ -46,6 +46,8 @@ export class MatchSim {
    * feeder who never moves, blocks or hits. Balls come from `feed`.
    */
   practice = false;
+  /** Events raised between steps (a feed), handed out by the next `step`. */
+  private queued: SimEvent[] = [];
 
   constructor(
     readonly ballType: BallType,
@@ -72,7 +74,7 @@ export class MatchSim {
   }
 
   step(dt: number, intents: [PlayerIntent, PlayerIntent]): SimEvent[] {
-    const out: SimEvent[] = [];
+    const out: SimEvent[] = this.queued.splice(0);
     const [p0, p1] = this.players;
 
     if (this.state === 'serve') {
@@ -155,8 +157,8 @@ export class MatchSim {
     return this.endRally(this.referee.interference(s.id, decide(f, opp)), at);
   }
 
-  /** Practice: the feeder plays this shot from (x, z), to the player. */
-  feed(spec: ShotSpec, x: number, z: number, errMul = 0.3): SimEvent {
+  /** Practice: the feeder plays this shot from (x, z), to the player. Its strike event comes out of the next `step`. */
+  feed(spec: ShotSpec, x: number, z: number, errMul = 0.3): void {
     const b = this.ball;
     b.held = false;
     b.set(x, 0.9, z);
@@ -167,7 +169,7 @@ export class MatchSim {
     this.lastStriker = 1;
     this.state = 'rally';
     this.players[0].recovering = false;
-    return this.strikeEvent(1, 'lob', 1);
+    this.queued.push(this.strikeEvent(1, 'lob', 1));
   }
 
   /** Practice with no ball (ghosting): park it out of play. */

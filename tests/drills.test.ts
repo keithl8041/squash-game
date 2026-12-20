@@ -71,3 +71,19 @@ describe('drills', () => {
     expect(b.ghost).toBe(26);
   });
 });
+
+describe('drill scoring', () => {
+  it('a quick recovery does not cut off the shot: both points count', () => {
+    // A bot that plays a good drive, then sprints straight back to the T.
+    const rng = mulberry32(3);
+    let ctl: CpuController | null = null;
+    const { runner } = run(
+      'length',
+      (sim) => (ctl ??= new CpuController(sim.players[0], { ...BALL_TYPES[3].cpu, aimError: 0.2 }, rng)).think(DT, sim.world(0)),
+      (p) => ctl?.onStrike(p),
+    );
+    expect(runner.shotPoints).toBeGreaterThan(0);
+    expect(runner.recoverPoints).toBeGreaterThan(0);
+    expect(runner.score).toBe(runner.shotPoints + runner.recoverPoints);
+  });
+});

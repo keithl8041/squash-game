@@ -52,7 +52,11 @@ export class Input {
     target.addEventListener('keyup', (e) => {
       this.down.delete(e.code);
     });
-    target.addEventListener('blur', () => this.down.clear());
+    // Keys released while the window was unfocused never send keyup. Pads are
+    // polled, so their state stays (clearing it would fake a fresh press).
+    target.addEventListener('blur', () => {
+      for (const code of [...this.down]) if (!code.startsWith('Pad')) this.down.delete(code);
+    });
     // A tap or click anywhere counts as 'Tap' (menus treat it as confirm).
     target.addEventListener('pointerdown', () => this.pressed.add('Tap'));
   }

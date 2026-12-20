@@ -55,9 +55,10 @@ export const DRILL_CONFIG = {
   ghostReps: 12,
   /** Back on the T within this long of hitting counts as recovered. */
   recoverTime: 2.0,
-  /** Next feed comes this long after recovering (or at the latest after the shot). */
+  /** Next feed comes this long after the rep is decided. */
   feedAfterRecover: 0.5,
-  feedLatest: 2.6,
+  /** A rep never waits longer than this after the shot. */
+  repTimeout: 4,
   /** First feed, and the gap after a missed ball. */
   firstFeed: 1.2,
   missGap: 1.0,
@@ -99,7 +100,10 @@ type RepPhase = 'waiting' | 'incoming' | 'struck' | 'done';
  * sim's events and draws what it reports.
  */
 export class DrillRunner {
+  /** Ball drills: shotPoints + recoverPoints. Ghosting: the time taken. */
   score = 0;
+  shotPoints = 0;
+  recoverPoints = 0;
   time = 0;
   rep = 0;
   done = false;
@@ -182,7 +186,8 @@ export class DrillRunner {
 
   private judge(ok: boolean, text: string): void {
     this.shotJudged = true;
-    if (ok) this.score++;
+    if (ok) this.shotPoints++;
+    this.score = this.shotPoints + this.recoverPoints;
     this.callouts.push({ text, good: ok });
   }
 
@@ -199,14 +204,19 @@ export class DrillRunner {
       if (this.timer <= 0) this.feed();
     } else if (this.phase === 'struck') {
       this.sinceShot += dt;
-      if (!this.recovered && this.sinceShot <= DRILL_CONFIG.recoverTime && distToT(p.x, p.z) <= T_RADIUS) {
+      const inTime = this.sinceShot <= DRILL_CONFIG.recoverTime;
+      if (!this.recovered && inTime && distToT(p.x, p.z) <= T_RADIUS) {
         this.recovered = true;
-        this.score++;
+        this.recoverPoints++;
+        this.score = this.shotPoints + this.recoverPoints;
         this.callouts.push({ text: 'BACK ON THE T +1', good: true });
-        this.endRep(DRILL_CONFIG.feedAfterRecover);
-      } else if (this.sinceShot >= DRILL_CONFIG.feedLatest) {
+      }
+      // The rep is decided once the shot has landed and the recovery is in (or too late),
+      // so a quick recovery never cuts off the shot still in flight.
+      const recoveryDone = this.recovered || !inTime;
+      if ((this.shotJudged && recoveryDone) || this.sinceShot >= DRILL_CONFIG.repTimeout) {
         if (!this.recovered) this.callouts.push({ text: 'TOO SLOW BACK', good: false });
-        this.endRep(0);
+        this.endRep(DRILL_CONFIG.feedAfterRecover);
       }
     }
   }

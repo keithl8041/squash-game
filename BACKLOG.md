@@ -225,8 +225,12 @@ Now DEP-001.
 
 ## Epic: Tech debt (do before new features)
 
-### TD-001 — Code review of the 2026-12-20 batch `todo`
-Lets and strokes, ladder, drills, stats, gamepads, deploy and phone aids all landed in one day. Review them for correctness bugs and cleanups before club mates find them.
+### TD-001 — Code review of the 2026-12-20 batch `done`
+Lets and strokes, ladder, drills, stats, gamepads, deploy and phone aids all landed in one day. Found and fixed:
+- **Drills lost shot points on quick recoveries.** Getting back to the T before your shot bounced fed the next ball at once, wiping the shot in flight, so its length or drop point was never scored. A rep now ends only once the shot has landed and the recovery is in (or late). Test added.
+- The feeder's strike event was dropped, so drills had no racket sound for the feed. The sim now queues it for the next step.
+- The offline worker could cache an error page as the start page; it now caches only OK responses.
+- Switching window focus while holding a pad button faked a fresh press when focus came back; blur now clears only keyboard keys.
 
 ### TD-002 — Split the match scene `todo`
 `src/scenes/match.ts` runs matches, drills and the `?demo` CPU, with mode checks scattered through `update` and `render`. Pull the drill handling and the input sources (keyboard/pad/CPU per player) out so each mode is one small piece and the scene just steps, draws and routes events.
