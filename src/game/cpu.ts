@@ -5,7 +5,7 @@ import { COURT, T_POS } from './court';
 import { PLAYER, type Player, type ShotAnim } from './player';
 import type { Referee } from './referee';
 import { intentForServe, intentForShot, shotSpec, type RallyShot, type ServeKind, type ShotKind } from './shots';
-import { clamp, lerp, weightedPick, type Rng } from '../engine/math';
+import { clamp, gaussian, lerp, weightedPick, type Rng } from '../engine/math';
 
 export type RallyState = 'serve' | 'rally' | 'point';
 
@@ -120,6 +120,8 @@ export class CpuController {
   private serveDelay = 1;
   private pressDelay = -1;
   private diveTried = false;
+  /** This shot's misjudgement of where to stand. */
+  private bias = { x: 0, z: 0 };
   /** The opponent preparation we've already tried to read, and where it told us to go. */
   private readOf: ShotAnim | null = null;
   private readTarget: { x: number; z: number } | null = null;
@@ -149,6 +151,8 @@ export class CpuController {
       // Reading the backswing means we're already moving: react faster.
       const readMul = this.readTarget ? 0.45 : 1;
       this.react = this.skill.reaction * readMul * (0.8 + 0.4 * this.rng());
+      const e = this.skill.posError ?? 0;
+      this.bias = { x: gaussian(this.rng) * e, z: gaussian(this.rng) * e * 1.6 };
       this.replan = 0;
     }
     this.readTarget = null;
@@ -180,7 +184,12 @@ export class CpuController {
       }
       this.replan -= dt;
       if (this.replan <= 0) {
-        this.target = predictStand(w.ball, w.referee, me, 0);
+        const stand = predictStand(w.ball, w.referee, me, 0);
+        const k = clamp(Math.hypot(w.ball.x - me.x, w.ball.z - me.z) / 3, 0, 1);
+        this.target = {
+          x: clamp(stand.x + this.bias.x * k, PLAYER.radius, COURT.width - PLAYER.radius),
+          z: clamp(stand.z + this.bias.z * k, 0.4, COURT.length - PLAYER.radius),
+        };
         this.replan = 0.1;
       }
 
@@ -196,7 +205,7 @@ export class CpuController {
           return intent;
         }
       }
-      const arriving = a.dist < PLAYER.sweetMax && a.t <= PRESS_LEAD;
+      const arriving = a.dist < PLAYER.sweetMax && a.t <= (this.skill.pressLead ?? PRESS_LEAD);
       const canPress = !me.anim && w.referee.canHit(me.id) && ball.y < PLAYER.reachTop && arriving;
       if (canPress && this.pressDelay < 0) this.pressDelay = this.rng() * this.skill.pressJitter;
       if (canPress && this.pressDelay >= 0) {
@@ -205,8 +214,8 @@ export class CpuController {
           const kind = chooseCpuShot(me, w.opponent, ball, this.skill, this.rng);
           const s = intentForShot(kind, me.x);
           intent[s.button] = true;
-          intent.mx = s.mx;
-          intent.mz = s.mz;
+          intent.shotDir = { mx: s.mx, mz: s.mz };
+          this.steer(intent, this.target.x, this.target.z);
           return intent;
         }
       }

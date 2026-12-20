@@ -106,11 +106,13 @@ export class MatchScene implements Scene {
     }
   }
 
-  /** Where a high ball (e.g. a lob) will first hit the floor, once it's off the front wall. */
+  /** Where the ball will first hit the floor, once it's off the front wall (per the level's hint). */
   private predictLanding(): { x: number; z: number } | null {
     const { ball, referee, ballType } = this.sim;
     if (ballType.landingHint <= 0 || this.sim.state !== 'rally') return null;
-    if (referee.phase !== 'live' || referee.floorBounces > 0 || ball.y < LANDING_HINT_MIN_Y) return null;
+    // Easy balls mark every shot's landing; harder ones only high balls, then none.
+    const minY = ballType.landingHint >= 0.75 ? 0 : LANDING_HINT_MIN_Y;
+    if (referee.phase !== 'live' || referee.floorBounces > 0 || ball.y < minY) return null;
     const b = ball.copy();
     const events: BallEvent[] = [];
     for (let i = 0; i < 480; i++) {

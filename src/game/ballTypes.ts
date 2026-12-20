@@ -11,6 +11,10 @@ export interface CpuSkill {
   shotSense: number;
   /** 0..1 chance of reading the opponent's backswing and moving early. */
   read: number;
+  /** How early (s) it commits its shot before the ball arrives (default 0.28). */
+  pressLead?: number;
+  /** Misjudging where to stand (m, s.d.); corrected as the ball gets close. */
+  posError?: number;
 }
 
 export type BallId = 'blue' | 'red' | 'yellow' | 'double';
@@ -26,6 +30,8 @@ export interface BallType {
   blurb: string;
   /** 0..1 strength of the floor marker showing where a high ball will land. */
   landingHint: number;
+  /** 0..1 forgiveness for both players: bigger hitting zone, slide to the ball on a committed shot. */
+  assist: number;
   cpu: CpuSkill;
 }
 
@@ -39,7 +45,8 @@ export const BALL_TYPES: readonly BallType[] = [
     speed: 0.85,
     blurb: 'Big bounce, lots of time. Learn to live on the T.',
     landingHint: 1,
-    cpu: { reaction: 0.32, aimError: 3.4, speed: 0.78, pressJitter: 0.08, shotSense: 0.15, read: 0 },
+    assist: 1,
+    cpu: { reaction: 0.38, aimError: 3.4, speed: 0.76, pressJitter: 0.08, shotSense: 0.15, read: 0, posError: 0.9 },
   },
   {
     id: 'red',
@@ -50,7 +57,8 @@ export const BALL_TYPES: readonly BallType[] = [
     speed: 0.92,
     blurb: 'A bit quicker. Start mixing drives and drops.',
     landingHint: 0.75,
-    cpu: { reaction: 0.24, aimError: 2.6, speed: 0.86, pressJitter: 0.06, shotSense: 0.4, read: 0.3 },
+    assist: 0.8,
+    cpu: { reaction: 0.24, aimError: 2.6, speed: 0.86, pressJitter: 0.06, shotSense: 0.4, read: 0.3, posError: 0.6 },
   },
   {
     id: 'yellow',
@@ -61,7 +69,8 @@ export const BALL_TYPES: readonly BallType[] = [
     speed: 1.0,
     blurb: 'Club standard. Loose shots get punished.',
     landingHint: 0.4,
-    cpu: { reaction: 0.17, aimError: 1.8, speed: 0.93, pressJitter: 0.04, shotSense: 0.7, read: 0.6 },
+    assist: 0.6,
+    cpu: { reaction: 0.22, aimError: 1.9, speed: 0.9, pressJitter: 0.05, shotSense: 0.7, read: 0.5, posError: 0.55 },
   },
   {
     id: 'double',
@@ -72,6 +81,7 @@ export const BALL_TYPES: readonly BallType[] = [
     speed: 1.08,
     blurb: 'Pro ball. Dies fast — drops are deadly.',
     landingHint: 0,
-    cpu: { reaction: 0.12, aimError: 1.2, speed: 1.0, pressJitter: 0.025, shotSense: 0.9, read: 0.85 },
+    assist: 0.4,
+    cpu: { reaction: 0.16, aimError: 1.35, speed: 0.96, pressJitter: 0.035, shotSense: 0.9, read: 0.75, posError: 0.4 },
   },
 ];

@@ -49,6 +49,7 @@ export class MatchSim {
   ) {
     this.ball = new Ball(physicsFor(ballType));
     this.players = [new Player(0, names[0], colors[0]), new Player(1, names[1], colors[1])];
+    for (const p of this.players) p.assist = ballType.assist;
     this.setupServe();
   }
 
@@ -92,6 +93,7 @@ export class MatchSim {
       separatePlayers(p0, p1);
       for (const p of this.players) {
         const live = this.state === 'rally' && this.referee.canHit(p.id);
+        p.assistToward(this.ball, live, dt);
         const hit = p.hitCheck(intents[p.id], this.ball, live);
         if (hit) out.push(this.strike(p, hit));
       }

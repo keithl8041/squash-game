@@ -123,9 +123,18 @@ Share of the opponent's strikes where the player was on the T. Shown in the HUD 
 ### LVL-001 — Ball type data `done`
 Blue → Red → Single Yellow → Double Yellow. Each sets floor restitution, speed multiplier, dot colour and count, and the CPU skill profile.
 
-### LVL-002 — Per-level tuning pass `todo`
+### LVL-002 — Per-level tuning pass `in progress`
 First data point from headless CPU-vs-CPU matches: rallies average 9.8 shots (blue) down to 5.1 (double yellow). Almost every rally ends NOT UP and unforced tins are rare, so CPU aim error probably needs raising on the lower levels.
 **Done when:** the blue ball is clearly forgiving, the double yellow clearly "dead", and a blue match against the CPU is winnable for a new player.
+
+**Playtest (2026-12-19):** a good squash player lost 11-2 to the blue CPU. A human-like bot (`tests/difficulty.test.ts`) found the cause: positioning. A bot that perfectly judges where to stand beat blue 6–0. One that misjudges by about 0.7 m, roughly a human reading depth from this camera, lost 6–0, around 11-3, almost all by NOT UP. Changes:
+- **Assist per level** (`BallType.assist`: blue 1, red 0.8, yellow 0.6, double 0.4). It adds up to +0.45 m reach and +0.3 m of sweet spot, and once a shot is committed it slides you toward the ball (up to 2.6 m/s).
+- **Stretch hits:** a ball inside reach that's about to go past is hit (quality 0.5) instead of missed.
+- **Running keys aren't shot modifiers:** holding a direction you're running in at more than 1.8 m/s doesn't turn the shot into a boast or cross-court. In bot play, accidental boasts dropped from about 30 to 3 a match.
+- **The CPU misjudges position too** (`CpuSkill.posError`), most on blue. Yellow and double yellow CPUs react a little slower.
+- **Landing marker for every shot** on blue and red, not just lobs.
+- Result for the bot that misjudges by 0.7 m: wins on blue (about 11-8), loses red narrowly, and loses yellow and double. A sharper bot (0.4 m) wins red, is about even on yellow, and loses on double. The test keeps "blue winnable, double hard" true.
+- **Still needs a human:** play it and see whether blue now feels right.
 
 ---
 

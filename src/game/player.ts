@@ -47,6 +47,15 @@ export const PLAYER = {
   /** The dive can make contact for this long. */
   diveHitTime: 0.4,
   diveQuality: 0.4,
+  /** Extra reach and sweet-spot depth at full assist (blue ball). */
+  assistReach: 0.45,
+  assistSweet: 0.3,
+  /** Full assist slides a committed player toward the ball this fast (m/s). */
+  assistSlide: 2.6,
+  /** Running faster than this along a direction key means it's movement, not a shot modifier. */
+  modifierRunSpeed: 1.8,
+  /** Quality of a shot stretched for at the edge of reach as the ball goes past. */
+  stretchQuality: 0.5,
 } as const;
 
 /** Run stride (m from the centre to the front of a step) at a given speed. */
@@ -114,6 +123,11 @@ export class Player {
   recovering = false;
   runPhase = 0;
   speedMul = 1;
+  /** 0..1 forgiveness from the ball level: reach, sweet spot, slide to the ball. */
+  assist = 0;
+  /** Velocity of the last assist slide, so the run animation includes it. */
+  slideVx = 0;
+  slideVz = 0;
   stats: PlayerStats = { onT: 0, chances: 0, shots: 0 };
 
   constructor(
@@ -164,7 +178,7 @@ export class Player {
   }
 
   reach(): number {
-    let r = PLAYER.reach;
+    let r = PLAYER.reach + PLAYER.assistReach * this.assist;
     if (this.readyReach) r += PLAYER.readyReachBonus;
     if (this.speed() > PLAYER.maxSpeed * this.speedMul * 0.8) r += PLAYER.lungeReachBonus;
     return r;
@@ -219,7 +233,8 @@ export class Player {
 
     this.integrate(dt);
     // One phase unit per step; matching it to the stride keeps planted feet still.
-    const sp = this.speed();
+    const sp = Math.hypot(this.vx + this.slideVx, this.vz + this.slideVz);
+    this.slideVx = this.slideVz = 0;
     this.runPhase += (sp * dt) / (2 * strideFor(sp));
     this.advanceAnim(dt);
     this.turn(dt);
@@ -318,7 +333,8 @@ export class Player {
       if ((both && !this.isSwinging()) || second) this.startDive(intent, ball);
       else if (!a) {
         const button = intent.hard ? 'hard' : 'soft';
-        const kind = chooseShot(button, intent.mx, intent.mz, this.x);
+        const dir = intent.shotDir ?? this.shotModifier(intent);
+        const kind = chooseShot(button, dir.mx, dir.mz, this.x);
         this.anim = { kind, side: ball.x >= this.x ? 1 : -1, phase: 'prep', t: 0, contactY: 1, button };
       }
     }
@@ -330,18 +346,23 @@ export class Player {
     const dz = ball.z - this.z;
     const d = Math.hypot(dx, dz);
     const inReach = canHit && !ball.held && d <= this.reach() && ball.y > 0.03 && ball.y < PLAYER.reachTop;
-    const inBand = inReach && d >= PLAYER.sweetMin && d <= PLAYER.sweetMax;
+    const sweetMax = PLAYER.sweetMax + PLAYER.assistSweet * this.assist;
+    const inBand = inReach && d >= PLAYER.sweetMin && d <= sweetMax;
+    // Ball in reach but about to go past: stretch for it now rather than miss.
+    const leaving = inReach && !inBand && dx * ball.vx + dz * ball.vz > 0;
     const sweet = inBand && ball.y >= 0.12 && ball.y <= PLAYER.sweetTop;
     const overhead = inBand && ball.y > PLAYER.sweetTop;
     const expiring = anim.t >= PLAYER.bufferTime;
     if (d < 2) anim.side = dx >= 0 ? 1 : -1;
 
-    if (sweet || overhead || (inReach && expiring)) {
+    if (sweet || overhead || leaving || (inReach && expiring)) {
       const quality = sweet
-        ? Math.max(0.6, 1 - Math.max(0, Math.abs(d - 0.62) - 0.15) * 1.2 - Math.max(0, ball.y - 1.0) * 0.6)
+        ? Math.max(0.6, 1 - Math.max(0, Math.abs(d - 0.62) - 0.15 - PLAYER.assistSweet * this.assist) * 1.2 - Math.max(0, ball.y - 1.0) * 0.6)
         : overhead
           ? PLAYER.overheadQuality
-          : 0.35;
+          : leaving
+            ? PLAYER.stretchQuality
+            : 0.35;
       const kind = isServe(anim.kind) ? 'drive' : anim.kind;
       this.startSwing(kind, anim.side, ball.y);
       this.stats.shots++;
@@ -349,6 +370,53 @@ export class Player {
     }
     if (expiring) this.startSwing(anim.kind, anim.side, 1);
     return null;
+  }
+
+  /**
+   * Direction keys double as running keys, so a key only modifies the shot
+   * if you aren't running hard that way (holding "back" to chase a deep ball
+   * shouldn't turn every drive into a boast).
+   */
+  private shotModifier(intent: PlayerIntent): { mx: number; mz: number } {
+    const run = PLAYER.modifierRunSpeed;
+    return {
+      mx: intent.mx * this.vx > run * Math.abs(intent.mx) ? 0 : intent.mx,
+      mz: intent.mz * this.vz > run * Math.abs(intent.mz) ? 0 : intent.mz,
+    };
+  }
+
+  /**
+   * Assist: with a shot committed, slide toward where the ball will pass so it
+   * goes by at a comfortable distance. Scaled by the ball level's assist.
+   */
+  assistToward(ball: Ball, canHit: boolean, dt: number): void {
+    if (this.assist <= 0 || !canHit || this.dive || this.anim?.phase !== 'prep') return;
+    const rx = ball.x - this.x;
+    const rz = ball.z - this.z;
+    const v2 = ball.vx * ball.vx + ball.vz * ball.vz;
+    if (v2 < 0.25 || Math.hypot(rx, rz) > 3.5) return;
+    const t = -(rx * ball.vx + rz * ball.vz) / v2;
+    if (t <= 0 || t > 0.6) return;
+    // Closest point of the ball's path, and the spot 0.6 m to our side of it.
+    const px = ball.x + ball.vx * t;
+    const pz = ball.z + ball.vz * t;
+    let nx = this.x - px;
+    let nz = this.z - pz;
+    const nl = Math.hypot(nx, nz);
+    if (nl < 1e-3) return;
+    nx /= nl;
+    nz /= nl;
+    const gx = px + nx * 0.6 - this.x;
+    const gz = pz + nz * 0.6 - this.z;
+    const gl = Math.hypot(gx, gz);
+    const step = Math.min(gl, PLAYER.assistSlide * this.assist * dt);
+    if (gl < 1e-3) return;
+    const ox = this.x;
+    const oz = this.z;
+    this.x = Math.min(COURT.width - PLAYER.radius, Math.max(PLAYER.radius, this.x + (gx / gl) * step));
+    this.z = Math.min(COURT.length - PLAYER.radius, Math.max(0.4, this.z + (gz / gl) * step));
+    this.slideVx = (this.x - ox) / dt;
+    this.slideVz = (this.z - oz) / dt;
   }
 
   /** A dive digs the ball out as a lob: long reach, low balls only, loose. */

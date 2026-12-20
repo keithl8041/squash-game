@@ -8,6 +8,11 @@ export interface PlayerIntent {
   mz: number;
   hard: boolean;
   soft: boolean;
+  /**
+   * Shot direction, when it's chosen deliberately (the CPU). Humans leave it
+   * out: their direction keys are also their running keys.
+   */
+  shotDir?: { mx: number; mz: number };
 }
 
 export const NO_INTENT: Readonly<PlayerIntent> = { mx: 0, mz: 0, hard: false, soft: false };
