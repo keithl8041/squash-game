@@ -5,6 +5,19 @@ import { COURT, T_POS, T_RADIUS } from '../game/court';
 const LINE_RED = '#c8102e';
 const LINE_W = 0.05;
 
+/** The tin wears Dulwich Squash Club colours (an in-joke for the home club). */
+const TIN_PLUM = '#54264f';
+const TIN_YELLOW = '#ffc407';
+/** Optional logo for the tin: drop a PNG/SVG named tin-logo.* next to this file. */
+const tinLogoUrl = Object.values(
+  import.meta.glob('./tin-logo.{png,svg,webp}', { eager: true, query: '?url', import: 'default' }),
+)[0] as string | undefined;
+let tinLogo: HTMLImageElement | null = null;
+if (tinLogoUrl && typeof Image !== 'undefined') {
+  tinLogo = new Image();
+  tinLogo.src = tinLogoUrl;
+}
+
 export interface CourtOpts {
   /** Colour to pulse the T in (the player who should be recovering), or null. */
   tColor: string | null;
@@ -20,7 +33,7 @@ export function drawBackdrop(ctx: CanvasRenderingContext2D, w: number, h: number
 }
 
 export function drawCourt(ctx: CanvasRenderingContext2D, cam: Camera, o: CourtOpts): void {
-  const { width: W, length: L, wallHeight: H, backOut, frontOut, tin, serviceLine, shortLineZ, boxSize } = COURT;
+  const { width: W, length: L, wallHeight: H, backOut, frontOut, serviceLine, shortLineZ, boxSize } = COURT;
   const P = (x: number, y: number, z: number): Pt => cam.project(x, y, z);
   const sideTop = backOut + 0.35;
 
@@ -36,8 +49,7 @@ export function drawCourt(ctx: CanvasRenderingContext2D, cam: Camera, o: CourtOp
 
   // Front wall + tin
   poly(ctx, [P(0, 0, 0), P(W, 0, 0), P(W, H, 0), P(0, H, 0)], '#f5f3ed');
-  poly(ctx, [P(0, 0, 0.001), P(W, 0, 0.001), P(W, tin, 0.001), P(0, tin, 0.001)], '#9e2a24');
-  wallLine(ctx, cam, tin, '#6d1612');
+  drawTin(ctx, cam);
   wallLine(ctx, cam, serviceLine, LINE_RED);
   wallLine(ctx, cam, frontOut, LINE_RED);
 
@@ -111,6 +123,45 @@ function floorLine(ctx: CanvasRenderingContext2D, cam: Camera, x1: number, z1: n
     cam.project(x2 - nx, 0.001, z2 - nz),
     cam.project(x1 - nx, 0.001, z1 - nz),
   ], LINE_RED);
+}
+
+function drawTin(ctx: CanvasRenderingContext2D, cam: Camera): void {
+  const { width: W, tin } = COURT;
+  const P = (x: number, y: number): Pt => cam.project(x, y, 0.001);
+  poly(ctx, [P(0, 0), P(W, 0), P(W, tin), P(0, tin)], TIN_PLUM);
+  // Yellow trim just under the red tin line.
+  const trim = tin - LINE_W / 2;
+  poly(ctx, [P(0, trim - 0.035), P(W, trim - 0.035), P(W, trim), P(0, trim)], TIN_YELLOW);
+
+  // Club wordmark, mapped onto the wall plane: the front wall faces the
+  // camera, so an affine fit through three corners is close enough.
+  const markH = 0.24;
+  const y0 = (tin - 0.035 - markH) / 2;
+  for (const cx of [W * 0.25, W * 0.75]) {
+    const logo = tinLogo?.complete && tinLogo.naturalWidth > 0 ? tinLogo : null;
+    const markW = logo ? (markH * logo.naturalWidth) / logo.naturalHeight : 1.5;
+    const o = P(cx - markW / 2, y0 + markH);
+    const ex = P(cx + markW / 2, y0 + markH);
+    const ey = P(cx - markW / 2, y0);
+    ctx.save();
+    // Unit square (0..1, 0..1) -> the wordmark rectangle on screen.
+    ctx.transform(ex.x - o.x, ex.y - o.y, ey.x - o.x, ey.y - o.y, o.x, o.y);
+    if (logo) {
+      ctx.drawImage(logo, 0, 0, 1, 1);
+    } else {
+      ctx.scale(1 / 100, 1 / 16);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 13px "Source Sans Pro", system-ui, sans-serif';
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'right';
+      ctx.fillText('DULWICH', 47, 8.5);
+      ctx.fillStyle = TIN_YELLOW;
+      ctx.textAlign = 'left';
+      ctx.fillText('SQUASH', 53, 8.5);
+    }
+    ctx.restore();
+  }
+  wallLine(ctx, cam, tin, LINE_RED);
 }
 
 function wallLine(ctx: CanvasRenderingContext2D, cam: Camera, y: number, color: string): void {
