@@ -87,6 +87,8 @@ Brushing past each other is fine. The call only comes if you're held up while he
 | Drop & Recover | 10 balls fed short. Move up, drop, get back. | +1 for each soft shot that bounces in front of 3 m, +1 for each recovery (out of 20) |
 | Ghosting | No ball. Touch each lit target, then get back to the T. | Time for 12 targets |
 
+**Replays:** after a point, press `R` (or Back on a pad) while the call is up to watch the last few seconds in slow motion. At the end of a match the **rally of the match**, its longest, plays back before the results; any key skips it.
+
 **After a match** the results screen shows each player's T control, winners and errors, their best and costliest shot, rally lengths, and a small map of where each player's shots bounced.
 
 `Esc` pauses the game; `Q` from the pause screen quits to setup. `M` toggles sound.

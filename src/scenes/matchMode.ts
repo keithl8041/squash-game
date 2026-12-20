@@ -1,5 +1,6 @@
 import type { Camera } from '../engine/camera';
 import type { Controller } from '../game/controllers';
+import type { Clip } from '../game/replay';
 import type { Player } from '../game/player';
 import type { MatchSim, SimEvent } from '../game/sim';
 import type { Effects } from '../render/effects';
@@ -15,6 +16,8 @@ export interface ModeHost {
   readonly audio: MatchAudio;
   /** Freeze the action briefly (a hard hit). */
   hitstop(seconds: number): void;
+  /** Pause the match and play a clip back; `onDone` runs when it ends or is skipped. */
+  replay(clip: Clip, speed: number, title: string, onDone?: () => void): void;
 }
 
 /**

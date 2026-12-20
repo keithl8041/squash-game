@@ -90,6 +90,33 @@ describe('match scene, every mode, headless', () => {
     });
   }
 
+  it('R during the point pause plays a slow-motion replay, then play carries on', () => {
+    const a = app('1p');
+    const scene = new MatchScene(a);
+    const ctx = stubContext();
+    const step = () => {
+      scene.update(1 / 120);
+      a.input.endStep();
+      scene.render(ctx, 0.5);
+    };
+    for (let i = 0; i < 120 * 60 && scene.sim.state !== 'point'; i++) {
+      if (i % 240 === 0) a.tap('Period');
+      step();
+    }
+    expect(scene.sim.state).toBe('point');
+    a.tap('KeyR');
+    step();
+    const replaying = () => (scene as unknown as { replaying: unknown }).replaying;
+    expect(replaying()).not.toBeNull();
+    const scores = [...scene.sim.match.scores];
+    for (let i = 0; i < 120 * 12 && replaying(); i++) step();
+    expect(replaying()).toBeNull();
+    // The sim was paused during the replay, and resumes into the next serve.
+    expect(scene.sim.match.scores).toEqual(scores);
+    for (let i = 0; i < 120 * 3 && scene.sim.state === 'point'; i++) step();
+    expect(scene.sim.state).toBe('serve');
+  });
+
   it('a full match ends on the results screen, which draws', () => {
     const a = app('1p');
     // Player 1 only ever serves, so the CPU wins the match.

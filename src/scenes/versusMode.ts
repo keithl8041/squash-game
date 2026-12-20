@@ -3,6 +3,7 @@ import { VIEW_H, VIEW_W } from '../engine/view';
 import { keyLabel, keysLabel } from '../game/controls';
 import type { Player } from '../game/player';
 import type { RallyResult } from '../game/referee';
+import { RallyRecorder } from '../game/replay';
 import { SHOT_LABEL } from '../game/shots';
 import type { SimEvent } from '../game/sim';
 import { MatchStats } from '../game/stats';
@@ -12,6 +13,12 @@ import type { MatchMode, ModeHost } from './matchMode';
 
 const HITSTOP = 0.045;
 const HITSTOP_MIN_SPEED = 13;
+/** Point replay: the last this-many seconds, at this speed. */
+const REPLAY_SECONDS = 4;
+const REPLAY_SPEED = 0.45;
+/** The rally of the match is shown if it had at least this many shots. */
+const BEST_RALLY_MIN_SHOTS = 6;
+export const REPLAY_KEYS = ['KeyR', 'PadBack'];
 
 const CALL_TEXT: Record<RallyResult['call'], string> = {
   TIN: 'TIN!',
@@ -29,6 +36,11 @@ export class VersusMode implements MatchMode {
   readonly hideHeldBall = false;
   private banner: Banner | null = null;
   private stats = new MatchStats();
+  private recorder = new RallyRecorder();
+  private stepEvents: SimEvent[] = [];
+  /** The point's replay has been watched (once per point). */
+  private replayed = false;
+  private bestShown = false;
 
   constructor(private host: ModeHost) {}
 
@@ -38,11 +50,20 @@ export class VersusMode implements MatchMode {
 
   update(dt: number): void {
     if (this.banner) this.banner.age += dt;
+    const { sim, app } = this.host;
+    if (sim.state === 'point' && !sim.matchOver && !this.replayed && app.input.wasPressed(...REPLAY_KEYS)) {
+      const clip = this.recorder.tail(REPLAY_SECONDS);
+      if (clip) {
+        this.replayed = true;
+        this.host.replay(clip, REPLAY_SPEED, 'REPLAY');
+      }
+    }
   }
 
   onEvent(ev: SimEvent): void {
     const { sim, effects, audio } = this.host;
     this.stats.onEvent(ev);
+    this.stepEvents.push(ev);
     audio.onEvent(ev, sim.players);
     switch (ev.type) {
       case 'strike': {
@@ -73,14 +94,23 @@ export class VersusMode implements MatchMode {
       }
       case 'serveReady':
         this.banner = null;
+        this.replayed = false;
         break;
     }
   }
 
   afterStep(): void {
     const { app, sim } = this.host;
+    this.recorder.record(sim, this.stepEvents);
+    this.stepEvents = [];
     if (sim.matchOver && sim.stateTimer <= 0) {
-      app.go(new GameOverScene(app, sim.players, sim.match, sim.ballType, this.stats));
+      const toResults = () => app.go(new GameOverScene(app, sim.players, sim.match, sim.ballType, this.stats));
+      this.recorder.finish();
+      const best = this.recorder.best;
+      if (!this.bestShown && best && best.shots >= BEST_RALLY_MIN_SHOTS) {
+        this.bestShown = true;
+        this.host.replay(best, 1, `RALLY OF THE MATCH  ·  ${best.shots} shots`, toResults);
+      } else toResults();
     }
   }
 
@@ -95,7 +125,12 @@ export class VersusMode implements MatchMode {
     const { sim } = this.host;
     drawHud(ctx, sim.players, sim.match, sim.ballType);
     if (sim.state === 'serve') this.drawServePrompt(ctx, time);
-    if (this.banner) drawBanner(ctx, this.banner, VIEW_H * 0.42);
+    if (this.banner) {
+      drawBanner(ctx, this.banner, VIEW_H * 0.42);
+      if (sim.state === 'point' && !sim.matchOver && !this.replayed) {
+        text(ctx, 'R / Back: replay', VIEW_W / 2, VIEW_H * 0.42 + 62, { size: 14, color: '#dfe4f2', shadow: true, weight: '600' });
+      }
+    }
   }
 
   private drawServePrompt(ctx: CanvasRenderingContext2D, time: number): void {

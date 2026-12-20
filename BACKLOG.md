@@ -261,8 +261,8 @@ Balls get livelier as a match goes on: a double yellow starts very dead and boun
 
 ## Epic: Sharing & polish
 
-### SHR-001 — Instant replays `todo`
-The sim is deterministic: record each rally's inputs and RNG seed, and re-run it. Show the best rally on the results screen, and a slow-motion replay of a winner.
+### SHR-001 — Instant replays `done`
+`src/game/replay.ts`: a `RallyRecorder` snapshots ball and players at 60 Hz (each frame interpolates from the previous one) with that frame's sound events; no re-simulation, so CPU randomness doesn't matter. `R` / pad Back during the point pause plays the last 4 s at 0.45× speed; at match end the longest rally (6+ shots) plays at full speed before the results. The scene pauses the sim during a replay and resumes the point pause after. Tests in `tests/replay.test.ts` and `tests/scenes.test.ts`. Not yet seen in a browser (the extension was offline).
 
 ### SET-002 — Settings screen `todo`
 Volume; landing ring on/off; assist strength (so good players can turn help off on blue); match length (1 game, best of 3, best of 5); traditional English scoring (hand-in/hand-out, to 9). Saved in `localStorage`.

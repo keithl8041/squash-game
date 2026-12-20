@@ -8,6 +8,9 @@ import { CpuControl, HumanControl, IdleControl, stepWith, type Controller } from
 import { distToT } from '../game/court';
 import { DRILLS, DrillRunner } from '../game/drills';
 import { LADDER, rungSkill } from '../game/ladder';
+import { ReplayPlayer, type Clip } from '../game/replay';
+import type { Ball } from '../game/ball';
+import type { Player } from '../game/player';
 import { MatchSim } from '../game/sim';
 import { drawBackGlass, drawBackdrop, drawCourt } from '../render/courtRenderer';
 import { Effects } from '../render/effects';
@@ -15,9 +18,9 @@ import { drawBall, drawLandingMarker, drawPlayer, drawShadows, drawTArrow, drawT
 import { DrillMode } from './drillMode';
 import { MatchAudio } from './matchAudio';
 import type { MatchMode, ModeHost } from './matchMode';
-import { PLAYER_COLORS, type App, type Scene } from './scene';
+import { BACK_KEYS, CONFIRM_KEYS, PLAYER_COLORS, type App, type Scene } from './scene';
 import { SetupScene } from './setup';
-import { VersusMode } from './versusMode';
+import { REPLAY_KEYS, VersusMode } from './versusMode';
 
 const TRAIL_LEN = 10;
 /** Show the landing marker only for balls above playable height. */
@@ -64,6 +67,7 @@ export class MatchScene implements Scene, ModeHost {
   private time = 0;
   private trail: { x: number; y: number; z: number }[] = [];
   private landing: { x: number; z: number } | null = null;
+  private replaying: { player: ReplayPlayer; onDone?: () => void } | null = null;
 
   constructor(readonly app: App) {
     const { sim, controllers, drill } = setUp(app, mulberry32(Date.now() & 0xffffffff));
@@ -78,6 +82,23 @@ export class MatchScene implements Scene, ModeHost {
     this.frozen = seconds;
   }
 
+  replay(clip: Clip, speed: number, title: string, onDone?: () => void): void {
+    this.replaying = { player: new ReplayPlayer(clip, speed, title), onDone };
+  }
+
+  /** Replay in progress: play it (with its sounds) until it ends or a key skips it. */
+  private updateReplay(dt: number): void {
+    const r = this.replaying!;
+    const inp = this.app.input;
+    const events = r.player.update(dt);
+    const f = r.player.frame();
+    for (const ev of events) if (ev.type !== 'rallyEnd') this.audio.onEvent(ev, f.players);
+    if (r.player.done || inp.wasPressed(...CONFIRM_KEYS, ...BACK_KEYS, ...REPLAY_KEYS)) {
+      this.replaying = null;
+      r.onDone?.();
+    }
+  }
+
   update(dt: number): void {
     const inp = this.app.input;
     this.time += dt;
@@ -87,6 +108,10 @@ export class MatchScene implements Scene, ModeHost {
     }
     if (this.paused) {
       if (inp.wasPressed('KeyQ', 'PadBack')) this.app.go(new SetupScene(this.app));
+      return;
+    }
+    if (this.replaying) {
+      this.updateReplay(dt);
       return;
     }
     this.effects.update(dt);
@@ -132,6 +157,10 @@ export class MatchScene implements Scene, ModeHost {
   }
 
   render(ctx: CanvasRenderingContext2D, alpha: number): void {
+    if (this.replaying) {
+      this.renderReplay(ctx);
+      return;
+    }
     const { ball, ballType } = this.sim;
     const mode = this.mode;
     drawBackdrop(ctx, VIEW_W, VIEW_H);
@@ -149,28 +178,51 @@ export class MatchScene implements Scene, ModeHost {
     const ballShown = !(mode.hideHeldBall && ball.held);
     drawShadows(ctx, this.cam, shown, ballShown ? ball : null, alpha);
     drawTrail(ctx, this.cam, this.trail);
-
-    // Depth sort: further from the camera (smaller z) first.
-    const items: { z: number; draw: () => void }[] = [
-      ...(ballShown ? [{ z: ball.z, draw: () => drawBall(ctx, this.cam, ball, ballType, alpha, false) }] : []),
-      ...shown.map((p) => ({
-        z: p.z,
-        draw: () => {
-          const c = this.controllers[p.id];
-          const showTCue = c.kind === 'human' && p.recovering && distToT(p.x, p.z) > 1.4;
-          drawPlayer(ctx, this.cam, { p, label: c.label, showTCue }, alpha, this.time, p.z > ball.z);
-        },
-      })),
-    ];
-    items.sort((a, b) => a.z - b.z);
-    for (const it of items) it.draw();
-    if (ballShown) drawBall(ctx, this.cam, ball, ballType, alpha, true);
+    this.drawBodies(ctx, ballShown ? ball : null, shown, alpha, true);
     drawBackGlass(ctx, this.cam);
     this.effects.drawTexts(ctx, this.cam);
     ctx.restore();
 
     mode.drawHud(ctx, this.time);
     if (this.paused) this.drawPause(ctx);
+  }
+
+  /** Players and ball, depth sorted (further from the camera first). */
+  private drawBodies(ctx: CanvasRenderingContext2D, ball: Ball | null, players: readonly Player[], alpha: number, cues: boolean): void {
+    const { ballType } = this.sim;
+    const ballZ = ball ? ball.z : -Infinity;
+    const items: { z: number; draw: () => void }[] = [
+      ...(ball ? [{ z: ball.z, draw: () => drawBall(ctx, this.cam, ball, ballType, alpha, false) }] : []),
+      ...players.map((p) => ({
+        z: p.z,
+        draw: () => {
+          const c = this.controllers[p.id];
+          const showTCue = cues && c.kind === 'human' && p.recovering && distToT(p.x, p.z) > 1.4;
+          drawPlayer(ctx, this.cam, { p, label: c.label, showTCue }, alpha, this.time, p.z > ballZ);
+        },
+      })),
+    ];
+    items.sort((a, b) => a.z - b.z);
+    for (const it of items) it.draw();
+    if (ball) drawBall(ctx, this.cam, ball, ballType, alpha, true);
+  }
+
+  /** A replay: the recorded frame, a caption and the skip hint. */
+  private renderReplay(ctx: CanvasRenderingContext2D): void {
+    const r = this.replaying!.player;
+    const f = r.frame();
+    const alpha = r.alpha();
+    drawBackdrop(ctx, VIEW_W, VIEW_H);
+    drawCourt(ctx, this.cam, { tColor: null, time: this.time });
+    drawShadows(ctx, this.cam, f.players, f.ball, alpha);
+    this.drawBodies(ctx, f.ball, f.players, alpha, false);
+    drawBackGlass(ctx, this.cam);
+    ctx.fillStyle = 'rgba(6,8,16,0.55)';
+    ctx.fillRect(0, 0, VIEW_W, 58);
+    const blink = 0.55 + 0.45 * Math.sin(this.time * 4);
+    text(ctx, `● ${r.title}`, 28, 30, { size: 20, align: 'left', color: '#ff5d5d', weight: '800', alpha: blink });
+    if (r.speed < 1) text(ctx, 'SLOW MOTION', VIEW_W / 2, 30, { size: 16, color: '#dfe4f2', weight: '700' });
+    text(ctx, 'ENTER / R skip', VIEW_W - 28, 30, { size: 14, align: 'right', color: '#b8c0d6', weight: '600' });
   }
 
   private drawPause(ctx: CanvasRenderingContext2D): void {
