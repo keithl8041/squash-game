@@ -274,8 +274,8 @@ In `Ball.step`, a floor touch within 1.2 cm of a side wall, or a side-wall touch
 
 ## Epic: Release
 
-### REL-001 — Cloudflare Pages deploy `ready`
-`wrangler.toml` (Pages project `back-to-the-t`, output `dist`), and `npm run deploy`. A GitHub Action runs tests, builds and deploys on pushes to `main`. `public/` adds an SVG favicon, a web manifest (installable, landscape, fullscreen), an offline service worker (network-first page, cache-first hashed assets) and `_headers` (immutable assets, `sw.js` uncached). Production builds (`npm run deploy` and the Action) use `VITE_TIN=plain`: no club branding on the tin; it stays for local play.
+### REL-001 — Cloudflare deploy `ready`
+Now a Worker with static assets and the rooms' Durable Object (was Pages): `wrangler.toml`, and `npm run deploy` (`wrangler deploy`). A GitHub Action runs tests, builds and deploys on pushes to `main`. `public/` adds an SVG favicon, a web manifest (installable, landscape, fullscreen), an offline service worker (network-first page, cache-first hashed assets) and `_headers` (immutable assets, `sw.js` uncached). Production builds (`npm run deploy` and the Action) use `VITE_TIN=plain`: no club branding on the tin; it stays for local play.
 **Needs from Keith:** `npx wrangler login`, then the first `npm run deploy`. For the Action, the two repository secrets.
 
 ---
@@ -291,11 +291,15 @@ In `Ball.step`, a floor touch within 1.2 cm of a side wall, or a side-wall touch
 Implemented as `src/game/sim.ts` (`MatchSim`). `tests/sim.test.ts` plays full CPU-vs-CPU matches headlessly.
 **Why:** this makes lockstep, rollback, or an authoritative server running in a Durable Object possible later, reusing the same TypeScript simulation code.
 
-### MP-002 — Online multiplayer via Cloudflare `later`
-A Durable Object per match room, using WebSocket hibernation. Start with a relay plus host-authoritative play (the simplest option), then consider running the authoritative simulation inside the DO, since it's the same TS code. Room codes for invites.
+### MP-002 — Online multiplayer via Cloudflare `built, needs a real test`
+**Server-authoritative with client prediction.** A Durable Object per room code (`worker/index.ts`, `GameRoom`) runs the real `MatchSim` at 120 Hz through `MatchRoom` (`src/net/room.ts`, transport-free): inputs buffered by tick, late presses carried to the next tick, snapshots at 20 Hz, rally results pushed as events. Each browser runs `OnlineSession` (`src/net/session.ts`): it simulates ahead of the server with its own inputs and the opponent's last known input, rewinds to every snapshot and replays its inputs since, and nudges its clock ±5% to keep inputs arriving 2–10 ticks early. Rally results only ever come from the server. `src/game/snapshot.ts` saves and restores the full match state (seeded RNG included); restored matches replay bit-for-bit. Because the server corrects everyone 20 times a second, small floating-point differences between browsers don't matter.
+- Lobby (`src/scenes/online.ts`): create a room (4-letter code; host's ball and match settings) or join by code; errors for no such room, full, connection lost; "opponent left" handling.
+- Hosting moved from Pages to one Worker with static assets plus the Durable Object (`wrangler.toml`); `npm run dev:worker` for local testing.
+- Tests: whole matches over a simulated network at 40 ms and 120 ms each way end with both clients on the server's score (`tests/online.test.ts`); the real match screen plays a whole online match through a room (`tests/scenes.test.ts`).
+**Not yet:** run against a real Durable Object (needs Wrangler), feel at real latency, visual smoothing of the opponent's corrections, reconnecting after a drop, rematch in the same room.
 
-### MP-003 — Netcode strategy spike `later`
-Measure rally pace against real latency. Compare input delay + lockstep, rollback, and server-authoritative play with client prediction.
+### MP-003 — Netcode strategy spike `done`
+Chose server-authoritative with client prediction and rewind (see MP-002) over lockstep (input delay hurts a reaction game, and browsers' maths can differ) and full rollback of both players (more complex for little gain with a server in the middle).
 
 ---
 

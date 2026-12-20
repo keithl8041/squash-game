@@ -1,4 +1,18 @@
-# Cloudflare Pages project. Deploy with `npm run deploy` (after `npx wrangler login`).
+# One Cloudflare Worker: the game's static files plus online rooms (a Durable
+# Object per room code). Deploy with `npm run deploy` (after `npx wrangler login`).
 name = "back-to-the-t"
-pages_build_output_dir = "dist"
+main = "worker/index.ts"
 compatibility_date = "2026-12-01"
+
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "GameRoom"
+
+# SQLite-backed Durable Objects work on the free plan.
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["GameRoom"]

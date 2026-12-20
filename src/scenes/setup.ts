@@ -7,16 +7,18 @@ import { LADDER, isUnlocked, loadProgress, type LadderProgress } from '../game/l
 import { drawBackdrop } from '../render/courtRenderer';
 import { drawBallBadge } from '../render/hud';
 import { MatchScene } from './match';
+import { OnlineScene } from './online';
 import { BACK_KEYS, CONFIRM_KEYS, DOWN_KEYS, LEFT_KEYS, PLAYER_COLORS, RIGHT_KEYS, UP_KEYS, type App, type GameMode, type Scene } from './scene';
 import { SettingsScene } from './settings';
 import { TitleScene } from './title';
 
 type Row = 'mode' | 'ball' | 'drill';
-const MODES: readonly GameMode[] = ['1p', 'ladder', '2p', 'drills'];
+const MODES: readonly GameMode[] = ['1p', 'ladder', '2p', 'online', 'drills'];
 const MODE_LABEL: Record<GameMode, string> = {
   '1p': '1 PLAYER vs CPU',
   ladder: 'CLUB LADDER',
   '2p': '2 PLAYERS (same keyboard)',
+  online: 'PLAY ONLINE',
   drills: 'COACHING DRILLS',
   tutorial: 'TUTORIAL',
 };
@@ -56,7 +58,7 @@ export class SetupScene implements Scene {
     if (inp.wasPressed(...UP_KEYS, ...DOWN_KEYS) || dir !== 0) this.app.sound.play('ui_move');
     if (inp.wasPressed(...CONFIRM_KEYS)) {
       this.app.sound.play('ui_select');
-      this.app.go(new MatchScene(this.app));
+      this.app.go(s.mode === 'online' ? new OnlineScene(this.app) : new MatchScene(this.app));
     }
     if (inp.wasPressed('KeyO')) this.app.go(new SettingsScene(this.app, () => new SetupScene(this.app)));
     if (inp.wasPressed(...BACK_KEYS)) {
@@ -112,6 +114,11 @@ export class SetupScene implements Scene {
       this.controlsCard(ctx, 650, 300, 'PLAYER 2', bindingsFor(1, this.app.input, true), PLAYER_COLORS[1]);
     } else if (s.mode === 'ladder') {
       this.ladderCard(ctx, 650, 300);
+    } else if (s.mode === 'online') {
+      roundRect(ctx, 650, 300, 390, 250, 12, 'rgba(255,255,255,0.05)');
+      text(ctx, 'ONLINE', 845, 350, { size: 28, color: PLAYER_COLORS[1] });
+      ['Create a room and send the code,', "or type a friend's code to join.", 'Whoever creates it picks the ball', 'and the match settings.'].forEach((line, i) =>
+        text(ctx, line, 845, 398 + i * 26, { size: 15, color: '#b8c0d6', weight: '500' }));
     } else {
       roundRect(ctx, 650, 300, 390, 250, 12, 'rgba(255,255,255,0.05)');
       text(ctx, 'CPU', 845, 380, { size: 28, color: PLAYER_COLORS[1] });

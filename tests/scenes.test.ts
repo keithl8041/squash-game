@@ -6,6 +6,13 @@ import { DEFAULT_OPTIONS, type Options } from '../src/game/options';
 import { DrillOverScene } from '../src/scenes/drillOver';
 import { GameOverScene } from '../src/scenes/gameOver';
 import { MatchScene } from '../src/scenes/match';
+import { BALL_TYPES } from '../src/game/ballTypes';
+import { CpuControl } from '../src/game/controllers';
+import { mulberry32 } from '../src/engine/math';
+import type { ClientMsg, ServerMsg } from '../src/net/protocol';
+import { MatchRoom, type Conn } from '../src/net/room';
+import { OnlineSession } from '../src/net/session';
+import type { RoomConnection } from '../src/net/socket';
 import { SettingsScene } from '../src/scenes/settings';
 import { TitleScene } from '../src/scenes/title';
 import type { App, GameMode, Scene } from '../src/scenes/scene';
@@ -149,6 +156,55 @@ describe('match scene, every mode, headless', () => {
   it('tutorial: runs and draws, waiting for the player', () => {
     const s = runScene(app('tutorial'), 10);
     expect(s.controllers.map((c) => c.kind)).toEqual(['human', 'idle']);
+  });
+
+  it('online: the match screen plays a whole match through a server room, to the results', () => {
+    let clock = 0;
+    const room = new MatchRoom(() => clock, () => 99);
+    // Our side: the scene's connection (messages land at once).
+    const inbox: ServerMsg[] = [];
+    const conn: Conn = { send: (d) => inbox.push(JSON.parse(d) as ServerMsg) };
+    const link: RoomConnection = {
+      state: 'open',
+      send: (m: ClientMsg) => room.message(conn, JSON.stringify(m)),
+      take: () => inbox.splice(0),
+      close: () => {},
+    };
+    // The opponent: a CPU playing through its own predicting session.
+    let opp: OnlineSession | null = null;
+    let oppCpu: CpuControl | null = null;
+    const oppConn: Conn = {
+      send: (d) => {
+        const m = JSON.parse(d) as ServerMsg;
+        if (m.t === 'start') {
+          opp = new OnlineSession(m, (c) => room.message(oppConn, JSON.stringify(c)), ['A', 'B'], ['#00f', '#f00']);
+          oppCpu = new CpuControl(opp.sim, m.you, BALL_TYPES[1].cpu, mulberry32(4));
+        } else opp?.onMessage(m);
+      },
+    };
+    room.join(conn, 'host', { ball: 1, gamesToWin: 1, scoring: 'par' });
+    room.join(oppConn, 'guest');
+    const start = inbox.find((m) => m.t === 'start') as Extract<ServerMsg, { t: 'start' }>;
+    const a = app('online');
+    const session = new OnlineSession(start, (m) => link.send(m), ['YOU', 'OPPONENT'], ['#3d8bff', '#ff7a2f']);
+    inbox.length = 0;
+    const scene = new MatchScene(a, { session, socket: link });
+    expect(scene.controllers.map((c) => c.kind)).toEqual(['human', 'remote']);
+    const ctx = stubContext();
+    let i = 0;
+    for (let t = 0; t < 900 && !a.scene; t += 1 / 120, i++) {
+      if (i % 240 === 0) a.tap('Period');
+      clock += 1000 / 120;
+      scene.update(1 / 120);
+      a.input.endStep();
+      if (i % 4 === 0) scene.render(ctx, 0.5);
+      if (opp && oppCpu) for (const ev of (opp as OnlineSession).update(1 / 120, (oppCpu as CpuControl).think(1 / 120))) (oppCpu as CpuControl).onEvent(ev);
+      room.tick();
+    }
+    expect(room.state!.matchOver).toBe(true);
+    expect(scene.sim.match.scores).toEqual(room.state!.match.scores);
+    expect(a.scene).toBeInstanceOf(GameOverScene);
+    a.scene!.render(stubContext(), 0);
   });
 
   it('a full match ends on the results screen, which draws', () => {

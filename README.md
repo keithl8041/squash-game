@@ -11,18 +11,20 @@ npm test         # physics, shot solver, rules, full CPU-vs-CPU matches
 npm run build    # static site in dist/ (for Cloudflare Pages)
 ```
 
-## Deploy (Cloudflare Pages)
+## Deploy (Cloudflare)
 
-One-off from your machine:
+The site is one Cloudflare Worker: it serves the game's files and runs online rooms (a Durable Object per room). One-off from your machine:
 
 ```bash
 npx wrangler login       # once: opens Cloudflare in the browser
-npm run deploy           # builds (plain red tin), then uploads dist/ to the "back-to-the-t" Pages project
+npm run deploy           # builds (plain red tin), then deploys the "back-to-the-t" Worker
 ```
 
 The club-branded tin is for local play only (`npm run dev` / `npm run build`); deploys always use the plain one.
 
-The first deploy creates the project and prints its `*.pages.dev` link. Or deploy on every push to `main` with the GitHub Action in `.github/workflows/deploy.yml`: add repository secrets `CLOUDFLARE_API_TOKEN` (a token with *Cloudflare Pages: Edit*) and `CLOUDFLARE_ACCOUNT_ID`.
+The first deploy creates the Worker and prints its `*.workers.dev` link. Durable Objects (SQLite-backed) work on the free plan. Or deploy on every push to `main` with the GitHub Action in `.github/workflows/deploy.yml`: add repository secrets `CLOUDFLARE_API_TOKEN` (a token with *Workers Scripts: Edit*) and `CLOUDFLARE_ACCOUNT_ID`.
+
+**Trying online play locally:** `npm run dev:worker` builds the game and runs the Worker with its rooms at http://localhost:8787. Open it in two browser windows. Or keep `npm run dev:worker` running and use `npm run dev` as usual: the Vite dev server forwards `/api` to it.
 
 The site works offline once loaded, and can be added to a phone or desktop home screen.
 
@@ -99,6 +101,8 @@ Brushing past each other is fine. The call only comes if you're held up while he
 **After a match** the results screen shows each player's T control, winners and errors, their best and costliest shot, rally lengths, and a small map of where each player's shots bounced.
 
 **Tutorial:** the first time you press Enter on the title, a one-minute tutorial runs: move, back to the T, a hard shot, a soft shot, then hit and recover. Press `T` on the title to play it again, or Esc then Q to skip it.
+
+**Online:** pick *Play Online* on the setup screen. *Create a room* gives you a four-letter code to send your opponent; they choose *Join a room* and type it. Whoever creates the room picks the ball and the match settings. You play with your Player 1 keys or your gamepad, whichever side you're on. Your own player responds instantly: your browser plays the match a moment ahead of the server and corrects itself from the server many times a second, so the server's referee decides every point. Online, replays are off during the match and pausing doesn't stop play.
 
 **Settings** (`O` on the title or setup screen, or Back on a pad from the title): volume; the landing ring by ball, always or off; assist by ball or off, so a good player can turn the help off even on blue; one game, best of 3 or best of 5; and point-a-rally to 11 or traditional **English scoring** to 9, where only the server scores and at 8-all the game goes to 10. Saved in your browser.
 

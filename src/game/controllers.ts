@@ -12,7 +12,7 @@ import type { MatchSim, SimEvent } from './sim';
  * else needs to know whether a player is a human, a CPU or the drill feeder.
  */
 export interface Controller {
-  readonly kind: 'human' | 'cpu' | 'idle';
+  readonly kind: 'human' | 'cpu' | 'idle' | 'remote';
   /** Tag drawn over the player. */
   readonly label: string;
   think(dt: number, sim: MatchSim): PlayerIntent;
@@ -75,6 +75,18 @@ export class CpuControl implements Controller {
 export class IdleControl implements Controller {
   readonly kind = 'idle';
   readonly label = '';
+
+  think(): PlayerIntent {
+    return NO_INTENT;
+  }
+
+  onEvent(): void {}
+}
+
+/** The other player in an online match: their inputs come from the server, not from here. */
+export class RemoteControl implements Controller {
+  readonly kind = 'remote';
+  readonly label = 'OPP';
 
   think(): PlayerIntent {
     return NO_INTENT;

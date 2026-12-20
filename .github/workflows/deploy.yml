@@ -1,5 +1,5 @@
-# Builds, tests and deploys to Cloudflare Pages on every push to main.
-# Needs repository secrets CLOUDFLARE_API_TOKEN (Pages: Edit) and CLOUDFLARE_ACCOUNT_ID.
+# Builds, tests and deploys the Cloudflare Worker (game + online rooms) on every push to main.
+# Needs repository secrets CLOUDFLARE_API_TOKEN (Workers Scripts: Edit) and CLOUDFLARE_ACCOUNT_ID.
 name: Deploy
 
 on:
@@ -27,4 +27,4 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy dist --project-name=back-to-the-t
+          command: deploy

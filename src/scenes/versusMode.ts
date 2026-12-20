@@ -57,7 +57,7 @@ export class VersusMode implements MatchMode {
   update(dt: number): void {
     if (this.banner) this.banner.age += dt;
     const { sim, app } = this.host;
-    if (sim.state === 'point' && !sim.matchOver && !this.replayed && app.input.wasPressed(...REPLAY_KEYS)) {
+    if (!this.host.online && sim.state === 'point' && !sim.matchOver && !this.replayed && app.input.wasPressed(...REPLAY_KEYS)) {
       const clip = this.recorder.tail(REPLAY_SECONDS);
       if (clip) {
         // One replay per point: this one replaces the automatic nick replay.
@@ -118,7 +118,7 @@ export class VersusMode implements MatchMode {
     const { app, sim } = this.host;
     this.recorder.record(sim, this.stepEvents);
     this.stepEvents = [];
-    if (this.nickReplay && !this.replayed && sim.state === 'point' && sim.stateTimer < 1.2) {
+    if (this.nickReplay && !this.host.online && !this.replayed && sim.state === 'point' && sim.stateTimer < 1.2) {
       // Let the ball roll out a moment, then show it again, slowly.
       this.nickReplay = false;
       const clip = this.recorder.tail(NICK_REPLAY_SECONDS);
@@ -151,7 +151,7 @@ export class VersusMode implements MatchMode {
     if (sim.state === 'serve') this.drawServePrompt(ctx, time);
     if (this.banner) {
       drawBanner(ctx, this.banner, VIEW_H * 0.42);
-      if (sim.state === 'point' && !sim.matchOver && !this.replayed) {
+      if (!this.host.online && sim.state === 'point' && !sim.matchOver && !this.replayed) {
         text(ctx, 'R / Back: replay', VIEW_W / 2, VIEW_H * 0.42 + 62, { size: 14, color: '#dfe4f2', shadow: true, weight: '600' });
       }
     }

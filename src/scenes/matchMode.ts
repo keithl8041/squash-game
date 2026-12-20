@@ -14,6 +14,8 @@ export interface ModeHost {
   readonly controllers: readonly [Controller, Controller];
   readonly effects: Effects;
   readonly audio: MatchAudio;
+  /** An online match: the clock can't stop (no replays mid-match, no hitstop). */
+  readonly online: boolean;
   /** Freeze the action briefly (a hard hit). */
   hitstop(seconds: number): void;
   /** Pause the match and play a clip back; `onDone` runs when it ends or is skipped. */

@@ -10,6 +10,7 @@ import { COURT } from '../game/court';
 import { drawBackdrop } from '../render/courtRenderer';
 import { drawBallBadge, tControlPct } from '../render/hud';
 import { MatchScene } from './match';
+import { OnlineScene } from './online';
 import { BACK_KEYS, CONFIRM_KEYS, type App, type Scene } from './scene';
 import { SetupScene } from './setup';
 
@@ -55,7 +56,8 @@ export class GameOverScene implements Scene {
     if (this.time < 0.5) return;
     if (this.app.input.wasPressed(...CONFIRM_KEYS)) {
       this.app.sound.play('ui_select');
-      this.app.go(new MatchScene(this.app));
+      // Online, a rematch means a new room: back to the lobby.
+      this.app.go(this.app.settings.mode === 'online' ? new OnlineScene(this.app) : new MatchScene(this.app));
     }
     if (this.app.input.wasPressed(...BACK_KEYS)) {
       this.app.sound.play('ui_back');
@@ -66,7 +68,7 @@ export class GameOverScene implements Scene {
   render(ctx: CanvasRenderingContext2D): void {
     drawBackdrop(ctx, VIEW_W, VIEW_H);
     const w = this.players[this.match.winner];
-    text(ctx, `${w.name} WINS`, VIEW_W / 2, 110, { size: 64, weight: '900', color: w.color, shadow: true });
+    text(ctx, w.name === 'YOU' ? 'YOU WIN' : `${w.name} WINS`, VIEW_W / 2, 110, { size: 64, weight: '900', color: w.color, shadow: true });
     drawBallBadge(ctx, this.ballType, VIEW_W / 2 - 80, 178, 12);
     text(ctx, `${this.ballType.name} ball`, VIEW_W / 2 + 10, 178, { size: 18, color: '#b8c0d6', weight: '600' });
 

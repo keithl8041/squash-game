@@ -4,7 +4,7 @@ import { mulberry32, type SeededRng } from '../engine/math';
 import { VIEW_H, VIEW_W } from '../engine/view';
 import { BALL_TYPES } from '../game/ballTypes';
 import type { BallEvent } from '../game/ball';
-import { CpuControl, HumanControl, IdleControl, stepWith, type Controller } from '../game/controllers';
+import { CpuControl, HumanControl, IdleControl, RemoteControl, stepWith, type Controller } from '../game/controllers';
 import { distToT } from '../game/court';
 import { DRILLS, DrillRunner } from '../game/drills';
 import { TutorialRunner } from '../game/tutorial';
@@ -13,7 +13,9 @@ import { Match } from '../game/match';
 import { ReplayPlayer, type Clip } from '../game/replay';
 import type { Ball } from '../game/ball';
 import type { Player } from '../game/player';
-import { MatchSim } from '../game/sim';
+import { MatchSim, type SimEvent } from '../game/sim';
+import type { OnlineSession } from '../net/session';
+import type { RoomConnection } from '../net/socket';
 import { drawBackGlass, drawBackdrop, drawCourt } from '../render/courtRenderer';
 import { Effects } from '../render/effects';
 import { drawBall, drawLandingMarker, drawPlayer, drawShadows, drawTArrow, drawTrail } from '../render/entityRenderer';
@@ -21,6 +23,8 @@ import { DrillMode } from './drillMode';
 import { MatchAudio } from './matchAudio';
 import type { MatchMode, ModeHost } from './matchMode';
 import { BACK_KEYS, CONFIRM_KEYS, PLAYER_COLORS, type App, type Scene } from './scene';
+import { NO_INTENT } from '../game/controls';
+import { ONLINE_ERRORS, OnlineScene } from './online';
 import { SetupScene } from './setup';
 import { TutorialMode } from './tutorialMode';
 import { REPLAY_KEYS, VersusMode } from './versusMode';
@@ -71,6 +75,24 @@ function setUp(app: App, rng: SeededRng): Setup {
   return { sim, controllers: humansOff([p1, new CpuControl(sim, 1, skill, rng, rung?.style)]) };
 }
 
+/** An online match in progress: the predicting session and its connection. */
+export interface OnlineLink {
+  session: OnlineSession;
+  socket: RoomConnection;
+}
+
+/** After the opponent leaves (or the connection drops), back to the lobby after this long. */
+const LEFT_DELAY = 2.5;
+
+/** Online: you play with your Player 1 keys whichever side you are; the opponent is remote. */
+function onlineSetup(app: App, link: OnlineLink): Setup {
+  const you = link.session.you;
+  const controllers: [Controller, Controller] = you === 0
+    ? [new HumanControl(app.input, 0, false, 'YOU'), new RemoteControl()]
+    : [new RemoteControl(), new HumanControl(app.input, 0, false, 'YOU')];
+  return { sim: link.session.sim, controllers };
+}
+
 /** Steps the sim, draws the court and handles pause; the mode owns the rules around it. */
 export class MatchScene implements Scene, ModeHost {
   readonly sim: MatchSim;
@@ -86,8 +108,13 @@ export class MatchScene implements Scene, ModeHost {
   private landing: { x: number; z: number } | null = null;
   private replaying: { player: ReplayPlayer; onDone?: () => void } | null = null;
 
-  constructor(readonly app: App) {
-    const { sim, controllers, drill, tutorial } = setUp(app, mulberry32(app.seed ?? Date.now() & 0xffffffff));
+  private leftFor = -1;
+
+  constructor(
+    readonly app: App,
+    private link: OnlineLink | null = null,
+  ) {
+    const { sim, controllers, drill, tutorial } = link ? onlineSetup(app, link) : setUp(app, mulberry32(app.seed ?? Date.now() & 0xffffffff));
     this.sim = sim;
     this.controllers = controllers;
     this.audio = new MatchAudio(app.sound, sim.ballType);
@@ -95,8 +122,12 @@ export class MatchScene implements Scene, ModeHost {
     this.cam.fit(VIEW_W, VIEW_H, { top: 78, bottom: 14, side: 40 });
   }
 
+  get online(): boolean {
+    return this.link !== null;
+  }
+
   hitstop(seconds: number): void {
-    this.frozen = seconds;
+    if (!this.link) this.frozen = seconds;
   }
 
   replay(clip: Clip, speed: number, title: string, onDone?: () => void): void {
@@ -124,8 +155,9 @@ export class MatchScene implements Scene, ModeHost {
       this.app.sound.play(this.paused ? 'ui_back' : 'ui_select');
     }
     if (this.paused) {
-      if (inp.wasPressed('KeyQ', 'PadBack')) this.app.go(new SetupScene(this.app));
-      return;
+      if (inp.wasPressed('KeyQ', 'PadBack')) this.quit();
+      // Online, the match carries on underneath the pause screen.
+      if (!this.link) return;
     }
     if (this.replaying) {
       this.updateReplay(dt);
@@ -139,7 +171,7 @@ export class MatchScene implements Scene, ModeHost {
     }
 
     const sim = this.sim;
-    for (const ev of stepWith(sim, this.controllers, dt)) {
+    for (const ev of this.step(dt)) {
       if (ev.type === 'ball') this.effects.mark(ev.e);
       else if (ev.type === 'strike' || ev.type === 'serveReady') this.trail = [];
       this.mode.onEvent(ev);
@@ -153,6 +185,31 @@ export class MatchScene implements Scene, ModeHost {
       if (this.trail.length > TRAIL_LEN) this.trail.shift();
     }
     this.landing = this.predictLanding();
+  }
+
+  /** One frame of the match: locally, or through the online session (which talks to the server). */
+  private step(dt: number): SimEvent[] {
+    const link = this.link;
+    if (!link) return stepWith(this.sim, this.controllers, dt);
+    for (const m of link.socket.take()) link.session.onMessage(m);
+    if ((link.session.status === 'left' || link.socket.state === 'closed') && !this.sim.matchOver) {
+      if (this.leftFor < 0) this.leftFor = 0;
+      this.leftFor += dt;
+      if (this.leftFor > LEFT_DELAY) this.quit(link.session.status === 'left' ? 'left' : 'closed');
+    }
+    const you = link.session.you;
+    const intent = this.paused ? NO_INTENT : this.controllers[you].think(dt, this.sim);
+    const events = link.session.update(dt, intent);
+    for (const ev of events) for (const c of this.controllers) c.onEvent(ev);
+    return events;
+  }
+
+  /** Leave the match: back to setup, or online back to the lobby (with why). */
+  private quit(reason?: 'left' | 'closed'): void {
+    if (this.link) {
+      this.link.socket.close();
+      this.app.go(new OnlineScene(this.app, reason ? ONLINE_ERRORS[reason] : ''));
+    } else this.app.go(new SetupScene(this.app));
   }
 
   /** Landing ring strength: the ball level's, unless the settings say always or off. */
@@ -208,6 +265,7 @@ export class MatchScene implements Scene, ModeHost {
     ctx.restore();
 
     mode.drawHud(ctx, this.time);
+    if (this.link) this.drawOnline(ctx);
     if (this.paused) this.drawPause(ctx);
   }
 
@@ -249,11 +307,23 @@ export class MatchScene implements Scene, ModeHost {
     text(ctx, 'ENTER / R skip', VIEW_W - 28, 30, { size: 14, align: 'right', color: '#b8c0d6', weight: '600' });
   }
 
+  /** Connection status: ping, and a warning when the opponent has gone. */
+  private drawOnline(ctx: CanvasRenderingContext2D): void {
+    const s = this.link!.session;
+    const ping = s.rtt === null ? '…' : `${Math.round(s.rtt)} ms`;
+    text(ctx, `ONLINE  ·  ping ${ping}`, VIEW_W / 2, 74, { size: 11, color: '#9aa4bf', weight: '700' });
+    if (this.leftFor >= 0) {
+      roundRect(ctx, VIEW_W / 2 - 220, VIEW_H / 2 - 40, 440, 80, 14, 'rgba(18,24,42,0.95)', '#ff8a7a');
+      text(ctx, s.status === 'left' ? 'Your opponent left' : 'Connection lost', VIEW_W / 2, VIEW_H / 2, { size: 26, weight: '800', color: '#ff8a7a' });
+    }
+  }
+
   private drawPause(ctx: CanvasRenderingContext2D): void {
     ctx.fillStyle = 'rgba(6,8,16,0.7)';
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
     roundRect(ctx, VIEW_W / 2 - 220, VIEW_H / 2 - 90, 440, 180, 16, 'rgba(18,24,42,0.95)', '#5be49b');
     text(ctx, 'PAUSED', VIEW_W / 2, VIEW_H / 2 - 35, { size: 42, weight: '900' });
     text(ctx, `ESC / Start resume  ·  Q / Back quit  ·  M sound ${this.app.sound.muted ? 'off' : 'on'}`, VIEW_W / 2, VIEW_H / 2 + 30, { size: 18, color: '#b8c0d6', weight: '600' });
+    if (this.link) text(ctx, 'Online: the match carries on while this is open.', VIEW_W / 2, VIEW_H / 2 + 62, { size: 14, color: '#ffd23a', weight: '600' });
   }
 }
