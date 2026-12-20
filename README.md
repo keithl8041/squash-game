@@ -55,6 +55,8 @@ Hold a direction as you hit:
 
 Pressing a shot key **commits** the shot and starts your backswing, which your opponent can read. Press a little before the ball reaches you (up to 0.4 s); the swing fires when the ball is in the sweet spot. If you're on the T when your opponent hits, you get a split-step burst, a speed boost and extra reach. High balls can be volleyed overhead. A direction key you're running with doesn't change the shot, so you can chase a deep ball holding back and still drive. The easier balls help out: a bigger hitting zone, a slide toward the ball once you've committed, and a ring showing where every shot will land. **Dive** (both shot keys) reaches a low ball that's out of reach and digs it back as a loose lob, but it leaves you on the floor for about a second.
 
+**Volleys:** hit the ball before it bounces and it's a volley: it comes off quicker, taking time away from your opponent, but it's a little less accurate. Standing on the T is what gives you the chance. The results screen counts your volleys.
+
 **Disguise:** keep the shot key **held** and the swing waits for you to let go, so your opponent stares at the same backswing for longer. Let go to play it, and the direction you're holding then can still change the shot. Or, while holding, press the *other* shot key to switch to its shot at the last moment: show a drive, play a drop. Your opponent only ever sees the first backswing. Late changes cost a little accuracy, and a ball about to get past forces the swing anyway. The sharper CPUs (yellow, double yellow, the Shot-Maker and the Champion) fake drops on you too.
 
 **Serving:** the server picks one of three serves. Each shows its own preparation for a moment before the ball is struck, so the receiver can read it:
@@ -85,6 +87,7 @@ Brushing past each other is fine. The call only comes if you're held up while he
 |---|---|---|
 | Length & Recover | A feeder sends 10 balls into the back corners. Drive them deep, then get back to the T. | +1 for each drive that bounces behind the service box, +1 for each time you're back on the T within 2 s (out of 20) |
 | Drop & Recover | 10 balls fed short. Move up, drop, get back. | +1 for each soft shot that bounces in front of 3 m, +1 for each recovery (out of 20) |
+| Volley & Recover | 10 balls fed over the T at chest height. Take them before they bounce. | +1 for each volley that reaches the front wall, +1 for each recovery (out of 20) |
 | Ghosting | No ball. Touch each lit target, then get back to the T. | Time for 12 targets |
 
 **Ball warm-up:** like a real ball, each one starts a little dead and gets livelier over the first 45 seconds of rallies. The double yellow changes the most. The scoreboard shows "cold ball" and a thin bar until it's warm.

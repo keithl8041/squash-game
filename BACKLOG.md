@@ -248,8 +248,8 @@ Lets and strokes, ladder, drills, stats, gamepads, deploy and phone aids all lan
 ### DEP-001 — Disguise and holding the shot `done`
 A press works as before. A key held past 0.18 s is a **hold**: the swing waits for the release (up to 1 s), and the direction at release re-aims it. Pressing the other key while holding switches to its shot and plays it as soon as the ball is in reach. A ball about to get past forces the swing. `ShotAnim.shown` keeps the first preparation; the rig draws it and the CPU reads it. Late changes cost accuracy (×0.9 hold/re-aim, ×0.8 switch). CPUs with `disguise` skill (yellow 0.15, double 0.3, Shot-Maker ×2, Champion ×1.3) show a drive, hold, and switch to the drop as the ball arrives. Tests in `tests/disguise.test.ts`. Needs a human playtest for the 0.18 s threshold and the penalties.
 
-### DEP-002 — Deliberate volleys `todo`
-Cut the ball off before it bounces, from mid-court or the T: it takes time from the opponent, but the error is higher. Rewards being on the T and taking the ball early.
+### DEP-002 — Deliberate volleys `done`
+A strike after the front wall and before the bounce is a volley (`strike.volley`): launched at ×1.08 pace with ×1.3 aim error. "VOLLEY …" label, the punchier racket sound, and a count in the stats and results. New drill **Volley & Recover**: feeds that pass the T at about 1.4 m; +1 for a volley that reaches the front wall, +1 for the recovery. The ball drills now share one rule table (`BALL_DRILLS` in `drills.ts`). Pace and error need a human playtest.
 
 ### DEP-003 — The nick `done`
 In `Ball.step`, a floor touch within 1.2 cm of a side wall, or a side-wall touch within 4.5 cm of the floor while dropping, is a nick: the ball rolls out dead and the event carries `nick`. On the first bounce after the front wall, the referee calls NICK for the striker. Banner "NICK!", its own sound (`nick`, in the recording list) plus applause, counted as a winner in the stats, and a 0.3× replay of the last 2.5 s. Rate in CPU matches: about 1 rally in 40 (roughly one every two matches).

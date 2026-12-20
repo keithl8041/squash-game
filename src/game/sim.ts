@@ -16,11 +16,14 @@ const SERVE_PREP = 0.25;
 const POINT_PAUSE = 1.7;
 const GAME_PAUSE_EXTRA = 0.8;
 const RECOVERED_DIST = 0.6;
+/** A volley (struck before the bounce) comes off quicker, but with more aim error. */
+export const VOLLEY_PACE = 1.08;
+export const VOLLEY_ERROR = 1.3;
 /** Seconds of rally play for a cold ball to warm up fully. */
 export const WARM_UP_TIME = 45;
 
 export type SimEvent =
-  | { type: 'strike'; player: number; kind: ShotKind; quality: number; speed: number; x: number; y: number; z: number }
+  | { type: 'strike'; player: number; kind: ShotKind; quality: number; speed: number; x: number; y: number; z: number; volley: boolean }
   | { type: 'ball'; e: BallEvent }
   | { type: 'rallyEnd'; result: RallyResult; outcome: PointOutcome; at: BallEvent }
   | { type: 'serveReady' };
@@ -240,7 +243,10 @@ export class MatchSim {
 
   private strike(p: Player, hit: HitResult): SimEvent {
     const opp = this.players[1 - p.id];
-    this.launch(hit.kind, (0.45 + 1.6 * (1 - hit.quality)) * this.aimErrorMul[p.id]);
+    // Taken before it bounced: a volley.
+    const volley = this.referee.phase === 'live' && this.referee.floorBounces === 0;
+    const err = (0.45 + 1.6 * (1 - hit.quality)) * this.aimErrorMul[p.id] * (volley ? VOLLEY_ERROR : 1);
+    this.launch(hit.kind, err, volley ? VOLLEY_PACE : 1);
     this.referee.onStrike(p.id, false);
 
     // Back to the T: was the opponent on the T when we struck?
@@ -253,18 +259,18 @@ export class MatchSim {
     p.recovering = true;
     opp.recovering = false;
     this.lastStriker = p.id;
-    return this.strikeEvent(p.id, hit.kind, hit.quality);
+    return this.strikeEvent(p.id, hit.kind, hit.quality, volley);
   }
 
-  private strikeEvent(player: number, kind: ShotKind, quality: number): SimEvent {
+  private strikeEvent(player: number, kind: ShotKind, quality: number, volley = false): SimEvent {
     const b = this.ball;
-    return { type: 'strike', player, kind, quality, speed: b.speed(), x: b.x, y: b.y, z: b.z };
+    return { type: 'strike', player, kind, quality, speed: b.speed(), x: b.x, y: b.y, z: b.z, volley };
   }
 
-  private launch(kind: ShotKind, errMul: number): void {
+  private launch(kind: ShotKind, errMul: number, pace = 1): void {
     const b = this.ball;
     const spec = perturb(shotSpec(kind, b.x, b.z), errMul, this.rng);
-    const v = solveShot(b, spec, b.phys.gravity, this.ballType.speed);
+    const v = solveShot(b, spec, b.phys.gravity, this.ballType.speed * pace);
     b.set(b.x, b.y, b.z, v.vx, v.vy, v.vz);
   }
 

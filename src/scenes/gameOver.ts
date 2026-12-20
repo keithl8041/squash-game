@@ -117,7 +117,7 @@ export class GameOverScene implements Scene {
     };
     line('Best shot', best ? `${SHOT_LABEL[best.kind]} (${best.winners} won)` : '—', y + 154, '#dfe4f2');
     line('Costly shot', worst ? `${SHOT_LABEL[worst.kind]} (${worst.errors} lost)` : '—', y + 180, '#dfe4f2');
-    text(ctx, `${p.stats.shots} shots played`, x + 24, y + 206, { size: 13, align: 'left', color: '#9aa4bf', weight: '500' });
+    text(ctx, `${p.stats.shots} shots played  ·  ${st.volleys} volleys`, x + 24, y + 206, { size: 13, align: 'left', color: '#9aa4bf', weight: '500' });
 
     // Top-down court with this player's landing spots (front wall at the top).
     const cw = 120;

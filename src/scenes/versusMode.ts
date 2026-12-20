@@ -74,7 +74,7 @@ export class VersusMode implements MatchMode {
     switch (ev.type) {
       case 'strike': {
         const p = sim.players[ev.player];
-        const label = SHOT_LABEL[ev.kind];
+        const label = ev.volley ? `VOLLEY ${SHOT_LABEL[ev.kind]}` : SHOT_LABEL[ev.kind];
         effects.float(ev.x, ev.y + 0.5, ev.z, ev.quality >= 0.95 ? label : `${label}…`, p.color, 18, 0.8);
         if (ev.speed > HITSTOP_MIN_SPEED) this.host.hitstop(HITSTOP);
         break;

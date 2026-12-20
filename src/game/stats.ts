@@ -13,6 +13,8 @@ export interface PlayerMatchStats {
   byShot: Record<RallyShot, ShotTally>;
   winners: number;
   errors: number;
+  /** Shots taken before the bounce. */
+  volleys: number;
   /** Where each of this player's shots first bounced, after the front wall. */
   landings: { x: number; z: number }[];
 }
@@ -22,7 +24,7 @@ const ERROR_CALLS = new Set(['TIN', 'OUT', 'DOWN', 'FAULT']);
 function fresh(): PlayerMatchStats {
   const byShot = {} as Record<RallyShot, ShotTally>;
   for (const k of RALLY_SHOTS) byShot[k] = { played: 0, winners: 0, errors: 0 };
-  return { byShot, winners: 0, errors: 0, landings: [] };
+  return { byShot, winners: 0, errors: 0, volleys: 0, landings: [] };
 }
 
 /** Builds the post-match breakdown from the sim's events. */
@@ -43,6 +45,7 @@ export class MatchStats {
         this.rallyShots++;
         this.lastKind[ev.player] = ev.kind;
         if (!isServe(ev.kind)) this.players[ev.player].byShot[ev.kind as RallyShot].played++;
+        if (ev.volley) this.players[ev.player].volleys++;
         this.inFlight = ev.player;
         this.frontSeen = false;
         break;

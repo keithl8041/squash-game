@@ -80,8 +80,8 @@ export class MatchAudio {
       case 'strike': {
         this.struck.add(ev.player);
         this.rallyShots++;
-        const overhead = ev.y > 1.5 && RACKET[ev.kind] === 'racket_hard';
-        const id = overhead ? 'racket_volley' : RACKET[ev.kind];
+        const punched = ev.volley || (ev.y > 1.5 && RACKET[ev.kind] === 'racket_hard');
+        const id = punched ? 'racket_volley' : RACKET[ev.kind];
         this.at(id, ev.x, ev.z, 0.45 + ev.speed / 30, 0.92 + ev.speed / 120);
         const p = players[ev.player];
         if (SOFT_SHOTS.has(ev.kind) && !p.dive && p.speed() > 1.5) this.at('shoe_lunge', p.x, p.z, 0.5);

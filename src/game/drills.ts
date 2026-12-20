@@ -1,8 +1,10 @@
 import { mulberry32, type Rng } from '../engine/math';
 import { COURT, T_RADIUS, distToT } from './court';
+import type { AimSpec } from './shots';
 import type { MatchSim, SimEvent } from './sim';
 
-export type DrillId = 'length' | 'drop' | 'ghost';
+export type DrillId = 'length' | 'drop' | 'volley' | 'ghost';
+type StrikeEvent = Extract<SimEvent, { type: 'strike' }>;
 
 export interface DrillDef {
   id: DrillId;
@@ -33,6 +35,17 @@ export const DRILLS: readonly DrillDef[] = [
     how: [
       'The feeder sends 10 balls to the front.',
       '+1 for a soft shot that bounces in front of 3 m.',
+      '+1 for being back on the T within 2 s of hitting.',
+    ],
+    scoring: 'points',
+  },
+  {
+    id: 'volley',
+    name: 'Volley & Recover',
+    blurb: 'Stay on the T and cut it off before it bounces.',
+    how: [
+      'The feeder sends 10 balls over the T at volley height.',
+      '+1 for taking it before the bounce and getting it to the front wall.',
       '+1 for being back on the T within 2 s of hitting.',
     ],
     scoring: 'points',
@@ -70,6 +83,50 @@ export const DRILL_CONFIG = {
 } as const;
 
 const W = COURT.width;
+
+/** A ball drill's rules: where the feed goes, what counts as the right shot, and where it should land. */
+interface BallDrill {
+  /** Floor guide: the target band (z from front..back). */
+  zone: { z: number; z2: number } | null;
+  /** The shot itself is wrong (message), or null. */
+  wrongShot(ev: StrikeEvent): string | null;
+  landedWell(z: number): boolean;
+  good: string;
+  bad: string;
+  /** Feed: from (x, z), aimed by the spec; `side` mirrors for the right-hand side. */
+  feed(side: (d: number) => number, rng: Rng): { spec: AimSpec; x: number; z: number };
+}
+
+const BALL_DRILLS: Record<Exclude<DrillId, 'ghost'>, BallDrill> = {
+  length: {
+    zone: { z: COURT.shortLineZ + COURT.boxSize, z2: COURT.length },
+    wrongShot: (ev) => (ev.kind === 'drive' || ev.kind === 'crossDrive' ? null : 'PLAY A DRIVE'),
+    landedWell: (z) => z >= DRILL_CONFIG.lengthZ,
+    good: 'GOOD LENGTH +1',
+    bad: 'TOO SHORT',
+    // From the front of the court: a drive into a back corner, off the wall enough to play.
+    feed: (side, rng) => ({ spec: { kind: 'aim', xLand: side(1.1), zLand: 7.4, ty: 2.1, err: 0.1 }, x: side(2.0), z: 3.4 + rng() * 0.5 }),
+  },
+  drop: {
+    zone: { z: 0, z2: DRILL_CONFIG.dropZ },
+    wrongShot: (ev) => (ev.kind === 'drop' || ev.kind === 'crossDrop' ? null : 'PLAY A DROP'),
+    landedWell: (z) => z <= DRILL_CONFIG.dropZ,
+    good: 'NICE DROP +1',
+    bad: 'TOO DEEP',
+    // From behind the player: a soft ball into a front corner.
+    feed: (side, rng) => ({ spec: { kind: 'aim', xLand: side(1.0), zLand: 1.6, ty: 1.0, err: 0.08 }, x: side(2.2), z: 7.6 + rng() * 0.6 }),
+  },
+  volley: {
+    zone: null,
+    wrongShot: (ev) => (ev.volley ? null : 'VOLLEY IT!'),
+    landedWell: () => true,
+    good: 'VOLLEY +1',
+    bad: '',
+    // From the front: a firm ball that comes back over the T at about chest height.
+    feed: (side, rng) => ({ spec: { kind: 'aim', xLand: side(2.3), zLand: 8.6, ty: 1.7 + rng() * 0.15, err: 0.06 }, x: side(2.7), z: 3.0 }),
+  },
+};
+
 const GHOST_SPOTS = [
   { x: 0.9, z: 1.3 },
   { x: W - 0.9, z: 1.3 },
@@ -148,8 +205,8 @@ export class DrillRunner {
   targets(): DrillTarget[] {
     if (this.done) return [];
     if (this.def.id === 'ghost') return this.ghost && !this.touched ? [{ ...this.ghost, kind: 'spot' }] : [];
-    if (this.def.id === 'length') return [{ x: 0, z: DRILL_CONFIG.lengthZ, z2: COURT.length, kind: 'zone' }];
-    return [{ x: 0, z: 0, z2: DRILL_CONFIG.dropZ, kind: 'zone' }];
+    const zone = BALL_DRILLS[this.def.id].zone;
+    return zone ? [{ x: 0, z: zone.z, z2: zone.z2, kind: 'zone' }] : [];
   }
 
   /** The player should be heading back to the T now. */
@@ -160,19 +217,20 @@ export class DrillRunner {
 
   onEvent(ev: SimEvent): void {
     if (this.def.id === 'ghost' || this.done) return;
+    const rules = BALL_DRILLS[this.def.id];
     if (ev.type === 'strike' && ev.player === 0 && this.phase === 'incoming') {
       this.phase = 'struck';
       this.sinceShot = 0;
       this.recovered = false;
       this.shotJudged = false;
       this.frontSeen = false;
-      const good = this.def.id === 'length' ? ev.kind === 'drive' || ev.kind === 'crossDrive' : ev.kind === 'drop' || ev.kind === 'crossDrop';
-      if (!good) this.judge(false, this.def.id === 'length' ? 'PLAY A DRIVE' : 'PLAY A DROP');
+      const wrong = rules.wrongShot(ev);
+      if (wrong) this.judge(false, wrong);
     } else if (ev.type === 'ball' && this.phase === 'struck' && !this.shotJudged) {
       if (ev.e.surface === 'front') this.frontSeen = true;
       else if (ev.e.surface === 'floor' && this.frontSeen) {
-        const ok = this.def.id === 'length' ? ev.e.z >= DRILL_CONFIG.lengthZ : ev.e.z <= DRILL_CONFIG.dropZ;
-        this.judge(ok, ok ? (this.def.id === 'length' ? 'GOOD LENGTH +1' : 'NICE DROP +1') : this.def.id === 'length' ? 'TOO SHORT' : 'TOO DEEP');
+        const ok = rules.landedWell(ev.e.z);
+        this.judge(ok, ok ? rules.good : rules.bad);
       }
     } else if (ev.type === 'rallyEnd') {
       if (this.phase === 'incoming') {
@@ -234,15 +292,10 @@ export class DrillRunner {
   }
 
   private feed(): void {
+    if (this.def.id === 'ghost') return;
     const left = this.rng() < 0.5;
-    const side = (d: number) => (left ? d : W - d);
-    if (this.def.id === 'length') {
-      // From the front of the court: a drive into a back corner, off the wall enough to play.
-      this.sim.feed({ kind: 'aim', xLand: side(1.1), zLand: 7.4, ty: 2.1, err: 0.1 }, side(2.0), 3.4 + this.rng() * 0.5);
-    } else {
-      // From behind the player: a soft ball into a front corner.
-      this.sim.feed({ kind: 'aim', xLand: side(1.0), zLand: 1.6, ty: 1.0, err: 0.08 }, side(2.2), 7.6 + this.rng() * 0.6);
-    }
+    const f = BALL_DRILLS[this.def.id].feed((d) => (left ? d : W - d), this.rng);
+    this.sim.feed(f.spec, f.x, f.z);
     this.phase = 'incoming';
   }
 
