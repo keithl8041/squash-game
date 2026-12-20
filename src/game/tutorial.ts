@@ -79,7 +79,7 @@ export class TutorialRunner {
         return ['Hit it, then get straight BACK TO THE T.', 'Being there when your opponent hits gives you a speed and reach boost.'];
       case 'end':
         return [
-          'After you hit, keep out of your opponent\'s way: if you block them, you lose the point (a stroke).',
+          'After you hit, keep out of your opponent\'s way: block them and the point can go to them (a stroke).',
           'Hold a direction as you hit for cross-courts and boasts; the setup screen has the rest. ENTER to play!',
         ];
     }
