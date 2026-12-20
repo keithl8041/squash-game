@@ -3,6 +3,7 @@ import type { CpuSkill } from './ballTypes';
 import type { PlayerIntent } from './controls';
 import { COURT, T_POS } from './court';
 import { forecast } from './interference';
+import type { CpuStyle } from './ladder';
 import { PLAYER, type Player, type ShotAnim } from './player';
 import type { Referee } from './referee';
 import { intentForServe, intentForShot, shotSpec, type RallyShot, type ServeKind, type ShotKind } from './shots';
@@ -56,7 +57,7 @@ export function predictStand(ball: Ball, ref: Referee, self: Player, delay: numb
   return fallback ?? HOME;
 }
 
-export function chooseCpuShot(self: Player, opp: Player, ball: Ball, skill: CpuSkill, rng: Rng): RallyShot {
+export function chooseCpuShot(self: Player, opp: Player, ball: Ball, skill: CpuSkill, rng: Rng, style: CpuStyle = {}): RallyShot {
   const deep = ball.z > 6.3;
   const front = ball.z < 4;
   const w: Record<RallyShot, number> = deep
@@ -80,12 +81,15 @@ export function chooseCpuShot(self: Player, opp: Player, ball: Ball, skill: CpuS
     w.lob *= 2;
     w.crossLob *= 2;
   }
+  for (const [k, m] of Object.entries(style.shots ?? {}) as [RallyShot, number][]) w[k] *= m;
   return weightedPick(w, rng);
 }
 
 /** Easy CPUs mostly lob-serve; sharper ones mix in hard and corner serves. */
-export function chooseCpuServe(skill: CpuSkill, rng: Rng): ServeKind {
-  return weightedPick({ lobServe: 1, hardServe: 0.2 + skill.read * 0.8, cornerServe: 0.15 + skill.read * 0.85 }, rng);
+export function chooseCpuServe(skill: CpuSkill, rng: Rng, style: CpuStyle = {}): ServeKind {
+  const w: Record<ServeKind, number> = { lobServe: 1, hardServe: 0.2 + skill.read * 0.8, cornerServe: 0.15 + skill.read * 0.85 };
+  for (const [k, m] of Object.entries(style.serves ?? {}) as [ServeKind, number][]) w[k] *= m;
+  return weightedPick(w, rng);
 }
 
 /** Lead time: the CPU commits its shot this long before the ball arrives, so it telegraphs. */
@@ -134,6 +138,7 @@ export class CpuController {
     private self: Player,
     private skill: CpuSkill,
     private rng: Rng,
+    private style: CpuStyle = {},
   ) {
     self.speedMul = skill.speed;
   }
@@ -172,7 +177,7 @@ export class CpuController {
       if (w.serverId === me.id) {
         this.serveDelay -= dt;
         if (this.serveDelay <= 0) {
-          const s = intentForServe(chooseCpuServe(this.skill, this.rng));
+          const s = intentForServe(chooseCpuServe(this.skill, this.rng, this.style));
           intent[s.button] = true;
           intent.mx = s.mx;
           intent.mz = s.mz;
@@ -217,7 +222,7 @@ export class CpuController {
       if (canPress && this.pressDelay >= 0) {
         this.pressDelay -= dt;
         if (this.pressDelay < 0) {
-          const kind = chooseCpuShot(me, w.opponent, ball, this.skill, this.rng);
+          const kind = chooseCpuShot(me, w.opponent, ball, this.skill, this.rng, this.style);
           const s = intentForShot(kind, me.x);
           intent[s.button] = true;
           intent.shotDir = { mx: s.mx, mz: s.mz };

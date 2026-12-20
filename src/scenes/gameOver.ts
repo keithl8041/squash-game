@@ -1,6 +1,7 @@
 import { roundRect, text } from '../engine/draw';
 import { VIEW_H, VIEW_W } from '../engine/view';
 import type { BallType } from '../game/ballTypes';
+import { LADDER, loadProgress, recordWin, saveProgress } from '../game/ladder';
 import type { Match } from '../game/match';
 import type { Player } from '../game/player';
 import { drawBackdrop } from '../render/courtRenderer';
@@ -11,13 +12,39 @@ import { SetupScene } from './setup';
 
 export class GameOverScene implements Scene {
   private time = 0;
+  /** Club ladder result line, if this was a ladder match. */
+  private ladderNote: { text: string; color: string } | null = null;
+  private enterLabel = 'rematch';
 
   constructor(
     private app: App,
     private players: Player[],
     private match: Match,
     private ballType: BallType,
-  ) {}
+  ) {
+    const s = app.settings;
+    if (s.mode !== 'ladder') return;
+    const rung = LADDER[s.rung];
+    if (match.winner !== 0) {
+      this.ladderNote = { text: `${rung.name} holds their place. Have another go.`, color: '#b8c0d6' };
+      return;
+    }
+    const before = loadProgress();
+    const after = recordWin(before, s.rung);
+    saveProgress(after);
+    const next = LADDER[s.rung + 1];
+    if (!next) {
+      this.ladderNote = { text: 'You beat the Club Champion. Top of the ladder!', color: '#ffd23a' };
+    } else {
+      const fresh = after.beaten > before.beaten;
+      this.ladderNote = {
+        text: fresh ? `You beat ${rung.name}. Unlocked: ${next.name}!` : `You beat ${rung.name} again.`,
+        color: '#5be49b',
+      };
+      s.rung++;
+      this.enterLabel = `play ${next.name}`;
+    }
+  }
 
   update(dt: number): void {
     this.time += dt;
@@ -52,6 +79,7 @@ export class GameOverScene implements Scene {
     });
 
     text(ctx, 'T control = how often you were on the T when your opponent hit.', VIEW_W / 2, 570, { size: 15, color: '#dfe4f2', weight: '500' });
-    text(ctx, 'ENTER rematch  ·  ESC setup', VIEW_W / 2, 650, { size: 18, color: '#9aa4bf', weight: '600' });
+    if (this.ladderNote) text(ctx, this.ladderNote.text, VIEW_W / 2, 605, { size: 20, color: this.ladderNote.color, weight: '700' });
+    text(ctx, `ENTER ${this.enterLabel}  ·  ESC setup`, VIEW_W / 2, 650, { size: 18, color: '#9aa4bf', weight: '600' });
   }
 }

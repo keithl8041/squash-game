@@ -1,11 +1,13 @@
 import type { SoundEngine } from '../audio/engine';
 import type { Input } from '../engine/input';
 
-export type GameMode = '1p' | '2p';
+export type GameMode = '1p' | 'ladder' | '2p';
 
 export interface Settings {
   mode: GameMode;
   ballIndex: number;
+  /** Club ladder opponent (index into LADDER). */
+  rung: number;
 }
 
 export interface Scene {

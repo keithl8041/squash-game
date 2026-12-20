@@ -49,6 +49,8 @@ As in real squash, a serve must hit the front wall above the service line and, u
 
 Brushing past each other is fine. The call only comes if you're held up while heading for the ball.
 
+**Club ladder:** pick *Club Ladder* as the mode on the setup screen. Eight club opponents, from Club Night Newbie on the blue ball up to the Club Champion on the double yellow, each with their own style: the Lobber, the Boaster, the Retriever, the Shot-Maker, the Box League Grinder and the Club Captain. Beat one to unlock the next. Progress is saved in your browser.
+
 `Esc` pauses the game; `Q` from the pause screen quits to setup. `M` toggles sound.
 
 **Sound:** every sound is a synthesised placeholder until a recording replaces it. [SOUND_BRIEF.md](SOUND_BRIEF.md) is the recording list: drop files named after each sound's id into `src/audio/sfx/` and they're used automatically.

@@ -7,6 +7,7 @@ import type { BallEvent } from '../game/ball';
 import { BINDINGS, keyLabel, keysLabel, readIntent, type PlayerIntent } from '../game/controls';
 import { distToT } from '../game/court';
 import { CpuController } from '../game/cpu';
+import { LADDER, rungSkill } from '../game/ladder';
 import type { RallyResult } from '../game/referee';
 import { SHOT_LABEL } from '../game/shots';
 import { MatchSim, type SimEvent } from '../game/sim';
@@ -52,17 +53,19 @@ export class MatchScene implements Scene {
   constructor(private app: App) {
     const s = app.settings;
     const rng = mulberry32(Date.now() & 0xffffffff);
-    const ballType = BALL_TYPES[s.ballIndex];
-    const vsCpu = s.mode === '1p';
+    const rung = s.mode === 'ladder' ? LADDER[s.rung] : null;
+    const ballType = BALL_TYPES[rung ? rung.ballIndex : s.ballIndex];
+    const vsCpu = s.mode !== '2p';
+    const skill = rung ? rungSkill(rung) : ballType.cpu;
     this.sim = new MatchSim(
       ballType,
-      ['PLAYER 1', vsCpu ? 'CPU' : 'PLAYER 2'],
+      ['PLAYER 1', rung ? rung.short : vsCpu ? 'CPU' : 'PLAYER 2'],
       PLAYER_COLORS,
-      [1, vsCpu ? ballType.cpu.aimError : 1],
+      [1, vsCpu ? skill.aimError : 1],
       rng,
     );
     this.audio = new MatchAudio(app.sound, ballType);
-    if (vsCpu) this.cpu = new CpuController(this.sim.players[1], ballType.cpu, rng);
+    if (vsCpu) this.cpu = new CpuController(this.sim.players[1], skill, rng, rung?.style);
     this.cpu?.onRallyStart();
     this.cam.fit(VIEW_W, VIEW_H, { top: 78, bottom: 14, side: 40 });
   }

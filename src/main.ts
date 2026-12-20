@@ -3,6 +3,7 @@ import { Input } from './engine/input';
 import { startLoop } from './engine/loop';
 import { VIEW_H, VIEW_W } from './engine/view';
 import type { App, Scene } from './scenes/scene';
+import { LADDER, loadProgress } from './game/ladder';
 import { TitleScene } from './scenes/title';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
@@ -32,7 +33,7 @@ let scene: Scene;
 const app: App = {
   input,
   sound,
-  settings: { mode: '1p', ballIndex: 0 },
+  settings: { mode: '1p', ballIndex: 0, rung: Math.min(loadProgress().beaten, LADDER.length - 1) },
   go(next) {
     scene = next;
   },

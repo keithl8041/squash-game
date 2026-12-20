@@ -27,7 +27,7 @@ function playerPanel(ctx: CanvasRenderingContext2D, p: Player, score: number, se
   ctx.fillRect(alignRight ? left + w - 6 : left, 10, 6, 52);
 
   const nameX = alignRight ? left + w - 20 : left + 20;
-  text(ctx, p.name, nameX, 28, { size: 18, align: alignRight ? 'right' : 'left', color: p.color });
+  text(ctx, p.name, nameX, 28, { size: p.name.length > 8 ? 14 : 18, align: alignRight ? 'right' : 'left', color: p.color });
   if (serving) {
     text(ctx, '● SERVING', nameX, 49, { size: 11, align: alignRight ? 'right' : 'left', color: '#ffd23a', weight: '600' });
   }

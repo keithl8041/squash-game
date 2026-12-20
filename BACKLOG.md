@@ -190,6 +190,9 @@ There are three serves: lob (soft), hard (hard) and corner (back + either). Each
 ### RUL-006 — Lets and strokes `done`
 If the player due to hit is held up for 0.12 s, the referee stops play. Held up means touching the opponent, who stands between them and the ball, while they head for it. A ball forecast decides the call: unreachable anyway is **no let**; the opponent in the line from the ball to the front wall is a **stroke**; anything else is a **let** (point replayed). The CPU now clears after hitting: it steps out of the opponent's path and shot lane before going to the T. In bot matches, about 1–2 lets a match and no strokes, so the calls mostly land on humans who don't clear, which is the lesson. Rules live in `src/game/interference.ts`; tests in `tests/interference.test.ts`.
 
+### PRG-001 — Club ladder `done`
+A third mode on the setup screen. There are eight opponents (`src/game/ladder.ts`), two per ball level. Each takes its ball level's CPU skill with multipliers, plus a style that scales its shot and serve weights. Beating a rung unlocks the next, saved in `localStorage` with a fallback when storage is blocked. The game-over screen shows the unlock and ENTER plays the next rung. Human-like bot point share by rung: Newbie 0.69, Lobber 0.59, Boaster 0.49, Retriever 0.43, Shot-Maker 0.41, Grinder 0.38, Captain 0.29, Champion 0.20. Needs a human playtest.
+
 ### SFX-001 — Sound engine + placeholders `done`
 Built on the browser's Web Audio API: one shared court reverb, panning and distance by court position, loudness and pitch from shot and ball speed, and a deader sound for harder balls. Every sound in `src/audio/sounds.ts` has a synthesised placeholder. Referee calls use the browser's speech voice until recorded. Triggers cover racket strikes, wall/floor/tin contacts, squeaks on hard stops, the split-step, whiffs, dive thuds, calls, point stings, applause after long rallies, and menus. `M` mutes.
 
@@ -244,7 +247,5 @@ Measure rally pace against real latency. Compare input delay + lockstep, rollbac
 - **PAD-001** Gamepad support (Gamepad API) `later`
 - **RUL-005** Full serve rules (landing in the back quarter, foot faults) `later`
 - **MOB-001** Touch controls for mobile `later`
-- **PRG-001** Progression: beat each ball level to unlock the next `later`
-- **CPU-004** CPU personalities (retriever, attacker, lobber) `later`
 - **TUT-001** Interactive tutorial: movement, the T, each shot `later`
 - **SET-001** Key rebinding UI `later`
