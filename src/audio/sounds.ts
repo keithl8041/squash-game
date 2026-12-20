@@ -28,6 +28,9 @@ export const SOUNDS = {
   call_out: { group: 'Referee', what: 'Referee: "Out."', takes: 1 },
   call_not_up: { group: 'Referee', what: 'Referee: "Not up."', takes: 1 },
   call_fault: { group: 'Referee', what: 'Referee: "Fault."', takes: 1 },
+  call_let: { group: 'Referee', what: 'Referee: "Yes let."', takes: 1 },
+  call_stroke: { group: 'Referee', what: 'Referee: "Stroke."', takes: 1 },
+  call_no_let: { group: 'Referee', what: 'Referee: "No let."', takes: 1 },
   // Crowd and game
   applause: { group: 'Crowd', what: 'Small club crowd applauding a long rally (2–3 s).', takes: 3 },
   point_won: { group: 'Game', what: 'Short positive sting when a point ends.', takes: 1 },
@@ -48,4 +51,7 @@ export const CALL_SPEECH: Partial<Record<SoundId, string>> = {
   call_out: 'Out',
   call_not_up: 'Not up',
   call_fault: 'Fault',
+  call_let: 'Yes let',
+  call_stroke: 'Stroke',
+  call_no_let: 'No let',
 };

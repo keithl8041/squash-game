@@ -1,12 +1,15 @@
 import { COURT } from './court';
 import type { BallEvent } from './ball';
+import type { Decision } from './interference';
 
-export type Call = 'TIN' | 'DOWN' | 'OUT' | 'NOT UP' | 'FAULT';
+export type Call = 'TIN' | 'DOWN' | 'OUT' | 'NOT UP' | 'FAULT' | Decision;
 
 export interface RallyResult {
   winner: number;
   loser: number;
   call: Call;
+  /** A let: nobody scores and the point is played again. */
+  replay?: boolean;
 }
 
 export type RallyPhase = 'idle' | 'toFront' | 'live' | 'over';
@@ -76,6 +79,14 @@ export class Referee {
       }
     }
     return null;
+  }
+
+  /** The striker was obstructed: the referee's decision ends the rally. */
+  interference(strikerId: number, decision: Decision): RallyResult {
+    const opp = 1 - strikerId;
+    const r = this.end(decision === 'STROKE' ? opp : decision === 'NO LET' ? strikerId : opp, decision);
+    if (decision === 'LET') r.replay = true;
+    return r;
   }
 
   private end(loser: number, call: Call): RallyResult {

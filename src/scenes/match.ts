@@ -31,6 +31,9 @@ const CALL_TEXT: Record<RallyResult['call'], string> = {
   OUT: 'OUT!',
   'NOT UP': 'NOT UP',
   FAULT: 'FAULT',
+  LET: 'LET',
+  STROKE: 'STROKE',
+  'NO LET': 'NO LET',
 };
 
 export class MatchScene implements Scene {
@@ -143,8 +146,14 @@ export class MatchScene implements Scene {
         const call = CALL_TEXT[ev.result.call];
         this.banner = {
           title: call,
-          sub: ev.outcome.matchWon ? `${winner.name} wins the match!` : `Point to ${winner.name}`,
-          color: winner.color,
+          sub: ev.result.replay
+            ? 'Play the point again'
+            : ev.outcome.matchWon
+              ? `${winner.name} wins the match!`
+              : ev.result.call === 'STROKE'
+                ? `Point to ${winner.name}: clear the ball!`
+                : `Point to ${winner.name}`,
+          color: ev.result.replay ? '#ffffff' : winner.color,
           age: 0,
         };
         this.effects.float(ev.at.x, ev.at.y + 0.3, ev.at.z, call, '#fff', 26, 1.2);

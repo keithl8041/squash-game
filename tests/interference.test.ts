@@ -1,0 +1,99 @@
+import { describe, expect, it } from 'vitest';
+import { mulberry32 } from '../src/engine/math';
+import { BALL_TYPES } from '../src/game/ballTypes';
+import { NO_INTENT, type PlayerIntent } from '../src/game/controls';
+import { decide, forecast, isBlocked } from '../src/game/interference';
+import { Player } from '../src/game/player';
+import { Referee } from '../src/game/referee';
+import { MatchSim } from '../src/game/sim';
+
+const at = (x: number, z: number) => {
+  const p = new Player(0, 'P', '#fff');
+  p.place(x, z);
+  return p;
+};
+const toward = (mx: number, mz: number): PlayerIntent => ({ mx, mz, hard: false, soft: false });
+
+describe('interference decisions', () => {
+  it('no let when the striker could not have got there', () => {
+    expect(decide({ x: 1, z: 8, reachable: false }, at(3, 6))).toBe('NO LET');
+  });
+
+  it('stroke when the opponent is in the line of the shot to the front wall', () => {
+    expect(decide({ x: 1.2, z: 6, reachable: true }, at(1.4, 5.2))).toBe('STROKE');
+  });
+
+  it('let when the opponent was in the way but not in the line of the shot', () => {
+    expect(decide({ x: 1.2, z: 6, reachable: true }, at(3, 6.5))).toBe('LET');
+  });
+
+  it('the referee scores stroke and no let, and replays a let', () => {
+    const r = new Referee();
+    r.onStrike(0, false);
+    expect(r.interference(1, 'STROKE')).toMatchObject({ winner: 1, call: 'STROKE' });
+    r.onStrike(0, false);
+    expect(r.interference(1, 'NO LET')).toMatchObject({ winner: 0, call: 'NO LET' });
+    r.onStrike(0, false);
+    expect(r.interference(1, 'LET')).toMatchObject({ call: 'LET', replay: true });
+  });
+});
+
+describe('blocking', () => {
+  const striker = at(3, 7);
+  const ball = { x: 3, z: 4 };
+
+  it('touching opponent between the striker and the ball blocks', () => {
+    expect(isBlocked(striker, at(3, 6.45), toward(0, -1), ball)).toBe(true);
+  });
+
+  it('opponent behind the striker does not', () => {
+    expect(isBlocked(striker, at(3, 7.55), toward(0, -1), ball)).toBe(false);
+  });
+
+  it('not trying to get to the ball does not', () => {
+    expect(isBlocked(striker, at(3, 6.45), toward(1, 0), ball)).toBe(false);
+    expect(isBlocked(striker, at(3, 6.45), NO_INTENT, ball)).toBe(false);
+  });
+
+  it('opponent a step away does not', () => {
+    expect(isBlocked(striker, at(3, 6.0), toward(0, -1), ball)).toBe(false);
+  });
+});
+
+describe('in a match', () => {
+  it('running into the opponent on the way to the ball stops play with a call', () => {
+    const sim = new MatchSim(BALL_TYPES[0], ['A', 'B'], ['#00f', '#f00'], [1, 1], mulberry32(3));
+    const server = sim.match.server;
+    const recv = 1 - server;
+    const press: [PlayerIntent, PlayerIntent] = [{ ...NO_INTENT }, { ...NO_INTENT }];
+    press[server] = { ...NO_INTENT, soft: true };
+    sim.step(1 / 120, press);
+    for (let i = 0; i < 60 && sim.state === 'serve'; i++) sim.step(1 / 120, [NO_INTENT, NO_INTENT]);
+    expect(sim.state).toBe('rally');
+
+    // Receiver heads for the ball with the server standing right in the way.
+    const r = sim.players[recv];
+    const s = sim.players[server];
+    const f = forecast(sim.ball, sim.referee, r)!;
+    r.place(f.x, Math.min(9.3, f.z + 1.6));
+    const dz = f.z - r.z;
+    s.place(r.x, r.z + Math.sign(dz) * 0.57);
+
+    const intents: [PlayerIntent, PlayerIntent] = [NO_INTENT, NO_INTENT];
+    intents[recv] = toward(0, Math.sign(dz));
+    let call: string | null = null;
+    let replay = false;
+    for (let i = 0; i < 40 && !call; i++) {
+      for (const ev of sim.step(1 / 120, intents)) {
+        if (ev.type === 'rallyEnd') {
+          call = ev.result.call;
+          replay = !!ev.result.replay;
+        }
+      }
+    }
+    expect(['LET', 'STROKE', 'NO LET']).toContain(call);
+    const total = sim.match.scores[0] + sim.match.scores[1];
+    expect(total).toBe(replay ? 0 : 1);
+    if (replay) expect(sim.match.server).toBe(server);
+  });
+});

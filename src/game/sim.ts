@@ -3,6 +3,7 @@ import { Ball, physicsFor, type BallEvent } from './ball';
 import type { BallType } from './ballTypes';
 import { NO_INTENT, type PlayerIntent } from './controls';
 import { COURT, T_RADIUS, distToT } from './court';
+import { INTERFERENCE, decide, forecast, isBlocked } from './interference';
 import type { CpuWorld, RallyState } from './cpu';
 import { Match, type PointOutcome } from './match';
 import { Player, separatePlayers, type HitResult } from './player';
@@ -38,6 +39,8 @@ export class MatchSim {
   /** Player who last struck the ball, or -1. */
   lastStriker = -1;
   private pendingServe: { kind: ServeKind; t: number } | null = null;
+  /** How long the striker has been held up by the opponent. */
+  private blockT = 0;
 
   constructor(
     readonly ballType: BallType,
@@ -97,6 +100,8 @@ export class MatchSim {
         const hit = p.hitCheck(intents[p.id], this.ball, live);
         if (hit) out.push(this.strike(p, hit));
       }
+      const blocked = this.checkInterference(dt, intents);
+      if (blocked) out.push(blocked);
     }
 
     const ballEvents: BallEvent[] = [];
@@ -120,6 +125,29 @@ export class MatchSim {
       }
     }
     return out;
+  }
+
+  /** The player due to hit is held up by the opponent: let, stroke or no let. */
+  private checkInterference(dt: number, intents: [PlayerIntent, PlayerIntent]): SimEvent | null {
+    if (this.state !== 'rally' || this.lastStriker < 0) {
+      this.blockT = 0;
+      return null;
+    }
+    const s = this.players[1 - this.lastStriker];
+    const opp = this.players[this.lastStriker];
+    const free = !this.referee.awaiting(s.id) || s.isDiving() || s.isSwinging()
+      || Math.hypot(opp.x - s.x, opp.z - s.z) > INTERFERENCE.contact;
+    const f = free ? null : forecast(this.ball, this.referee, s);
+    if (!f || !isBlocked(s, opp, intents[s.id], f)) {
+      this.blockT = 0;
+      return null;
+    }
+    this.blockT += dt;
+    if (this.blockT < INTERFERENCE.holdTime) return null;
+    this.blockT = 0;
+    // The call is shown over the two players.
+    const at: BallEvent = { surface: 'floor', out: false, x: (s.x + opp.x) / 2, y: 1.2, z: (s.z + opp.z) / 2, speed: 0 };
+    return this.endRally(this.referee.interference(s.id, decide(f, opp)), at);
   }
 
   private setupServe(): void {
@@ -187,9 +215,10 @@ export class MatchSim {
   }
 
   private endRally(result: RallyResult, at: BallEvent): SimEvent {
-    const outcome = this.match.pointWon(result.winner);
+    const outcome = result.replay ? { gameWon: false, matchWon: false } : this.match.pointWon(result.winner);
     this.matchOver = outcome.matchWon;
     this.state = 'point';
+    this.blockT = 0;
     this.stateTimer = POINT_PAUSE + (outcome.gameWon ? GAME_PAUSE_EXTRA : 0);
     for (const p of this.players) {
       p.recovering = false;

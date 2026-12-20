@@ -28,6 +28,9 @@ const CALL: Record<RallyResult['call'], SoundId> = {
   OUT: 'call_out',
   'NOT UP': 'call_not_up',
   FAULT: 'call_fault',
+  LET: 'call_let',
+  STROKE: 'call_stroke',
+  'NO LET': 'call_no_let',
 };
 
 const SOFT_SHOTS: ReadonlySet<ShotKind> = new Set(['drop', 'crossDrop', 'lob', 'crossLob']);
@@ -89,7 +92,7 @@ export class MatchAudio {
       case 'rallyEnd': {
         this.sound.play(CALL[ev.result.call], { vol: 0.9, wet: 0.3 });
         if (ev.outcome.matchWon) this.sound.play('match_won', { vol: 0.8, wet: 0.2 });
-        else this.sound.play('point_won', { vol: 0.5, wet: 0.2 });
+        else if (!ev.result.replay) this.sound.play('point_won', { vol: 0.5, wet: 0.2 });
         if (this.rallyShots >= APPLAUSE_SHOTS || ev.outcome.matchWon) this.sound.play('applause', { vol: 0.55, wet: 0.4 });
         break;
       }

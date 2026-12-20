@@ -39,6 +39,16 @@ Pressing a shot key **commits** the shot and starts your backswing, which your o
 
 As in real squash, a serve must hit the front wall above the service line and, unless it's volleyed, first bounce in the opposite back quarter. Otherwise it's a FAULT.
 
+**Lets and strokes:** after you hit, **clear**: get out of your opponent's way to the ball and out of the line of their shot to the front wall. If you're running for the ball and your opponent is in the way, the referee stops play:
+
+| Call | When | Result |
+|---|---|---|
+| **Stroke** | They were standing in the line of your shot to the front wall | Point to you |
+| **Let** | They were in your way, but not in the line of your shot | Point replayed |
+| **No let** | You couldn't have got to the ball anyway | Point to them |
+
+Brushing past each other is fine. The call only comes if you're held up while heading for the ball.
+
 `Esc` pauses the game; `Q` from the pause screen quits to setup. `M` toggles sound.
 
 **Sound:** every sound is a synthesised placeholder until a recording replaces it. [SOUND_BRIEF.md](SOUND_BRIEF.md) is the recording list: drop files named after each sound's id into `src/audio/sfx/` and they're used automatically.

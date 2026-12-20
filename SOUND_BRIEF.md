@@ -49,6 +49,9 @@ The placeholder for these is the browser's text-to-speech voice. A real voice is
 | `call_out` | "Out." | 1 |
 | `call_not_up` | "Not up." | 1 |
 | `call_fault` | "Fault." | 1 |
+| `call_let` | "Yes let." | 1 |
+| `call_stroke` | "Stroke." | 1 |
+| `call_no_let` | "No let." | 1 |
 
 ### Crowd and game
 | id | What to record | Takes |

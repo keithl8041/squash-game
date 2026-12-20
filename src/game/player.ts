@@ -438,7 +438,7 @@ export function activeWallYaw(anim: ShotAnim): number {
   return anim.kind === 'boast' ? anim.side * 0.45 : 0;
 }
 
-/** Push overlapping players apart (no lets/strokes in the MVP). */
+/** Push overlapping players apart (obstruction itself is judged in interference.ts). */
 export function separatePlayers(a: Player, b: Player): void {
   const dx = b.x - a.x;
   const dz = b.z - a.z;

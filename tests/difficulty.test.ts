@@ -36,7 +36,7 @@ function play(ballIndex: number, matches: number) {
       for (const ev of sim.step(DT, [h, ctl[1].think(DT, sim.world(1))])) {
         if (ev.type === 'strike') ctl.forEach((c) => c.onStrike(ev.player));
         else if (ev.type === 'serveReady') ctl.forEach((c) => c.onRallyStart());
-        else if (ev.type === 'rallyEnd') ev.result.winner === 0 ? human++ : cpu++;
+        else if (ev.type === 'rallyEnd' && !ev.result.replay) ev.result.winner === 0 ? human++ : cpu++;
       }
     }
   }

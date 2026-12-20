@@ -2,6 +2,7 @@ import type { Ball, BallEvent } from './ball';
 import type { CpuSkill } from './ballTypes';
 import type { PlayerIntent } from './controls';
 import { COURT, T_POS } from './court';
+import { forecast } from './interference';
 import { PLAYER, type Player, type ShotAnim } from './player';
 import type { Referee } from './referee';
 import { intentForServe, intentForShot, shotSpec, type RallyShot, type ServeKind, type ShotKind } from './shots';
@@ -125,6 +126,9 @@ export class CpuController {
   /** The opponent preparation we've already tried to read, and where it told us to go. */
   private readOf: ShotAnim | null = null;
   private readTarget: { x: number; z: number } | null = null;
+  /** Where the opponent will play the ball (refreshed now and then), to keep out of their way. */
+  private oppBall: { x: number; z: number } | null = null;
+  private oppBallT = 0;
 
   constructor(
     private self: Player,
@@ -141,11 +145,13 @@ export class CpuController {
     this.diveTried = false;
     this.readOf = null;
     this.readTarget = null;
+    this.oppBall = null;
     this.serveDelay = 0.8 + this.rng() * 0.6;
   }
 
   onStrike(byId: number): void {
     this.pressDelay = -1;
+    this.oppBallT = 0;
     this.diveTried = false;
     if (byId !== this.self.id) {
       // Reading the backswing means we're already moving: react faster.
@@ -229,10 +235,38 @@ export class CpuController {
       this.readOf = opp.anim;
       this.readTarget = this.rng() < this.skill.read ? anticipate(opp.anim.kind, opp) : null;
     }
-    const goal = this.readTarget ?? HOME;
+    let goal = this.readTarget ?? HOME;
+    if (w.state === 'rally' && w.referee.awaiting(opp.id)) goal = this.clear(dt, w, goal);
     this.target = goal;
     this.steer(intent, goal.x, goal.z);
     return intent;
+  }
+
+  /**
+   * Clearing: after hitting, keep out of the opponent's way to the ball and
+   * out of the line of their shot to the front wall, then go to the T.
+   */
+  private clear(dt: number, w: CpuWorld, goal: { x: number; z: number }): { x: number; z: number } {
+    const me = this.self;
+    const opp = w.opponent;
+    this.oppBallT -= dt;
+    if (this.oppBallT <= 0) {
+      this.oppBall = forecast(w.ball, w.referee, opp);
+      this.oppBallT = 0.15;
+    }
+    const b = this.oppBall;
+    if (!b) return goal;
+    const room = PLAYER.radius * 2 + 0.45;
+    // Their path: opponent -> ball. Their shot: ball -> front wall (straight ahead).
+    const path = segDist(me.x, me.z, opp.x, opp.z, b.x, b.z);
+    const lane = me.z < b.z ? Math.abs(me.x - b.x) : Infinity;
+    if (path >= room && lane >= room) return goal;
+    // Step out sideways, away from the ball's line, toward the goal's side if possible.
+    const away = me.x === b.x ? (goal.x >= me.x ? 1 : -1) : Math.sign(me.x - b.x);
+    const x = clamp(b.x + away * (room + 0.3), PLAYER.radius, COURT.width - PLAYER.radius);
+    const fallback = clamp(b.x - away * (room + 0.3), PLAYER.radius, COURT.width - PLAYER.radius);
+    const cx = Math.abs(x - b.x) >= room ? x : fallback;
+    return { x: cx, z: clamp(lerp(me.z, goal.z, 0.5), 0.4, COURT.length - PLAYER.radius) };
   }
 
   private steer(intent: PlayerIntent, tx: number, tz: number): void {
@@ -244,4 +278,13 @@ export class CpuController {
     intent.mx = dx * k;
     intent.mz = dz * k;
   }
+}
+
+/** Distance from point p to the segment a-b. */
+function segDist(px: number, pz: number, ax: number, az: number, bx: number, bz: number): number {
+  const dx = bx - ax;
+  const dz = bz - az;
+  const l2 = dx * dx + dz * dz;
+  const t = l2 > 1e-6 ? clamp(((px - ax) * dx + (pz - az) * dz) / l2, 0, 1) : 0;
+  return Math.hypot(px - ax - dx * t, pz - az - dz * t);
 }

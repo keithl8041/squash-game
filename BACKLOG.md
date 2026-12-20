@@ -187,6 +187,9 @@ Run strides are matched to speed and step along the real direction of movement, 
 ### RUL-004 — Serve options `done`
 There are three serves: lob (soft), hard (hard) and corner (back + either). Each commits a 0.25 s preparation the receiver can read, with the hard and corner serves sharing a high backswing as disguise. The corner serve uses its own solver: front wall, then the far side wall, then the floor. The referee now enforces the back-quarter rule: a serve's first bounce, unless volleyed, must be in the opposite back quarter. Serve risk is measured through the sim: lob 0%, corner about 3%, hard about 5% faults. The CPU mostly lob-serves on blue and mixes in the others as the level rises.
 
+### RUL-006 — Lets and strokes `done`
+If the player due to hit is held up for 0.12 s, the referee stops play. Held up means touching the opponent, who stands between them and the ball, while they head for it. A ball forecast decides the call: unreachable anyway is **no let**; the opponent in the line from the ball to the front wall is a **stroke**; anything else is a **let** (point replayed). The CPU now clears after hitting: it steps out of the opponent's path and shot lane before going to the T. In bot matches, about 1–2 lets a match and no strokes, so the calls mostly land on humans who don't clear, which is the lesson. Rules live in `src/game/interference.ts`; tests in `tests/interference.test.ts`.
+
 ### SFX-001 — Sound engine + placeholders `done`
 Built on the browser's Web Audio API: one shared court reverb, panning and distance by court position, loudness and pitch from shot and ball speed, and a deader sound for harder balls. Every sound in `src/audio/sounds.ts` has a synthesised placeholder. Referee calls use the browser's speech voice until recorded. Triggers cover racket strikes, wall/floor/tin contacts, squeaks on hard stops, the split-step, whiffs, dive thuds, calls, point stings, applause after long rallies, and menus. `M` mutes.
 
@@ -239,7 +242,6 @@ Measure rally pace against real latency. Compare input delay + lockstep, rollbac
 
 - **SND-001** Sound: thwack, tin clang, squeak, crowd murmur (WebAudio) `later`
 - **PAD-001** Gamepad support (Gamepad API) `later`
-- **RUL-004** Lets and strokes (interference) `later`
 - **RUL-005** Full serve rules (landing in the back quarter, foot faults) `later`
 - **MOB-001** Touch controls for mobile `later`
 - **PRG-001** Progression: beat each ball level to unlock the next `later`
