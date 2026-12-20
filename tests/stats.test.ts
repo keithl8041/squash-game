@@ -1,27 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { mulberry32 } from '../src/engine/math';
-import { BALL_TYPES } from '../src/game/ballTypes';
-import { CpuController } from '../src/game/cpu';
-import { MatchSim } from '../src/game/sim';
 import { RALLY_SHOTS } from '../src/game/shots';
 import { MatchStats } from '../src/game/stats';
+import { cpuMatch } from './headless';
 
 function playMatch(seed: number) {
-  const type = BALL_TYPES[1];
-  const rng = mulberry32(seed);
-  const sim = new MatchSim(type, ['A', 'B'], ['#00f', '#f00'], [type.cpu.aimError, type.cpu.aimError], rng);
-  const ctl = sim.players.map((p) => new CpuController(p, type.cpu, rng));
   const stats = new MatchStats();
   let points = 0;
-  ctl.forEach((c) => c.onRallyStart());
-  for (let t = 0; !(sim.matchOver && sim.stateTimer <= 0) && t < 1500; t += 1 / 120) {
-    for (const ev of sim.step(1 / 120, [ctl[0].think(1 / 120, sim.world(0)), ctl[1].think(1 / 120, sim.world(1))])) {
-      stats.onEvent(ev);
-      if (ev.type === 'strike') ctl.forEach((c) => c.onStrike(ev.player));
-      else if (ev.type === 'serveReady') ctl.forEach((c) => c.onRallyStart());
-      else if (ev.type === 'rallyEnd' && !ev.result.replay) points++;
-    }
-  }
+  const { sim } = cpuMatch(1, seed, (ev) => {
+    stats.onEvent(ev);
+    if (ev.type === 'rallyEnd' && !ev.result.replay) points++;
+  });
   return { sim, stats, points };
 }
 

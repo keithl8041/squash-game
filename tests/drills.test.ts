@@ -1,37 +1,34 @@
 import { describe, expect, it } from 'vitest';
 import { mulberry32 } from '../src/engine/math';
 import { BALL_TYPES } from '../src/game/ballTypes';
+import { CpuControl, IdleControl, stepWith, type Controller } from '../src/game/controllers';
 import { NO_INTENT, type PlayerIntent } from '../src/game/controls';
-import { CpuController } from '../src/game/cpu';
 import { DRILLS, DrillRunner, recordBest, type DrillBests } from '../src/game/drills';
-import { MatchSim } from '../src/game/sim';
+import type { CpuSkill } from '../src/game/ballTypes';
+import type { MatchSim } from '../src/game/sim';
+import { DT, newSim } from './headless';
 
-const DT = 1 / 120;
 const drill = (id: string) => DRILLS.find((d) => d.id === id)!;
 
-function run(id: string, player: (sim: MatchSim, runner: DrillRunner) => PlayerIntent, onStrike?: (p: number) => void) {
-  const type = BALL_TYPES[1];
-  const sim = new MatchSim(type, ['P', 'F'], ['#00f', '#f00'], [1, 1], mulberry32(4));
+/** Runs a drill to the end with this controller as the player. */
+function run(id: string, player: (sim: MatchSim, runner: DrillRunner) => Controller) {
+  const sim = newSim(BALL_TYPES[1], mulberry32(4), [1, 1]);
   const runner = new DrillRunner(drill(id), sim, 7);
+  const controllers: [Controller, Controller] = [player(sim, runner), new IdleControl()];
   for (let t = 0; t < 120 && !runner.done; t += DT) {
-    for (const ev of sim.step(DT, [player(sim, runner), NO_INTENT])) {
-      runner.onEvent(ev);
-      if (ev.type === 'strike') onStrike?.(ev.player);
-    }
+    for (const ev of stepWith(sim, controllers, DT)) runner.onEvent(ev);
     runner.update(DT);
   }
   return { runner, sim };
 }
 
+const cpu = (skill: CpuSkill, seed: number) => (sim: MatchSim) => new CpuControl(sim, 0, skill, mulberry32(seed));
+/** A controller from a plain function. */
+const fn = (think: (sim: MatchSim) => PlayerIntent): Controller => ({ kind: 'human', label: 'P1', think: (_dt, sim) => think(sim), onEvent() {} });
+
 describe('drills', () => {
   it('length drill: a decent player finishes it and scores', () => {
-    const rng = mulberry32(1);
-    let ctl: CpuController | null = null;
-    const { runner } = run(
-      'length',
-      (sim) => (ctl ??= new CpuController(sim.players[0], BALL_TYPES[1].cpu, rng)).think(DT, sim.world(0)),
-      (p) => ctl?.onStrike(p),
-    );
+    const { runner } = run('length', cpu(BALL_TYPES[1].cpu, 1));
     expect(runner.done).toBe(true);
     expect(runner.rep).toBe(10);
     expect(runner.score).toBeGreaterThan(4);
@@ -39,13 +36,13 @@ describe('drills', () => {
   });
 
   it('standing still scores nothing', () => {
-    const { runner } = run('drop', () => NO_INTENT);
+    const { runner } = run('drop', () => fn(() => NO_INTENT));
     expect(runner.done).toBe(true);
     expect(runner.score).toBe(0);
   });
 
   it('ghosting: run to each target and back to the T, timed', () => {
-    const steer = (sim: MatchSim, r: DrillRunner): PlayerIntent => {
+    const steer = (sim: MatchSim, r: DrillRunner): Controller => fn(() => {
       const p = sim.players[0];
       const t = r.wantsT() ? { x: 3.2, z: 5.49 } : r.targets()[0];
       if (!t) return NO_INTENT;
@@ -53,7 +50,7 @@ describe('drills', () => {
       const dz = t.z - p.z;
       const l = Math.hypot(dx, dz) || 1;
       return { mx: dx / l, mz: dz / l, hard: false, soft: false };
-    };
+    });
     const { runner } = run('ghost', steer);
     expect(runner.done).toBe(true);
     expect(runner.rep).toBe(12);
@@ -75,13 +72,7 @@ describe('drills', () => {
 describe('drill scoring', () => {
   it('a quick recovery does not cut off the shot: both points count', () => {
     // A bot that plays a good drive, then sprints straight back to the T.
-    const rng = mulberry32(3);
-    let ctl: CpuController | null = null;
-    const { runner } = run(
-      'length',
-      (sim) => (ctl ??= new CpuController(sim.players[0], { ...BALL_TYPES[3].cpu, aimError: 0.2 }, rng)).think(DT, sim.world(0)),
-      (p) => ctl?.onStrike(p),
-    );
+    const { runner } = run('length', cpu({ ...BALL_TYPES[3].cpu, aimError: 0.2 }, 3));
     expect(runner.shotPoints).toBeGreaterThan(0);
     expect(runner.recoverPoints).toBeGreaterThan(0);
     expect(runner.score).toBe(runner.shotPoints + runner.recoverPoints);

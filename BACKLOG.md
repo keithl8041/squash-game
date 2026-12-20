@@ -232,14 +232,14 @@ Lets and strokes, ladder, drills, stats, gamepads, deploy and phone aids all lan
 - The offline worker could cache an error page as the start page; it now caches only OK responses.
 - Switching window focus while holding a pad button faked a fresh press when focus came back; blur now clears only keyboard keys.
 
-### TD-002 — Split the match scene `todo`
-`src/scenes/match.ts` runs matches, drills and the `?demo` CPU, with mode checks scattered through `update` and `render`. Pull the drill handling and the input sources (keyboard/pad/CPU per player) out so each mode is one small piece and the scene just steps, draws and routes events.
+### TD-002 — Split the match scene `done`
+`src/scenes/match.ts` now only steps the sim, draws the court and handles pause. A `MatchMode` (`matchMode.ts`) owns the rules around it: `VersusMode` (scoring, banners, stats, serve prompt, game over) and `DrillMode` (drill runner, quiet calls, floor guides, drill HUD). `setUp()` builds the sim, controllers and mode from the settings in one place. A headless test (`tests/scenes.test.ts`) runs and draws every mode into a stub canvas.
 
-### TD-003 — One place for "who controls each player" `todo`
-Player control is decided in several spots (CPU, demo CPU, drill feeder, keyboard + pad via `bindingsFor`). A single per-player controller list built once per match removes the special cases.
+### TD-003 — One place for "who controls each player" `done`
+`src/game/controllers.ts`: a `Controller` per player (`HumanControl` keyboard + pad, `CpuControl`, `IdleControl` for the drill feeder) turns the match state into an intent and hears every event; `stepWith()` steps the sim with them. The scene, prompts and labels ask the controller instead of checking modes.
 
-### TD-004 — Shared headless match runner for tests `todo`
-`difficulty`, `stats`, `interference` and `drills` tests each hand-roll the same CPU-vs-CPU loop. One helper keeps them honest and short.
+### TD-004 — Shared headless match runner for tests `done`
+`tests/headless.ts`: `newSim`, `playOut`, `cpuMatch` and the `HumanLike` controller (the keyboard-style human proxy). The sim, stats, difficulty and drill tests use it.
 
 ---
 

@@ -1,88 +1,81 @@
 import { Camera } from '../engine/camera';
 import { roundRect, text } from '../engine/draw';
-import { mulberry32 } from '../engine/math';
+import { mulberry32, type Rng } from '../engine/math';
 import { VIEW_H, VIEW_W } from '../engine/view';
 import { BALL_TYPES } from '../game/ballTypes';
 import type { BallEvent } from '../game/ball';
-import { NO_INTENT, bindingsFor, keyLabel, keysLabel, readIntent, type PlayerIntent } from '../game/controls';
-import { DRILLS, DrillRunner } from '../game/drills';
+import { CpuControl, HumanControl, IdleControl, stepWith, type Controller } from '../game/controllers';
 import { distToT } from '../game/court';
-import { CpuController } from '../game/cpu';
+import { DRILLS, DrillRunner } from '../game/drills';
 import { LADDER, rungSkill } from '../game/ladder';
-import type { RallyResult } from '../game/referee';
-import { SHOT_LABEL } from '../game/shots';
-import { MatchSim, type SimEvent } from '../game/sim';
-import { MatchStats } from '../game/stats';
+import { MatchSim } from '../game/sim';
 import { drawBackGlass, drawBackdrop, drawCourt } from '../render/courtRenderer';
 import { Effects } from '../render/effects';
 import { drawBall, drawLandingMarker, drawPlayer, drawShadows, drawTArrow, drawTrail } from '../render/entityRenderer';
-import { drawBanner, drawDrillHud, drawDrillTargets, drawHud, type Banner } from '../render/hud';
-import { DrillOverScene } from './drillOver';
-import { GameOverScene } from './gameOver';
-import { PLAYER_COLORS, type App, type Scene } from './scene';
+import { DrillMode } from './drillMode';
 import { MatchAudio } from './matchAudio';
+import type { MatchMode, ModeHost } from './matchMode';
+import { PLAYER_COLORS, type App, type Scene } from './scene';
 import { SetupScene } from './setup';
+import { VersusMode } from './versusMode';
 
-const HITSTOP = 0.045;
-const HITSTOP_MIN_SPEED = 13;
 const TRAIL_LEN = 10;
 /** Show the landing marker only for balls above playable height. */
 const LANDING_HINT_MIN_Y = 1.8;
 
-const CALL_TEXT: Record<RallyResult['call'], string> = {
-  TIN: 'TIN!',
-  DOWN: 'DOWN',
-  OUT: 'OUT!',
-  'NOT UP': 'NOT UP',
-  FAULT: 'FAULT',
-  LET: 'LET',
-  STROKE: 'STROKE',
-  'NO LET': 'NO LET',
-};
+interface Setup {
+  sim: MatchSim;
+  controllers: [Controller, Controller];
+  drill: DrillRunner | null;
+}
 
-export class MatchScene implements Scene {
+/** Builds the sim and decides who controls each player, from the setup screen's choices. */
+function setUp(app: App, rng: Rng): Setup {
+  const s = app.settings;
+  const rung = s.mode === 'ladder' ? LADDER[s.rung] : null;
+  const ballType = BALL_TYPES[rung ? rung.ballIndex : s.ballIndex];
+  const skill = rung ? rungSkill(rung) : ballType.cpu;
+  const names: [string, string] = ['PLAYER 1', s.mode === 'drills' ? 'FEEDER' : s.mode === '2p' ? 'PLAYER 2' : rung ? rung.short : 'CPU'];
+  const sim = new MatchSim(ballType, names, PLAYER_COLORS, [1, s.mode === '2p' || s.mode === 'drills' ? 1 : skill.aimError], rng);
+
+  if (s.mode === 'drills') {
+    const drill = new DrillRunner(DRILLS[s.drill], sim, Date.now() & 0xffff);
+    return { sim, controllers: [new HumanControl(app.input, 0, false, 'P1'), new IdleControl()], drill };
+  }
+  if (s.mode === '2p') {
+    return { sim, controllers: [new HumanControl(app.input, 0, true, 'P1'), new HumanControl(app.input, 1, true, 'P2')], drill: null };
+  }
+  // `?demo`: the CPU plays player 1 too (for watching on a phone).
+  const demo = typeof location !== 'undefined' && new URLSearchParams(location.search).has('demo');
+  const p1 = demo ? new CpuControl(sim, 0, BALL_TYPES[3].cpu, rng, undefined, 'P1') : new HumanControl(app.input, 0, false, 'P1');
+  return { sim, controllers: [p1, new CpuControl(sim, 1, skill, rng, rung?.style)], drill: null };
+}
+
+/** Steps the sim, draws the court and handles pause; the mode owns the rules around it. */
+export class MatchScene implements Scene, ModeHost {
+  readonly sim: MatchSim;
+  readonly controllers: [Controller, Controller];
+  readonly effects = new Effects();
+  readonly audio: MatchAudio;
+  private mode: MatchMode;
   private cam = new Camera();
-  private sim: MatchSim;
-  private cpu: CpuController | null = null;
-  /** `?demo` in the URL: the CPU plays player 1 too (for watching on a phone). */
-  private demoCpu: CpuController | null = null;
-  private effects = new Effects();
   private paused = false;
-  private hitstop = 0;
+  private frozen = 0;
   private time = 0;
-  private banner: Banner | null = null;
   private trail: { x: number; y: number; z: number }[] = [];
   private landing: { x: number; z: number } | null = null;
-  private audio: MatchAudio;
-  private stats = new MatchStats();
-  private drill: DrillRunner | null = null;
-  /** Time since the drill finished, before the results screen. */
-  private drillEnd = 0;
 
-  constructor(private app: App) {
-    const s = app.settings;
-    const rng = mulberry32(Date.now() & 0xffffffff);
-    const rung = s.mode === 'ladder' ? LADDER[s.rung] : null;
-    const ballType = BALL_TYPES[rung ? rung.ballIndex : s.ballIndex];
-    const drill = s.mode === 'drills';
-    const vsCpu = s.mode !== '2p' && !drill;
-    const skill = rung ? rungSkill(rung) : ballType.cpu;
-    this.sim = new MatchSim(
-      ballType,
-      ['PLAYER 1', rung ? rung.short : drill ? 'FEEDER' : vsCpu ? 'CPU' : 'PLAYER 2'],
-      PLAYER_COLORS,
-      [1, vsCpu ? skill.aimError : 1],
-      rng,
-    );
-    this.audio = new MatchAudio(app.sound, ballType);
-    if (vsCpu) this.cpu = new CpuController(this.sim.players[1], skill, rng, rung?.style);
-    if (vsCpu && new URLSearchParams(location.search).has('demo')) {
-      this.demoCpu = new CpuController(this.sim.players[0], BALL_TYPES[3].cpu, rng);
-      this.demoCpu.onRallyStart();
-    }
-    this.cpu?.onRallyStart();
-    if (drill) this.drill = new DrillRunner(DRILLS[s.drill], this.sim, Date.now() & 0xffff);
+  constructor(readonly app: App) {
+    const { sim, controllers, drill } = setUp(app, mulberry32(Date.now() & 0xffffffff));
+    this.sim = sim;
+    this.controllers = controllers;
+    this.audio = new MatchAudio(app.sound, sim.ballType);
+    this.mode = drill ? new DrillMode(this, drill) : new VersusMode(this);
     this.cam.fit(VIEW_W, VIEW_H, { top: 78, bottom: 14, side: 40 });
+  }
+
+  hitstop(seconds: number): void {
+    this.frozen = seconds;
   }
 
   update(dt: number): void {
@@ -97,56 +90,27 @@ export class MatchScene implements Scene {
       return;
     }
     this.effects.update(dt);
-    if (this.banner) this.banner.age += dt;
-    if (this.hitstop > 0) {
-      this.hitstop -= dt;
+    this.mode.update(dt);
+    if (this.frozen > 0) {
+      this.frozen -= dt;
       return;
     }
 
     const sim = this.sim;
-    const intents: [PlayerIntent, PlayerIntent] = [
-      this.demoCpu ? this.demoCpu.think(dt, sim.world(0)) : readIntent(inp, bindingsFor(0, inp, this.twoPlayer())),
-      this.drill ? NO_INTENT : this.cpu ? this.cpu.think(dt, sim.world(1)) : readIntent(inp, bindingsFor(1, inp, true)),
-    ];
-    for (const ev of sim.step(dt, intents)) {
-      if (this.drill) {
-        this.drill.onEvent(ev);
-        // The feeder's rallies end with a call every ball; keep drills quiet.
-        if (ev.type !== 'rallyEnd') this.audio.onEvent(ev, sim.players);
-        if (ev.type === 'ball') this.effects.mark(ev.e);
-        if (ev.type === 'strike') this.trail = [];
-        continue;
-      }
-      this.onSimEvent(ev);
-      this.stats.onEvent(ev);
-      this.audio.onEvent(ev, sim.players);
+    for (const ev of stepWith(sim, this.controllers, dt)) {
+      if (ev.type === 'ball') this.effects.mark(ev.e);
+      else if (ev.type === 'strike' || ev.type === 'serveReady') this.trail = [];
+      this.mode.onEvent(ev);
     }
     this.audio.afterStep(dt, sim.players);
-    if (this.drill) this.updateDrill(dt);
+    this.mode.afterStep(dt);
 
     const b = sim.ball;
     if (!b.held) {
       this.trail.push({ x: b.x, y: b.y, z: b.z });
       if (this.trail.length > TRAIL_LEN) this.trail.shift();
     }
-
     this.landing = this.predictLanding();
-
-    if (sim.matchOver && sim.stateTimer <= 0) {
-      this.app.go(new GameOverScene(this.app, sim.players, sim.match, sim.ballType, this.stats));
-    }
-  }
-
-  private updateDrill(dt: number): void {
-    const d = this.drill!;
-    d.update(dt);
-    const p = this.sim.players[0];
-    for (const c of d.callouts) this.effects.float(p.x, 2.3, p.z, c.text, c.good ? '#5be49b' : '#ff8a7a', 22, 1.0);
-    d.callouts.length = 0;
-    if (d.done) {
-      this.drillEnd += dt;
-      if (this.drillEnd > 1.2) this.app.go(new DrillOverScene(this.app, d.def, d.score, d.maxScore));
-    }
   }
 
   /** Where the ball will first hit the floor, once it's off the front wall (per the level's hint). */
@@ -167,67 +131,22 @@ export class MatchScene implements Scene {
     return null;
   }
 
-  private onSimEvent(ev: SimEvent): void {
-    switch (ev.type) {
-      case 'strike': {
-        this.cpu?.onStrike(ev.player);
-        this.demoCpu?.onStrike(ev.player);
-        this.trail = [];
-        const p = this.sim.players[ev.player];
-        const label = SHOT_LABEL[ev.kind];
-        this.effects.float(ev.x, ev.y + 0.5, ev.z, ev.quality >= 0.95 ? label : `${label}…`, p.color, 18, 0.8);
-        if (ev.speed > HITSTOP_MIN_SPEED) this.hitstop = HITSTOP;
-        break;
-      }
-      case 'ball':
-        this.effects.mark(ev.e);
-        break;
-      case 'rallyEnd': {
-        const winner = this.sim.players[ev.result.winner];
-        const call = CALL_TEXT[ev.result.call];
-        this.banner = {
-          title: call,
-          sub: ev.result.replay
-            ? 'Play the point again'
-            : ev.outcome.matchWon
-              ? `${winner.name} wins the match!`
-              : ev.result.call === 'STROKE'
-                ? `Point to ${winner.name}: clear the ball!`
-                : `Point to ${winner.name}`,
-          color: ev.result.replay ? '#ffffff' : winner.color,
-          age: 0,
-        };
-        this.effects.float(ev.at.x, ev.at.y + 0.3, ev.at.z, call, '#fff', 26, 1.2);
-        if (ev.result.call === 'TIN') this.effects.shake(12);
-        break;
-      }
-      case 'serveReady':
-        this.banner = null;
-        this.trail = [];
-        this.cpu?.onRallyStart();
-        this.demoCpu?.onRallyStart();
-        break;
-    }
-  }
-
   render(ctx: CanvasRenderingContext2D, alpha: number): void {
-    const { ball, players, ballType } = this.sim;
+    const { ball, ballType } = this.sim;
+    const mode = this.mode;
     drawBackdrop(ctx, VIEW_W, VIEW_H);
     ctx.save();
     const sh = this.effects.shakeOffset(Math.random);
     ctx.translate(sh.x, sh.y);
 
-    const drill = this.drill;
-    const shown = drill ? [players[0]] : players;
-    const recovering = drill
-      ? (drill.wantsT() ? players[0] : undefined)
-      : players.find((p) => p.recovering && p.id === this.sim.lastStriker);
-    drawCourt(ctx, this.cam, { tColor: recovering ? recovering.color : null, time: this.time });
-    if (drill) drawDrillTargets(ctx, this.cam, drill.targets(), this.time);
+    const shown = mode.shown;
+    const tPlayer = mode.tPlayer();
+    drawCourt(ctx, this.cam, { tColor: tPlayer ? tPlayer.color : null, time: this.time });
+    mode.drawFloor(ctx, this.cam, this.time);
     this.effects.drawMarks(ctx, this.cam);
-    for (const p of shown) if (p.recovering || (drill && p === recovering)) drawTArrow(ctx, this.cam, p, alpha, this.time);
+    for (const p of shown) if (p.recovering || p === tPlayer) drawTArrow(ctx, this.cam, p, alpha, this.time);
     if (this.landing) drawLandingMarker(ctx, this.cam, this.landing, ballType.landingHint, this.time);
-    const ballShown = !(drill && ball.held);
+    const ballShown = !(mode.hideHeldBall && ball.held);
     drawShadows(ctx, this.cam, shown, ballShown ? ball : null, alpha);
     drawTrail(ctx, this.cam, this.trail);
 
@@ -237,10 +156,9 @@ export class MatchScene implements Scene {
       ...shown.map((p) => ({
         z: p.z,
         draw: () => {
-          const human = !(this.cpu && p.id === 1);
-          const label = p.id === 0 ? 'P1' : this.cpu ? 'CPU' : 'P2';
-          const showTCue = human && p.recovering && distToT(p.x, p.z) > 1.4;
-          drawPlayer(ctx, this.cam, { p, label, showTCue }, alpha, this.time, p.z > ball.z);
+          const c = this.controllers[p.id];
+          const showTCue = c.kind === 'human' && p.recovering && distToT(p.x, p.z) > 1.4;
+          drawPlayer(ctx, this.cam, { p, label: c.label, showTCue }, alpha, this.time, p.z > ball.z);
         },
       })),
     ];
@@ -251,29 +169,8 @@ export class MatchScene implements Scene {
     this.effects.drawTexts(ctx, this.cam);
     ctx.restore();
 
-    if (drill) drawDrillHud(ctx, drill, ballType);
-    else drawHud(ctx, players, this.sim.match, ballType);
-    if (this.sim.state === 'serve' && !drill) this.drawServePrompt(ctx);
-    if (this.banner) drawBanner(ctx, this.banner, VIEW_H * 0.42);
+    mode.drawHud(ctx, this.time);
     if (this.paused) this.drawPause(ctx);
-  }
-
-  private twoPlayer(): boolean {
-    return !this.cpu && !this.drill;
-  }
-
-  private drawServePrompt(ctx: CanvasRenderingContext2D): void {
-    const server = this.sim.players[this.sim.match.server];
-    if (this.cpu && server.id === 1) return;
-    if (server.anim) return;
-    const b = bindingsFor(server.id as 0 | 1, this.app.input, this.twoPlayer());
-    const a = 0.6 + 0.4 * Math.sin(this.time * 5);
-    text(ctx, `${server.name} to serve`, VIEW_W / 2, 92, { size: 18, color: server.color, shadow: true, alpha: a });
-    const opts = `${keysLabel(b.soft)} lob (safe)   ·   ${keysLabel(b.hard)} hard (risky)   ·   ${keyLabel(b.down)} + either: corner (tricky)`;
-    text(ctx, opts, VIEW_W / 2, 118, { size: 15, color: '#fff', shadow: true, weight: '600' });
-    if (b.pad >= 0 && this.app.input.padConnected(b.pad)) {
-      text(ctx, 'Gamepad:  Y/△ lob   ·   X/□ hard   ·   stick down + either: corner', VIEW_W / 2, 140, { size: 13, color: '#dfe4f2', shadow: true, weight: '600' });
-    }
   }
 
   private drawPause(ctx: CanvasRenderingContext2D): void {

@@ -1,0 +1,91 @@
+import type { Input } from '../engine/input';
+import type { Rng } from '../engine/math';
+import type { CpuSkill } from './ballTypes';
+import { NO_INTENT, bindingsFor, readIntent, type Bindings, type PlayerIntent } from './controls';
+import { CpuController } from './cpu';
+import type { CpuStyle } from './ladder';
+import type { MatchSim, SimEvent } from './sim';
+
+/**
+ * Who drives a player: turns the match state into that player's intent each
+ * step, and hears every sim event. A match has one per player, so nothing
+ * else needs to know whether a player is a human, a CPU or the drill feeder.
+ */
+export interface Controller {
+  readonly kind: 'human' | 'cpu' | 'idle';
+  /** Tag drawn over the player. */
+  readonly label: string;
+  think(dt: number, sim: MatchSim): PlayerIntent;
+  onEvent(ev: SimEvent): void;
+  /** Human controllers: the keys and pad this player uses now (for prompts). */
+  bindings?(): Bindings;
+}
+
+/** Keyboard and gamepad. */
+export class HumanControl implements Controller {
+  readonly kind = 'human';
+
+  constructor(
+    private input: Input,
+    private player: 0 | 1,
+    /** Two humans share the pads (see `bindingsFor`). */
+    private twoPlayer: boolean,
+    readonly label: string,
+  ) {}
+
+  bindings(): Bindings {
+    return bindingsFor(this.player, this.input, this.twoPlayer);
+  }
+
+  think(): PlayerIntent {
+    return readIntent(this.input, this.bindings());
+  }
+
+  onEvent(): void {}
+}
+
+/** The CPU opponent (also the `?demo` stand-in for player 1). */
+export class CpuControl implements Controller {
+  readonly kind = 'cpu';
+  private cpu: CpuController;
+
+  constructor(
+    private sim: MatchSim,
+    private player: 0 | 1,
+    skill: CpuSkill,
+    rng: Rng,
+    style?: CpuStyle,
+    readonly label = 'CPU',
+  ) {
+    this.cpu = new CpuController(sim.players[player], skill, rng, style);
+    this.cpu.onRallyStart();
+  }
+
+  think(dt: number): PlayerIntent {
+    return this.cpu.think(dt, this.sim.world(this.player));
+  }
+
+  onEvent(ev: SimEvent): void {
+    if (ev.type === 'strike') this.cpu.onStrike(ev.player);
+    else if (ev.type === 'serveReady') this.cpu.onRallyStart();
+  }
+}
+
+/** Stands still and never plays (the drill feeder). */
+export class IdleControl implements Controller {
+  readonly kind = 'idle';
+  readonly label = '';
+
+  think(): PlayerIntent {
+    return NO_INTENT;
+  }
+
+  onEvent(): void {}
+}
+
+/** One sim step driven by the controllers; every controller hears every event. */
+export function stepWith(sim: MatchSim, controllers: readonly [Controller, Controller], dt: number): SimEvent[] {
+  const events = sim.step(dt, [controllers[0].think(dt, sim), controllers[1].think(dt, sim)]);
+  for (const ev of events) for (const c of controllers) c.onEvent(ev);
+  return events;
+}
