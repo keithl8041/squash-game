@@ -1,7 +1,7 @@
 import { roundRect, text } from '../engine/draw';
 import { VIEW_H, VIEW_W } from '../engine/view';
 import { BALL_TYPES } from '../game/ballTypes';
-import { BINDINGS, keyLabel, type Bindings } from '../game/controls';
+import { BINDINGS, diveLabel, keyLabel, keysLabel, type Bindings } from '../game/controls';
 import { drawBackdrop } from '../render/courtRenderer';
 import { drawBallBadge } from '../render/hud';
 import { MatchScene } from './match';
@@ -80,9 +80,9 @@ export class SetupScene implements Scene {
     const move = [b.up, b.left, b.down, b.right].map(keyLabel).join(' ');
     const rows: [string, string][] = [
       ['Move', move],
-      ['Hard (drive / boast)', keyLabel(b.hard)],
-      ['Soft (drop / lob)', keyLabel(b.soft)],
-      ['Dive (both)', `${keyLabel(b.hard)}+${keyLabel(b.soft)}`],
+      ['Hard (drive / boast)', keysLabel(b.hard)],
+      ['Soft (drop / lob)', keysLabel(b.soft)],
+      ['Dive (both)', diveLabel(b)],
     ];
     rows.forEach(([label, key], i) => {
       const ry = y + 76 + i * 46;

@@ -4,7 +4,7 @@ import { mulberry32 } from '../engine/math';
 import { VIEW_H, VIEW_W } from '../engine/view';
 import { BALL_TYPES } from '../game/ballTypes';
 import type { BallEvent } from '../game/ball';
-import { BINDINGS, keyLabel, readIntent, type PlayerIntent } from '../game/controls';
+import { BINDINGS, keyLabel, keysLabel, readIntent, type PlayerIntent } from '../game/controls';
 import { distToT } from '../game/court';
 import { CpuController } from '../game/cpu';
 import type { RallyResult } from '../game/referee';
@@ -207,7 +207,7 @@ export class MatchScene implements Scene {
     const b = BINDINGS[server.id];
     const a = 0.6 + 0.4 * Math.sin(this.time * 5);
     text(ctx, `${server.name} to serve`, VIEW_W / 2, 92, { size: 18, color: server.color, shadow: true, alpha: a });
-    const opts = `${keyLabel(b.soft)} lob (safe)   ·   ${keyLabel(b.hard)} hard (risky)   ·   ${keyLabel(b.down)} + either: corner (tricky)`;
+    const opts = `${keysLabel(b.soft)} lob (safe)   ·   ${keysLabel(b.hard)} hard (risky)   ·   ${keyLabel(b.down)} + either: corner (tricky)`;
     text(ctx, opts, VIEW_W / 2, 118, { size: 15, color: '#fff', shadow: true, weight: '600' });
   }
 

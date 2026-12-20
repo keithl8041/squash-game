@@ -140,6 +140,8 @@ First data point from headless CPU-vs-CPU matches: rallies average 9.8 shots (bl
 
 ## Epic: CPU opponent
 
+**Playtest (2026-12-20):** after the changes, the same player won 11-0 on blue. Blue is now forgiving; red to double yellow still need a human playtest to check the curve.
+
 ### CPU-001 — Intercept prediction `done`
 Forward-simulate a copy of the ball to find the earliest reachable hittable point, then move to a stance beside it.
 
