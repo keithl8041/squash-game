@@ -49,7 +49,7 @@ export const LADDER: readonly Rung[] = [
     short: 'SHOT-MAKER',
     blurb: 'Goes short at every chance. Brilliant or in the tin.',
     ballIndex: 2,
-    skillMul: { aimError: 1.15, read: 1.2 },
+    skillMul: { aimError: 1.15, read: 1.2, disguise: 2 },
     style: { shots: { drop: 2.5, crossDrop: 2, boast: 1.5, drive: 0.6 }, serves: { hardServe: 2 } },
   },
   {
@@ -66,7 +66,7 @@ export const LADDER: readonly Rung[] = [
     short: 'CHAMPION',
     blurb: 'Top of the ladder. Quick, accurate and reads your swing.',
     ballIndex: 3,
-    skillMul: { reaction: 0.9, aimError: 0.9, speed: 1.03, read: 1.15 },
+    skillMul: { reaction: 0.9, aimError: 0.9, speed: 1.03, read: 1.15, disguise: 1.3 },
     style: { serves: { hardServe: 1.5, cornerServe: 1.5 } },
   },
 ];
@@ -76,7 +76,7 @@ export function rungSkill(r: Rung): CpuSkill {
   const base: CpuSkill = { ...BALL_TYPES[r.ballIndex].cpu };
   for (const [k, m] of Object.entries(r.skillMul ?? {}) as [keyof CpuSkill, number][]) {
     const v = base[k];
-    if (v !== undefined) base[k] = k === 'read' || k === 'shotSense' ? Math.min(1, v * m) : v * m;
+    if (v !== undefined) base[k] = k === 'read' || k === 'shotSense' || k === 'disguise' ? Math.min(1, v * m) : v * m;
   }
   return base;
 }

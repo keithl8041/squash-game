@@ -15,6 +15,8 @@ export interface CpuSkill {
   pressLead?: number;
   /** Misjudging where to stand (m, s.d.); corrected as the ball gets close. */
   posError?: number;
+  /** 0..1 chance of disguising a drop: show a drive, hold, switch at the last moment. */
+  disguise?: number;
 }
 
 export type BallId = 'blue' | 'red' | 'yellow' | 'double';
@@ -70,7 +72,7 @@ export const BALL_TYPES: readonly BallType[] = [
     blurb: 'Club standard. Loose shots get punished.',
     landingHint: 0.4,
     assist: 0.6,
-    cpu: { reaction: 0.22, aimError: 1.9, speed: 0.9, pressJitter: 0.05, shotSense: 0.7, read: 0.5, posError: 0.55 },
+    cpu: { reaction: 0.22, aimError: 1.9, speed: 0.9, pressJitter: 0.05, shotSense: 0.7, read: 0.5, posError: 0.55, disguise: 0.15 },
   },
   {
     id: 'double',
@@ -82,6 +84,6 @@ export const BALL_TYPES: readonly BallType[] = [
     blurb: 'Pro ball. Dies fast — drops are deadly.',
     landingHint: 0,
     assist: 0.4,
-    cpu: { reaction: 0.16, aimError: 1.35, speed: 0.96, pressJitter: 0.035, shotSense: 0.9, read: 0.75, posError: 0.4 },
+    cpu: { reaction: 0.16, aimError: 1.35, speed: 0.96, pressJitter: 0.035, shotSense: 0.9, read: 0.75, posError: 0.4, disguise: 0.3 },
   },
 ];

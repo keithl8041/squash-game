@@ -130,6 +130,8 @@ export class CpuController {
   /** The opponent preparation we've already tried to read, and where it told us to go. */
   private readOf: ShotAnim | null = null;
   private readTarget: { x: number; z: number } | null = null;
+  /** A disguised drop in progress: the real shot's direction, played by switching buttons late. */
+  private fake: { dir: { mx: number; mz: number } } | null = null;
   /** Where the opponent will play the ball (refreshed now and then), to keep out of their way. */
   private oppBall: { x: number; z: number } | null = null;
   private oppBallT = 0;
@@ -151,11 +153,13 @@ export class CpuController {
     this.readOf = null;
     this.readTarget = null;
     this.oppBall = null;
+    this.fake = null;
     this.serveDelay = 0.8 + this.rng() * 0.6;
   }
 
   onStrike(byId: number): void {
     this.pressDelay = -1;
+    this.fake = null;
     this.oppBallT = 0;
     this.diveTried = false;
     if (byId !== this.self.id) {
@@ -216,6 +220,20 @@ export class CpuController {
           return intent;
         }
       }
+      if (this.fake) {
+        if (me.anim?.phase !== 'prep') this.fake = null;
+        else {
+          // Hold the drive preparation, then switch to the drop as the ball arrives.
+          if (a.dist <= PLAYER.sweetMax && a.t <= 0.04) {
+            intent.soft = true;
+            intent.shotDir = this.fake.dir;
+            intent.hold = { hard: true, soft: true };
+            this.fake = null;
+          } else intent.hold = { hard: true, soft: false };
+          this.steer(intent, this.target.x, this.target.z);
+          return intent;
+        }
+      }
       const arriving = a.dist < PLAYER.sweetMax && a.t <= (this.skill.pressLead ?? PRESS_LEAD);
       const canPress = !me.anim && w.referee.canHit(me.id) && ball.y < PLAYER.reachTop && arriving;
       if (canPress && this.pressDelay < 0) this.pressDelay = this.rng() * this.skill.pressJitter;
@@ -224,8 +242,17 @@ export class CpuController {
         if (this.pressDelay < 0) {
           const kind = chooseCpuShot(me, w.opponent, ball, this.skill, this.rng, this.style);
           const s = intentForShot(kind, me.x);
-          intent[s.button] = true;
-          intent.shotDir = { mx: s.mx, mz: s.mz };
+          if ((kind === 'drop' || kind === 'crossDrop') && this.rng() < (this.skill.disguise ?? 0)) {
+            // Disguise: show the matching drive, then switch to the drop late.
+            const show = intentForShot(kind === 'drop' ? 'drive' : 'crossDrive', me.x);
+            intent.hard = true;
+            intent.shotDir = { mx: show.mx, mz: show.mz };
+            intent.hold = { hard: true, soft: false };
+            this.fake = { dir: { mx: s.mx, mz: s.mz } };
+          } else {
+            intent[s.button] = true;
+            intent.shotDir = { mx: s.mx, mz: s.mz };
+          }
           this.steer(intent, this.target.x, this.target.z);
           return intent;
         }
@@ -238,7 +265,8 @@ export class CpuController {
     const opp = w.opponent;
     if (w.state === 'rally' && opp.anim?.phase === 'prep' && opp.anim !== this.readOf) {
       this.readOf = opp.anim;
-      this.readTarget = this.rng() < this.skill.read ? anticipate(opp.anim.kind, opp) : null;
+      // Read what the preparation shows; a disguised shot fools us.
+      this.readTarget = this.rng() < this.skill.read ? anticipate(opp.anim.shown ?? opp.anim.kind, opp) : null;
     }
     let goal = this.readTarget ?? HOME;
     if (w.state === 'rally' && w.referee.awaiting(opp.id)) goal = this.clear(dt, w, goal);

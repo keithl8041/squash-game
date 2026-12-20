@@ -245,8 +245,8 @@ Lets and strokes, ladder, drills, stats, gamepads, deploy and phone aids all lan
 
 ## Epic: Depth
 
-### DEP-001 — Disguise and holding the shot `todo`
-At club level a big part of squash is deception. Hold the button to keep a neutral preparation and delay the swing; release, or press the other button, to commit late. A late change costs a little accuracy. The opponent's read (the CPU's `read` skill and the human's eyes) then works on the visible preparation, not the real shot. Supersedes ART-009.
+### DEP-001 — Disguise and holding the shot `done`
+A press works as before. A key held past 0.18 s is a **hold**: the swing waits for the release (up to 1 s), and the direction at release re-aims it. Pressing the other key while holding switches to its shot and plays it as soon as the ball is in reach. A ball about to get past forces the swing. `ShotAnim.shown` keeps the first preparation; the rig draws it and the CPU reads it. Late changes cost accuracy (×0.9 hold/re-aim, ×0.8 switch). CPUs with `disguise` skill (yellow 0.15, double 0.3, Shot-Maker ×2, Champion ×1.3) show a drive, hold, and switch to the drop as the ball arrives. Tests in `tests/disguise.test.ts`. Needs a human playtest for the 0.18 s threshold and the penalties.
 
 ### DEP-002 — Deliberate volleys `todo`
 Cut the ball off before it bounces, from mid-court or the T: it takes time from the opponent, but the error is higher. Rewards being on the T and taking the ball early.

@@ -56,6 +56,14 @@ export const PLAYER = {
   modifierRunSpeed: 1.8,
   /** Quality of a shot stretched for at the edge of reach as the ball goes past. */
   stretchQuality: 0.5,
+  /** A button down this long counts as a hold; a normal press stays a normal press. */
+  holdStart: 0.18,
+  /** Holding the button keeps the preparation (and the disguise) up to this long. */
+  holdMax: 1.0,
+  /** Accuracy left after holding past the sweet spot, or changing the shot at release. */
+  holdPenalty: 0.9,
+  /** Accuracy left after switching to the other button's shot late. */
+  switchPenalty: 0.8,
 } as const;
 
 /** Run stride (m from the centre to the front of a step) at a given speed. */
@@ -85,6 +93,16 @@ export interface ShotAnim {
   contactY: number;
   /** Which button committed it (a second button soon after means dive). */
   button?: 'hard' | 'soft';
+  /** What the preparation looks like (what the opponent reads); differs from `kind` after a late change. */
+  shown?: ShotKind;
+  /** The button is still held: the swing waits for its release (disguise). */
+  held?: boolean;
+  /** Held past the point where the swing would have fired. */
+  waited?: boolean;
+  /** The shot direction was set deliberately at the press (CPU), so release doesn't re-aim it. */
+  aimed?: boolean;
+  /** Accuracy multiplier from late changes (1 = none). */
+  late?: number;
 }
 
 export interface DiveState {
@@ -169,8 +187,9 @@ export class Player {
     return this.anim !== null && this.anim.phase === 'prep';
   }
 
-  startSwing(kind: ShotKind, side: 1 | -1, contactY: number): void {
-    this.anim = { kind, side, phase: 'swing', t: 0, contactY };
+  /** `shown`: the preparation the swing starts from, if a disguise changed the shot. */
+  startSwing(kind: ShotKind, side: 1 | -1, contactY: number, shown?: ShotKind): void {
+    this.anim = { kind, side, phase: 'swing', t: 0, contactY, shown };
   }
 
   speed(): number {
@@ -324,23 +343,62 @@ export class Player {
    * A press commits the shot (button + direction held *now*) and starts the
    * backswing. The swing fires when the ball reaches the sweet spot, or at the
    * edge of reach as preparation runs out; if the ball never arrives it whiffs.
+   *
+   * Disguise: keep the button held and the swing waits for its release, so
+   * the opponent sees the same preparation for longer. Release re-aims the
+   * shot by the direction held then; pressing the other button switches to
+   * its shot. The preparation shown doesn't change, and late changes cost a
+   * little accuracy.
    */
   hitCheck(intent: PlayerIntent, ball: Ball, canHit: boolean): HitResult | null {
+    let fireNow = false;
     if (!this.dive && (intent.hard || intent.soft)) {
       const a = this.anim;
       const both = intent.hard && intent.soft;
-      const second = a?.phase === 'prep' && a.button !== undefined && a.t <= PLAYER.diveWindow && intent[a.button === 'hard' ? 'soft' : 'hard'];
+      const prep = a?.phase === 'prep' && a.button !== undefined ? a : null;
+      const other = prep?.button === 'hard' ? 'soft' : 'hard';
+      const second = prep !== null && prep.t <= PLAYER.diveWindow && intent[other];
       if ((both && !this.isSwinging()) || second) this.startDive(intent, ball);
       else if (!a) {
         const button = intent.hard ? 'hard' : 'soft';
         const dir = intent.shotDir ?? this.shotModifier(intent);
         const kind = chooseShot(button, dir.mx, dir.mz, this.x);
-        this.anim = { kind, side: ball.x >= this.x ? 1 : -1, phase: 'prep', t: 0, contactY: 1, button };
+        this.anim = {
+          kind, shown: kind, side: ball.x >= this.x ? 1 : -1, phase: 'prep', t: 0, contactY: 1, button,
+          held: !!intent.hold?.[button], aimed: !!intent.shotDir, late: 1,
+        };
+      } else if (prep && intent[other] && prep.held && intent.hold?.[prep.button!] && !isServe(prep.kind)) {
+        // Holding one button, press the other: a late switch to its shot, played as soon as the ball is in reach.
+        const dir = intent.shotDir ?? this.shotModifier(intent);
+        prep.kind = chooseShot(other, dir.mx, dir.mz, this.x);
+        prep.button = other;
+        prep.held = false;
+        prep.late = Math.min(prep.late ?? 1, PLAYER.switchPenalty);
+        fireNow = true;
       }
     }
     const anim = this.anim;
     if (!anim || anim.phase !== 'prep') return null;
     if (this.dive) return this.diveHitCheck(anim, ball, canHit);
+
+    const down = !!(anim.held && anim.button && intent.hold?.[anim.button]);
+    const holding = down && anim.t >= PLAYER.holdStart;
+    if (anim.held && !down) {
+      // Released: re-aim by the direction held now, and swing if we were waiting.
+      anim.held = false;
+      if (!anim.aimed && anim.button && !isServe(anim.kind)) {
+        const dir = this.shotModifier(intent);
+        const kind = chooseShot(anim.button, dir.mx, dir.mz, this.x);
+        if (kind !== anim.kind) {
+          anim.kind = kind;
+          anim.late = Math.min(anim.late ?? 1, PLAYER.holdPenalty);
+        }
+      }
+      if (anim.waited) {
+        anim.late = Math.min(anim.late ?? 1, PLAYER.holdPenalty);
+        fireNow = true;
+      }
+    }
 
     const dx = ball.x - this.x;
     const dz = ball.z - this.z;
@@ -352,23 +410,28 @@ export class Player {
     const leaving = inReach && !inBand && dx * ball.vx + dz * ball.vz > 0;
     const sweet = inBand && ball.y >= 0.12 && ball.y <= PLAYER.sweetTop;
     const overhead = inBand && ball.y > PLAYER.sweetTop;
-    const expiring = anim.t >= PLAYER.bufferTime;
+    const expiring = anim.t >= (holding ? PLAYER.holdMax : PLAYER.bufferTime);
     if (d < 2) anim.side = dx >= 0 ? 1 : -1;
+    // Holding: let the ball come; only a ball about to get past forces the swing.
+    if (holding && (sweet || overhead)) anim.waited = true;
+    const fire = holding ? leaving || (inReach && expiring) : sweet || overhead || leaving || (inReach && (expiring || fireNow));
 
-    if (sweet || overhead || leaving || (inReach && expiring)) {
+    if (fire) {
       const quality = sweet
         ? Math.max(0.6, 1 - Math.max(0, Math.abs(d - 0.62) - 0.15 - PLAYER.assistSweet * this.assist) * 1.2 - Math.max(0, ball.y - 1.0) * 0.6)
         : overhead
           ? PLAYER.overheadQuality
           : leaving
             ? PLAYER.stretchQuality
-            : 0.35;
+            : fireNow
+              ? 0.75
+              : 0.35;
       const kind = isServe(anim.kind) ? 'drive' : anim.kind;
-      this.startSwing(kind, anim.side, ball.y);
+      this.startSwing(kind, anim.side, ball.y, anim.shown);
       this.stats.shots++;
-      return { kind, quality };
+      return { kind, quality: quality * (anim.late ?? 1) };
     }
-    if (expiring) this.startSwing(anim.kind, anim.side, 1);
+    if (expiring) this.startSwing(anim.kind, anim.side, 1, anim.shown);
     return null;
   }
 
@@ -435,7 +498,9 @@ export class Player {
 /** Body yaw that squares the player up to the wall their shot is aimed at. */
 export function activeWallYaw(anim: ShotAnim): number {
   // A boast is played into the near side wall; everything else at the front wall.
-  return anim.kind === 'boast' ? anim.side * 0.45 : 0;
+  // During preparation, turn for the shot that's shown (a disguised boast stays square).
+  const kind = anim.phase === 'prep' ? (anim.shown ?? anim.kind) : anim.kind;
+  return kind === 'boast' ? anim.side * 0.45 : 0;
 }
 
 /** Push overlapping players apart (obstruction itself is judged in interference.ts). */

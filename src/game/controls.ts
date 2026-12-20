@@ -13,6 +13,8 @@ export interface PlayerIntent {
    * out: their direction keys are also their running keys.
    */
   shotDir?: { mx: number; mz: number };
+  /** Shot buttons still held down (disguise: the swing waits for the release). */
+  hold?: { hard: boolean; soft: boolean };
 }
 
 export const NO_INTENT: Readonly<PlayerIntent> = { mx: 0, mz: 0, hard: false, soft: false };
@@ -62,6 +64,10 @@ export function readIntent(input: Input, b: Bindings): PlayerIntent {
     mz,
     hard: b.hard.some((k) => input.wasPressed(k)) || input.wasPressed(`${pad}Hard`),
     soft: b.soft.some((k) => input.wasPressed(k)) || input.wasPressed(`${pad}Soft`),
+    hold: {
+      hard: b.hard.some((k) => input.isDown(k)) || input.isDown(`${pad}Hard`),
+      soft: b.soft.some((k) => input.isDown(k)) || input.isDown(`${pad}Soft`),
+    },
   };
 }
 

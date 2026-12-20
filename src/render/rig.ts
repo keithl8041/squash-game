@@ -279,11 +279,13 @@ function shotPose(inp: RigInput): Pose {
   if (!anim) return base;
 
   const set = SHOT_POSES[anim.kind];
+  // The preparation shows the shot first committed (disguise can change the real one).
+  const prep = SHOT_POSES[anim.shown ?? anim.kind].prep;
   const T = SWING_TIMELINE;
   let shot: Pose;
   let w = 1;
   if (anim.phase === 'prep') {
-    shot = set.prep;
+    shot = prep;
     w = easeOut(clamp(anim.t / T.prepIn, 0, 1));
   } else {
     // Meet the ball at the height it was actually struck.
@@ -291,7 +293,7 @@ function shotPose(inp: RigInput): Pose {
     const contact = shiftY(set.contact, dy);
     const follow = shiftY(set.follow, dy * 0.5);
     const t = anim.t;
-    if (t < T.contact) shot = lerpPose(set.prep, contact, easeIn(t / T.contact));
+    if (t < T.contact) shot = lerpPose(prep, contact, easeIn(t / T.contact));
     else if (t < T.follow) shot = lerpPose(contact, follow, easeOut((t - T.contact) / (T.follow - T.contact)));
     else {
       shot = follow;
