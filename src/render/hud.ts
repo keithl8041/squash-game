@@ -47,13 +47,19 @@ function playerPanel(ctx: CanvasRenderingContext2D, p: Player, score: number, se
   text(ctx, pct === null ? '--' : `${Math.round(pct * 100)}%`, mx + 45, 52, { size: 10, color: '#9aa4bf', weight: '600' });
 }
 
-export function drawHud(ctx: CanvasRenderingContext2D, players: Player[], match: Match, type: BallType): void {
+/** `warmth`: 0 cold .. 1 warm ball (shown as a thin bar until it's warm). */
+export function drawHud(ctx: CanvasRenderingContext2D, players: Player[], match: Match, type: BallType, warmth = 1): void {
   playerPanel(ctx, players[0], match.scores[0], match.server === 0, 14, false);
   playerPanel(ctx, players[1], match.scores[1], match.server === 1, VIEW_W - 14, true);
   roundRect(ctx, VIEW_W / 2 - 90, 10, 180, 52, 10, 'rgba(10,14,26,0.78)');
   drawBallBadge(ctx, type, VIEW_W / 2 - 58, 36, 13);
   text(ctx, type.name.toUpperCase(), VIEW_W / 2 + 14, 30, { size: 14 });
-  text(ctx, `first to ${match.pointsToWin}`, VIEW_W / 2 + 14, 48, { size: 11, color: '#9aa4bf', weight: '600' });
+  const temp = warmth >= 1 ? '' : warmth < 0.5 ? '  ·  cold ball' : '  ·  warming up';
+  text(ctx, `first to ${match.pointsToWin}${temp}`, VIEW_W / 2 + 14, 48, { size: 11, color: '#9aa4bf', weight: '600' });
+  if (warmth < 1) {
+    roundRect(ctx, VIEW_W / 2 - 70, 56, 140, 3, 1.5, 'rgba(255,255,255,0.12)');
+    roundRect(ctx, VIEW_W / 2 - 70, 56, Math.max(3, 140 * warmth), 3, 1.5, warmth < 0.5 ? '#6cc5ff' : '#ff9a3c');
+  }
 }
 
 export interface Banner {

@@ -141,7 +141,7 @@ export class VersusMode implements MatchMode {
 
   drawHud(ctx: CanvasRenderingContext2D, time: number): void {
     const { sim } = this.host;
-    drawHud(ctx, sim.players, sim.match, sim.ballType);
+    drawHud(ctx, sim.players, sim.match, sim.ballType, sim.warmth);
     if (sim.state === 'serve') this.drawServePrompt(ctx, time);
     if (this.banner) {
       drawBanner(ctx, this.banner, VIEW_H * 0.42);

@@ -254,8 +254,8 @@ Cut the ball off before it bounces, from mid-court or the T: it takes time from 
 ### DEP-003 — The nick `done`
 In `Ball.step`, a floor touch within 1.2 cm of a side wall, or a side-wall touch within 4.5 cm of the floor while dropping, is a nick: the ball rolls out dead and the event carries `nick`. On the first bounce after the front wall, the referee calls NICK for the striker. Banner "NICK!", its own sound (`nick`, in the recording list) plus applause, counted as a winner in the stats, and a 0.3× replay of the last 2.5 s. Rate in CPU matches: about 1 rally in 40 (roughly one every two matches).
 
-### DEP-004 — Ball warm-up `todo`
-Balls get livelier as a match goes on: a double yellow starts very dead and bounces more after the first few points. Small, authentic.
+### DEP-004 — Ball warm-up `done`
+`BallType.cold` is the floor bounce lost when cold (blue 0.02 … double 0.07); `MatchSim.warmth` rises over 45 s of rally play and sets the ball's restitution, which predictions share. Drills start warm. The HUD shows "cold ball" / "warming up" and a thin bar until warm.
 
 ---
 

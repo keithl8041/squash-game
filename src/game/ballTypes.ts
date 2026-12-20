@@ -34,6 +34,8 @@ export interface BallType {
   landingHint: number;
   /** 0..1 forgiveness for both players: bigger hitting zone, slide to the ball on a committed shot. */
   assist: number;
+  /** Floor bounce lost while the ball is cold; it warms up over the first rallies (`floorRestitution` is the warm value). */
+  cold: number;
   cpu: CpuSkill;
 }
 
@@ -48,6 +50,7 @@ export const BALL_TYPES: readonly BallType[] = [
     blurb: 'Big bounce, lots of time. Learn to live on the T.',
     landingHint: 1,
     assist: 1,
+    cold: 0.02,
     cpu: { reaction: 0.38, aimError: 3.4, speed: 0.76, pressJitter: 0.08, shotSense: 0.15, read: 0, posError: 0.9 },
   },
   {
@@ -60,6 +63,7 @@ export const BALL_TYPES: readonly BallType[] = [
     blurb: 'A bit quicker. Start mixing drives and drops.',
     landingHint: 0.75,
     assist: 0.8,
+    cold: 0.03,
     cpu: { reaction: 0.24, aimError: 2.6, speed: 0.86, pressJitter: 0.06, shotSense: 0.4, read: 0.3, posError: 0.6 },
   },
   {
@@ -72,6 +76,7 @@ export const BALL_TYPES: readonly BallType[] = [
     blurb: 'Club standard. Loose shots get punished.',
     landingHint: 0.4,
     assist: 0.6,
+    cold: 0.05,
     cpu: { reaction: 0.22, aimError: 1.9, speed: 0.9, pressJitter: 0.05, shotSense: 0.7, read: 0.5, posError: 0.55, disguise: 0.15 },
   },
   {
@@ -84,6 +89,7 @@ export const BALL_TYPES: readonly BallType[] = [
     blurb: 'Pro ball. Dies fast — drops are deadly.',
     landingHint: 0,
     assist: 0.4,
+    cold: 0.07,
     cpu: { reaction: 0.16, aimError: 1.35, speed: 0.96, pressJitter: 0.035, shotSense: 0.9, read: 0.75, posError: 0.4, disguise: 0.3 },
   },
 ];

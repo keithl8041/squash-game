@@ -16,6 +16,8 @@ const SERVE_PREP = 0.25;
 const POINT_PAUSE = 1.7;
 const GAME_PAUSE_EXTRA = 0.8;
 const RECOVERED_DIST = 0.6;
+/** Seconds of rally play for a cold ball to warm up fully. */
+export const WARM_UP_TIME = 45;
 
 export type SimEvent =
   | { type: 'strike'; player: number; kind: ShotKind; quality: number; speed: number; x: number; y: number; z: number }
@@ -39,6 +41,8 @@ export class MatchSim {
   /** Player who last struck the ball, or -1. */
   lastStriker = -1;
   private pendingServe: { kind: ServeKind; t: number } | null = null;
+  /** 0 = cold ball .. 1 = warm. Rises with time in rallies. */
+  warmth = 0;
   /** How long the striker has been held up by the opponent. */
   private blockT = 0;
   /**
@@ -58,6 +62,7 @@ export class MatchSim {
     private rng: Rng,
   ) {
     this.ball = new Ball(physicsFor(ballType));
+    this.applyWarmth();
     this.players = [new Player(0, names[0], colors[0]), new Player(1, names[1], colors[1])];
     for (const p of this.players) p.assist = ballType.assist;
     this.setupServe();
@@ -111,6 +116,11 @@ export class MatchSim {
       if (blocked) out.push(blocked);
     }
 
+    if (this.state === 'rally' && this.warmth < 1) {
+      this.warmth = Math.min(1, this.warmth + dt / WARM_UP_TIME);
+      this.applyWarmth();
+    }
+
     const ballEvents: BallEvent[] = [];
     this.ball.step(dt, ballEvents);
     for (const e of ballEvents) {
@@ -132,6 +142,17 @@ export class MatchSim {
       }
     }
     return out;
+  }
+
+  /** A cold ball bounces lower; predictions share the ball's physics, so they follow along. */
+  private applyWarmth(): void {
+    this.ball.phys.floorRestitution = this.ballType.floorRestitution - this.ballType.cold * (1 - this.warmth);
+  }
+
+  /** Practice: start with a warm ball. */
+  warmUp(): void {
+    this.warmth = 1;
+    this.applyWarmth();
   }
 
   /** The player due to hit is held up by the opponent: let, stroke or no let. */

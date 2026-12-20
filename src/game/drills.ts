@@ -128,6 +128,7 @@ export class DrillRunner {
   ) {
     this.rng = mulberry32(seed);
     sim.practice = true;
+    sim.warmUp();
     const p = sim.players[0];
     p.place(COURT.width / 2, COURT.shortLineZ + 0.3);
     sim.players[1].place(COURT.width - 0.3, COURT.length - 0.3);

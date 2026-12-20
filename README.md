@@ -87,6 +87,8 @@ Brushing past each other is fine. The call only comes if you're held up while he
 | Drop & Recover | 10 balls fed short. Move up, drop, get back. | +1 for each soft shot that bounces in front of 3 m, +1 for each recovery (out of 20) |
 | Ghosting | No ball. Touch each lit target, then get back to the T. | Time for 12 targets |
 
+**Ball warm-up:** like a real ball, each one starts a little dead and gets livelier over the first 45 seconds of rallies. The double yellow changes the most. The scoreboard shows "cold ball" and a thin bar until it's warm.
+
 **The nick:** very occasionally a ball lands right in the join of side wall and floor and rolls out flat. It can't be returned: an outright winner, replayed in slow motion. About one rally in 40 ends that way.
 
 **Replays:** after a point, press `R` (or Back on a pad) while the call is up to watch the last few seconds in slow motion. At the end of a match the **rally of the match**, its longest, plays back before the results; any key skips it.
