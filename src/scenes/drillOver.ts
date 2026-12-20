@@ -3,7 +3,7 @@ import { VIEW_H, VIEW_W } from '../engine/view';
 import { formatScore, loadBests, recordBest, type DrillDef } from '../game/drills';
 import { drawBackdrop } from '../render/courtRenderer';
 import { MatchScene } from './match';
-import { CONFIRM_KEYS, type App, type Scene } from './scene';
+import { BACK_KEYS, CONFIRM_KEYS, type App, type Scene } from './scene';
 import { SetupScene } from './setup';
 
 /** Drill results: the score, the best so far, and a nudge on what it measures. */
@@ -30,7 +30,7 @@ export class DrillOverScene implements Scene {
       this.app.sound.play('ui_select');
       this.app.go(new MatchScene(this.app));
     }
-    if (this.app.input.wasPressed('Escape')) {
+    if (this.app.input.wasPressed(...BACK_KEYS)) {
       this.app.sound.play('ui_back');
       this.app.go(new SetupScene(this.app));
     }

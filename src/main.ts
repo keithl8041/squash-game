@@ -42,6 +42,7 @@ scene = new TitleScene(app);
 
 startLoop(
   (dt) => {
+    input.pollPads();
     if (input.wasPressed('KeyM')) sound.toggleMute();
     scene.update(dt);
     input.endStep();

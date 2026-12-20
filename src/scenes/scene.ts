@@ -24,6 +24,11 @@ export interface App {
   go(scene: Scene): void;
 }
 
-export const CONFIRM_KEYS = ['Enter', 'Space', 'NumpadEnter'];
+export const CONFIRM_KEYS = ['Enter', 'Space', 'NumpadEnter', 'PadA', 'PadStart'];
+export const BACK_KEYS = ['Escape', 'PadB'];
+export const UP_KEYS = ['ArrowUp', 'KeyW', 'PadUp'];
+export const DOWN_KEYS = ['ArrowDown', 'KeyS', 'PadDown'];
+export const LEFT_KEYS = ['ArrowLeft', 'KeyA', 'PadLeft'];
+export const RIGHT_KEYS = ['ArrowRight', 'KeyD', 'PadRight'];
 
 export const PLAYER_COLORS = ['#3d8bff', '#ff7a2f'] as const;

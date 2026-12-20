@@ -82,12 +82,12 @@ export class MatchScene implements Scene {
   update(dt: number): void {
     const inp = this.app.input;
     this.time += dt;
-    if (inp.wasPressed('Escape', 'KeyP')) {
+    if (inp.wasPressed('Escape', 'KeyP', 'PadStart')) {
       this.paused = !this.paused;
       this.app.sound.play(this.paused ? 'ui_back' : 'ui_select');
     }
     if (this.paused) {
-      if (inp.wasPressed('KeyQ')) this.app.go(new SetupScene(this.app));
+      if (inp.wasPressed('KeyQ', 'PadBack')) this.app.go(new SetupScene(this.app));
       return;
     }
     this.effects.update(dt);
@@ -259,6 +259,9 @@ export class MatchScene implements Scene {
     text(ctx, `${server.name} to serve`, VIEW_W / 2, 92, { size: 18, color: server.color, shadow: true, alpha: a });
     const opts = `${keysLabel(b.soft)} lob (safe)   ·   ${keysLabel(b.hard)} hard (risky)   ·   ${keyLabel(b.down)} + either: corner (tricky)`;
     text(ctx, opts, VIEW_W / 2, 118, { size: 15, color: '#fff', shadow: true, weight: '600' });
+    if (this.app.input.padConnected(b.pad)) {
+      text(ctx, 'Gamepad:  B/○ lob   ·   A/✕ hard   ·   stick down + either: corner', VIEW_W / 2, 140, { size: 13, color: '#dfe4f2', shadow: true, weight: '600' });
+    }
   }
 
   private drawPause(ctx: CanvasRenderingContext2D): void {
@@ -266,6 +269,6 @@ export class MatchScene implements Scene {
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
     roundRect(ctx, VIEW_W / 2 - 220, VIEW_H / 2 - 90, 440, 180, 16, 'rgba(18,24,42,0.95)', '#5be49b');
     text(ctx, 'PAUSED', VIEW_W / 2, VIEW_H / 2 - 35, { size: 42, weight: '900' });
-    text(ctx, `ESC resume  ·  Q quit to setup  ·  M sound ${this.app.sound.muted ? 'off' : 'on'}`, VIEW_W / 2, VIEW_H / 2 + 30, { size: 18, color: '#b8c0d6', weight: '600' });
+    text(ctx, `ESC / Start resume  ·  Q / Back quit  ·  M sound ${this.app.sound.muted ? 'off' : 'on'}`, VIEW_W / 2, VIEW_H / 2 + 30, { size: 18, color: '#b8c0d6', weight: '600' });
   }
 }

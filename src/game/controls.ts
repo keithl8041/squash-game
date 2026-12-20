@@ -25,20 +25,32 @@ export interface Bindings {
   /** Shot keys: the first is the main one, the rest are alternatives. */
   hard: readonly string[];
   soft: readonly string[];
+  /** Gamepad slot for this player (first connected pad is 0). */
+  pad: number;
 }
 
 export const BINDINGS: readonly [Bindings, Bindings] = [
-  { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', hard: ['Comma'], soft: ['Period'] },
-  { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', hard: ['Digit1', 'KeyF'], soft: ['Digit2', 'KeyG'] },
+  { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', hard: ['Comma'], soft: ['Period'], pad: 0 },
+  { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', hard: ['Digit1', 'KeyF'], soft: ['Digit2', 'KeyG'], pad: 1 },
 ];
 
 export function readIntent(input: Input, b: Bindings): PlayerIntent {
-  const axis = (neg: string, pos: string) => (input.isDown(pos) ? 1 : 0) - (input.isDown(neg) ? 1 : 0);
+  const pad = `Pad${b.pad}`;
+  const held = (key: string, dpad: string) => input.isDown(key) || input.isDown(pad + dpad);
+  const axis = (neg: boolean, pos: boolean) => (pos ? 1 : 0) - (neg ? 1 : 0);
+  let mx = axis(held(b.left, 'Left'), held(b.right, 'Right'));
+  let mz = axis(held(b.up, 'Up'), held(b.down, 'Down'));
+  // The stick wins when it's pushed (it's analog: a gentle push walks).
+  const stick = input.padStick(b.pad);
+  if (stick && (stick.x !== 0 || stick.y !== 0)) {
+    mx = stick.x;
+    mz = stick.y;
+  }
   return {
-    mx: axis(b.left, b.right),
-    mz: axis(b.up, b.down),
-    hard: b.hard.some((k) => input.wasPressed(k)),
-    soft: b.soft.some((k) => input.wasPressed(k)),
+    mx,
+    mz,
+    hard: b.hard.some((k) => input.wasPressed(k)) || input.wasPressed(`${pad}Hard`),
+    soft: b.soft.some((k) => input.wasPressed(k)) || input.wasPressed(`${pad}Soft`),
   };
 }
 

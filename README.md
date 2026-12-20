@@ -20,6 +20,17 @@ npm run build    # static site in dist/ (for Cloudflare Pages)
 | Soft shot | `>` | `2` (or `G`) |
 | Dive | `<`+`>` | `1`+`2` (or `F`+`G`) |
 
+**Gamepads:** plug in a pad and press a button. The first pad is Player 1, the second Player 2, and keyboards keep working alongside.
+
+| | Gamepad |
+|---|---|
+| Move | Left stick (analog: a gentle push walks) or d-pad |
+| Hard shot | A / ✕ (also X / □, RB) |
+| Soft shot | B / ○ (also Y / △, LB) |
+| Dive | Hard + soft together |
+| Menus | Stick or d-pad, A / ✕ to pick, B / ○ back |
+| Pause | Start; Back / Select quits from the pause screen |
+
 Hold a direction as you hit:
 
 | | Neutral | Toward far side | Back | Back + far side |

@@ -10,7 +10,7 @@ import { COURT } from '../game/court';
 import { drawBackdrop } from '../render/courtRenderer';
 import { drawBallBadge, tControlPct } from '../render/hud';
 import { MatchScene } from './match';
-import { CONFIRM_KEYS, type App, type Scene } from './scene';
+import { BACK_KEYS, CONFIRM_KEYS, type App, type Scene } from './scene';
 import { SetupScene } from './setup';
 
 export class GameOverScene implements Scene {
@@ -57,7 +57,7 @@ export class GameOverScene implements Scene {
       this.app.sound.play('ui_select');
       this.app.go(new MatchScene(this.app));
     }
-    if (this.app.input.wasPressed('Escape')) {
+    if (this.app.input.wasPressed(...BACK_KEYS)) {
       this.app.sound.play('ui_back');
       this.app.go(new SetupScene(this.app));
     }

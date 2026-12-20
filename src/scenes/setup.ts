@@ -7,7 +7,7 @@ import { LADDER, isUnlocked, loadProgress, type LadderProgress } from '../game/l
 import { drawBackdrop } from '../render/courtRenderer';
 import { drawBallBadge } from '../render/hud';
 import { MatchScene } from './match';
-import { CONFIRM_KEYS, PLAYER_COLORS, type App, type GameMode, type Scene } from './scene';
+import { BACK_KEYS, CONFIRM_KEYS, DOWN_KEYS, LEFT_KEYS, PLAYER_COLORS, RIGHT_KEYS, UP_KEYS, type App, type GameMode, type Scene } from './scene';
 import { TitleScene } from './title';
 
 type Row = 'mode' | 'ball' | 'drill';
@@ -34,9 +34,9 @@ export class SetupScene implements Scene {
     const inp = this.app.input;
     const s = this.app.settings;
     const rows = this.rows();
-    if (inp.wasPressed('ArrowUp', 'KeyW')) this.row = (this.row + rows.length - 1) % rows.length;
-    if (inp.wasPressed('ArrowDown', 'KeyS')) this.row = (this.row + 1) % rows.length;
-    const dir = (inp.wasPressed('ArrowRight', 'KeyD') ? 1 : 0) - (inp.wasPressed('ArrowLeft', 'KeyA') ? 1 : 0);
+    if (inp.wasPressed(...UP_KEYS)) this.row = (this.row + rows.length - 1) % rows.length;
+    if (inp.wasPressed(...DOWN_KEYS)) this.row = (this.row + 1) % rows.length;
+    const dir = (inp.wasPressed(...RIGHT_KEYS) ? 1 : 0) - (inp.wasPressed(...LEFT_KEYS) ? 1 : 0);
     if (dir !== 0) {
       const row = rows[this.row];
       if (row === 'mode') {
@@ -49,12 +49,12 @@ export class SetupScene implements Scene {
         s.rung = (s.rung + dir + open) % open;
       } else s.ballIndex = (s.ballIndex + dir + BALL_TYPES.length) % BALL_TYPES.length;
     }
-    if (inp.wasPressed('ArrowUp', 'KeyW', 'ArrowDown', 'KeyS') || dir !== 0) this.app.sound.play('ui_move');
+    if (inp.wasPressed(...UP_KEYS, ...DOWN_KEYS) || dir !== 0) this.app.sound.play('ui_move');
     if (inp.wasPressed(...CONFIRM_KEYS)) {
       this.app.sound.play('ui_select');
       this.app.go(new MatchScene(this.app));
     }
-    if (inp.wasPressed('Escape')) {
+    if (inp.wasPressed(...BACK_KEYS)) {
       this.app.sound.play('ui_back');
       this.app.go(new TitleScene(this.app));
     }
@@ -174,10 +174,16 @@ export class SetupScene implements Scene {
       ['Dive (both)', diveLabel(b)],
     ];
     rows.forEach(([label, key], i) => {
-      const ry = y + 76 + i * 46;
+      const ry = y + 72 + i * 42;
       text(ctx, label, x + 24, ry, { size: 16, align: 'left', color: '#b8c0d6', weight: '500' });
       roundRect(ctx, x + 250, ry - 18, 116, 36, 8, 'rgba(255,255,255,0.1)');
       text(ctx, key, x + 308, ry, { size: 18 });
+    });
+    const pad = this.app.input.padConnected(b.pad);
+    text(ctx, pad ? 'Gamepad connected:  A/✕ hard  ·  B/○ soft  ·  stick moves' : 'Gamepad? Plug one in and press a button.', x + 195, y + 234, {
+      size: 13,
+      color: pad ? '#5be49b' : '#9aa4bf',
+      weight: '600',
     });
   }
 }

@@ -2,15 +2,47 @@ const PREVENT_DEFAULT = new Set([
   'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab',
 ]);
 
+/** The bits of a browser Gamepad we read (standard mapping). */
+export interface PadState {
+  buttons: readonly { pressed: boolean }[];
+  axes: readonly number[];
+}
+
+/** Standard-mapping buttons: A/✕ 0, B/○ 1, X/□ 2, Y/△ 3, LB 4, RB 5, Back 8, Start 9, d-pad 12–15. */
+const PAD_BUTTONS: Record<string, number[]> = {
+  Hard: [0, 2, 5],
+  Soft: [1, 3, 4],
+  Up: [12],
+  Down: [13],
+  Left: [14],
+  Right: [15],
+  Start: [9],
+  Back: [8],
+};
+/** Stick movement below this is ignored. */
+export const STICK_DEADZONE = 0.25;
+/** Stick past this counts as a menu direction press. */
+const STICK_MENU = 0.6;
+
+function readPads(): (PadState | null)[] {
+  if (typeof navigator === 'undefined' || !navigator.getGamepads) return [];
+  return [...navigator.getGamepads()];
+}
+
 /**
  * Keyboard state by `KeyboardEvent.code` (layout-independent physical keys).
  * `wasPressed` is true until the end of the next simulation step.
+ *
+ * Gamepads show up as virtual codes: per player slot (`Pad0Hard`, `Pad1Up`…,
+ * first connected pad is slot 0) and for menus from any pad (`PadA`, `PadB`,
+ * `PadUp`…, `PadStart`, `PadBack`).
  */
 export class Input {
   private down = new Set<string>();
   private pressed = new Set<string>();
+  private sticks: ({ x: number; y: number } | null)[] = [null, null];
 
-  constructor(target: Window) {
+  constructor(target: Pick<Window, 'addEventListener'>) {
     target.addEventListener('keydown', (e) => {
       if (PREVENT_DEFAULT.has(e.code)) e.preventDefault();
       if (!e.repeat) this.pressed.add(e.code);
@@ -28,6 +60,54 @@ export class Input {
 
   wasPressed(...codes: string[]): boolean {
     return codes.some((c) => this.pressed.has(c));
+  }
+
+  /** Is a gamepad connected for this player slot? */
+  padConnected(slot: number): boolean {
+    return this.sticks[slot] !== null;
+  }
+
+  /** Left stick for this player slot (x right, y toward the back), deadzone applied; null if none. */
+  padStick(slot: number): { x: number; y: number } | null {
+    return this.sticks[slot];
+  }
+
+  /** Read gamepads (call once per step, before the scene reads input). */
+  pollPads(pads: readonly (PadState | null)[] = readPads()): void {
+    const connected = pads.filter((p): p is PadState => !!p);
+    const menu: Record<string, boolean> = { A: false, B: false, Up: false, Down: false, Left: false, Right: false, Start: false, Back: false };
+    for (let slot = 0; slot < 2; slot++) {
+      const pad = connected[slot];
+      if (!pad) {
+        this.sticks[slot] = null;
+        for (const name of Object.keys(PAD_BUTTONS)) this.setPad(`Pad${slot}${name}`, false);
+        continue;
+      }
+      const ax = pad.axes[0] ?? 0;
+      const ay = pad.axes[1] ?? 0;
+      const mag = Math.hypot(ax, ay);
+      const k = mag > STICK_DEADZONE ? Math.min(1, (mag - STICK_DEADZONE) / (1 - STICK_DEADZONE)) / mag : 0;
+      this.sticks[slot] = { x: ax * k, y: ay * k };
+      for (const [name, idx] of Object.entries(PAD_BUTTONS)) {
+        const on = idx.some((i) => pad.buttons[i]?.pressed);
+        this.setPad(`Pad${slot}${name}`, on);
+        if (name in menu) menu[name] ||= on;
+      }
+      menu.A ||= !!pad.buttons[0]?.pressed;
+      menu.B ||= !!pad.buttons[1]?.pressed;
+      menu.Up ||= ay < -STICK_MENU;
+      menu.Down ||= ay > STICK_MENU;
+      menu.Left ||= ax < -STICK_MENU;
+      menu.Right ||= ax > STICK_MENU;
+    }
+    for (const [name, on] of Object.entries(menu)) this.setPad(`Pad${name}`, on);
+  }
+
+  private setPad(code: string, on: boolean): void {
+    if (on && !this.down.has(code)) {
+      this.pressed.add(code);
+      this.down.add(code);
+    } else if (!on) this.down.delete(code);
   }
 
   endStep(): void {

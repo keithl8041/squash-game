@@ -199,6 +199,9 @@ A fourth setup mode with three drills (`src/game/drills.ts`): Length & Recover, 
 ### STA-001 — Post-match stats `done`
 `MatchStats` (`src/game/stats.ts`) builds the breakdown from sim events: winners (opponent NOT UP) and errors (TIN, OUT, DOWN, FAULT) by the shot that caused them, rally count, average and longest rally, and where each player's shots first bounced. The game-over screen shows it per player, with a top-down landing map.
 
+### PAD-001 — Gamepad support `done`
+`Input.pollPads()` reads the Gamepad API each step and turns pads into virtual codes: per player slot (`Pad0Hard`, `Pad1Up`…) and for menus from any pad (`PadA`, `PadB`, `PadUp`…, `PadStart`, `PadBack`). The first connected pad is player 1 and the second player 2. The left stick is analog with a 0.25 deadzone, so a gentle push walks. The setup screen shows whether each player's pad is connected, and the serve prompt adds pad labels. Tested with fake pads (`tests/input.test.ts`) and a stubbed `navigator.getGamepads` in Chrome, not yet with a real pad. A pad also sidesteps keyboard ghosting (CTL-005).
+
 ### SFX-001 — Sound engine + placeholders `done`
 Built on the browser's Web Audio API: one shared court reverb, panning and distance by court position, loudness and pitch from shot and ball speed, and a deader sound for harder balls. Every sound in `src/audio/sounds.ts` has a synthesised placeholder. Referee calls use the browser's speech voice until recorded. Triggers cover racket strikes, wall/floor/tin contacts, squeaks on hard stops, the split-step, whiffs, dive thuds, calls, point stings, applause after long rallies, and menus. `M` mutes.
 
@@ -250,7 +253,6 @@ Measure rally pace against real latency. Compare input delay + lockstep, rollbac
 ## Later / ideas
 
 - **SND-001** Sound: thwack, tin clang, squeak, crowd murmur (WebAudio) `later`
-- **PAD-001** Gamepad support (Gamepad API) `later`
 - **RUL-005** Full serve rules (landing in the back quarter, foot faults) `later`
 - **MOB-001** Touch controls for mobile `later`
 - **TUT-001** Interactive tutorial: movement, the T, each shot `later`
