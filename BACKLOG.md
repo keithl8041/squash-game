@@ -267,8 +267,8 @@ In `Ball.step`, a floor touch within 1.2 cm of a side wall, or a side-wall touch
 ### SET-002 — Settings screen `done`
 `src/game/options.ts` + `src/scenes/settings.ts`, from the title or setup screen (`O`). Volume (0–100%); landing ring by ball/always/off; assist by ball/off (human players only; the CPU keeps its tuning); one game, best of 3 or best of 5; point-a-rally to 11 or English to 9 (only the server scores, hand-out otherwise, 8-all goes to 10). `Match` handles both scorings and keeps each game's score; the HUD shows games and the scoring, banners say "Hand out" and "Game to …", and the results show the games. Saved in `localStorage` with validation.
 
-### TUT-002 — First-run tutorial `todo`
-60 seconds on the very first launch: move, hit, back to the T, and lets. The drills teach skills; nothing teaches the controls yet. Replaces TUT-001.
+### TUT-002 — First-run tutorial `done`
+`TutorialRunner` (`src/game/tutorial.ts`, DOM-free) on a practice sim, shown by `TutorialMode`. Six steps: run to a ring, back to the T, a hard shot, a soft shot, hit and recover within 2.5 s, then a closing card on clearing and directions. A wrong button or a miss gets a nudge and another feed. It starts on the first Enter on the title, or `T`; it's marked seen as soon as it starts, so skipping doesn't nag (blocked storage counts as seen). The instructions use the player's real keys, pad included. A scripted pupil gets through every step in `tests/tutorial.test.ts`. Not yet seen in a browser.
 
 ---
 

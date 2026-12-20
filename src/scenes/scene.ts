@@ -2,7 +2,8 @@ import type { SoundEngine } from '../audio/engine';
 import type { Input } from '../engine/input';
 import type { Options } from '../game/options';
 
-export type GameMode = '1p' | 'ladder' | '2p' | 'drills';
+/** 'tutorial' isn't on the setup screen: the title starts it. */
+export type GameMode = '1p' | 'ladder' | '2p' | 'drills' | 'tutorial';
 
 export interface Settings {
   mode: GameMode;

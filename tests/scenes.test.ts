@@ -145,6 +145,11 @@ describe('match scene, every mode, headless', () => {
     a.scene!.render(stubContext(), 0);
   });
 
+  it('tutorial: runs and draws, waiting for the player', () => {
+    const s = runScene(app('tutorial'), 10);
+    expect(s.controllers.map((c) => c.kind)).toEqual(['human', 'idle']);
+  });
+
   it('a full match ends on the results screen, which draws', () => {
     const a = app('1p');
     // Player 1 only ever serves, so the CPU wins the match.

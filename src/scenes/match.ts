@@ -7,6 +7,7 @@ import type { BallEvent } from '../game/ball';
 import { CpuControl, HumanControl, IdleControl, stepWith, type Controller } from '../game/controllers';
 import { distToT } from '../game/court';
 import { DRILLS, DrillRunner } from '../game/drills';
+import { TutorialRunner } from '../game/tutorial';
 import { LADDER, rungSkill } from '../game/ladder';
 import { Match } from '../game/match';
 import { ReplayPlayer, type Clip } from '../game/replay';
@@ -21,6 +22,7 @@ import { MatchAudio } from './matchAudio';
 import type { MatchMode, ModeHost } from './matchMode';
 import { BACK_KEYS, CONFIRM_KEYS, PLAYER_COLORS, type App, type Scene } from './scene';
 import { SetupScene } from './setup';
+import { TutorialMode } from './tutorialMode';
 import { REPLAY_KEYS, VersusMode } from './versusMode';
 
 const TRAIL_LEN = 10;
@@ -30,7 +32,8 @@ const LANDING_HINT_MIN_Y = 1.8;
 interface Setup {
   sim: MatchSim;
   controllers: [Controller, Controller];
-  drill: DrillRunner | null;
+  drill?: DrillRunner;
+  tutorial?: TutorialRunner;
 }
 
 /** Builds the sim and decides who controls each player, from the setup screen's choices. */
@@ -39,27 +42,33 @@ function setUp(app: App, rng: Rng): Setup {
   const rung = s.mode === 'ladder' ? LADDER[s.rung] : null;
   const ballType = BALL_TYPES[rung ? rung.ballIndex : s.ballIndex];
   const skill = rung ? rungSkill(rung) : ballType.cpu;
-  const names: [string, string] = ['PLAYER 1', s.mode === 'drills' ? 'FEEDER' : s.mode === '2p' ? 'PLAYER 2' : rung ? rung.short : 'CPU'];
+  const solo = s.mode === 'drills' || s.mode === 'tutorial';
+  const names: [string, string] = ['PLAYER 1', solo ? 'FEEDER' : s.mode === '2p' ? 'PLAYER 2' : rung ? rung.short : 'CPU'];
   const o = app.options;
   const match = new Match(o.gamesToWin, o.scoring);
-  const sim = new MatchSim(ballType, names, PLAYER_COLORS, [1, s.mode === '2p' || s.mode === 'drills' ? 1 : skill.aimError], rng, match);
+  const sim = new MatchSim(ballType, names, PLAYER_COLORS, [1, s.mode === '2p' || solo ? 1 : skill.aimError], rng, match);
   const humansOff = (controllers: [Controller, Controller]) => {
     // Assist off: no help for the human players (a CPU keeps its tuning).
     if (o.assist === 'off') controllers.forEach((c, i) => c.kind === 'human' && (sim.players[i].assist = 0));
     return controllers;
   };
 
+  if (s.mode === 'tutorial') {
+    const human = new HumanControl(app.input, 0, false, 'P1');
+    const tutorial = new TutorialRunner(sim, () => human.bindings());
+    return { sim, controllers: humansOff([human, new IdleControl()]), tutorial };
+  }
   if (s.mode === 'drills') {
     const drill = new DrillRunner(DRILLS[s.drill], sim, Date.now() & 0xffff);
     return { sim, controllers: humansOff([new HumanControl(app.input, 0, false, 'P1'), new IdleControl()]), drill };
   }
   if (s.mode === '2p') {
-    return { sim, controllers: humansOff([new HumanControl(app.input, 0, true, 'P1'), new HumanControl(app.input, 1, true, 'P2')]), drill: null };
+    return { sim, controllers: humansOff([new HumanControl(app.input, 0, true, 'P1'), new HumanControl(app.input, 1, true, 'P2')]) };
   }
   // `?demo`: the CPU plays player 1 too (for watching on a phone).
   const demo = typeof location !== 'undefined' && new URLSearchParams(location.search).has('demo');
   const p1 = demo ? new CpuControl(sim, 0, BALL_TYPES[3].cpu, rng, undefined, 'P1') : new HumanControl(app.input, 0, false, 'P1');
-  return { sim, controllers: humansOff([p1, new CpuControl(sim, 1, skill, rng, rung?.style)]), drill: null };
+  return { sim, controllers: humansOff([p1, new CpuControl(sim, 1, skill, rng, rung?.style)]) };
 }
 
 /** Steps the sim, draws the court and handles pause; the mode owns the rules around it. */
@@ -78,11 +87,11 @@ export class MatchScene implements Scene, ModeHost {
   private replaying: { player: ReplayPlayer; onDone?: () => void } | null = null;
 
   constructor(readonly app: App) {
-    const { sim, controllers, drill } = setUp(app, mulberry32(Date.now() & 0xffffffff));
+    const { sim, controllers, drill, tutorial } = setUp(app, mulberry32(Date.now() & 0xffffffff));
     this.sim = sim;
     this.controllers = controllers;
     this.audio = new MatchAudio(app.sound, sim.ballType);
-    this.mode = drill ? new DrillMode(this, drill) : new VersusMode(this);
+    this.mode = drill ? new DrillMode(this, drill) : tutorial ? new TutorialMode(this, tutorial) : new VersusMode(this);
     this.cam.fit(VIEW_W, VIEW_H, { top: 78, bottom: 14, side: 40 });
   }
 

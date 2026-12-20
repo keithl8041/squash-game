@@ -98,6 +98,8 @@ Brushing past each other is fine. The call only comes if you're held up while he
 
 **After a match** the results screen shows each player's T control, winners and errors, their best and costliest shot, rally lengths, and a small map of where each player's shots bounced.
 
+**Tutorial:** the first time you press Enter on the title, a one-minute tutorial runs: move, back to the T, a hard shot, a soft shot, then hit and recover. Press `T` on the title to play it again, or Esc then Q to skip it.
+
 **Settings** (`O` on the title or setup screen, or Back on a pad from the title): volume; the landing ring by ball, always or off; assist by ball or off, so a good player can turn the help off even on blue; one game, best of 3 or best of 5; and point-a-rally to 11 or traditional **English scoring** to 9, where only the server scores and at 8-all the game goes to 10. Saved in your browser.
 
 `Esc` pauses the game; `Q` from the pause screen quits to setup. `M` toggles sound.

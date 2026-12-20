@@ -18,6 +18,7 @@ const MODE_LABEL: Record<GameMode, string> = {
   ladder: 'CLUB LADDER',
   '2p': '2 PLAYERS (same keyboard)',
   drills: 'COACHING DRILLS',
+  tutorial: 'TUTORIAL',
 };
 const ROW_Y = [140, 230, 320];
 
@@ -28,6 +29,8 @@ export class SetupScene implements Scene {
 
   constructor(private app: App) {
     const s = app.settings;
+    // Back from the tutorial (finished or quit from the pause screen).
+    if (s.mode === 'tutorial') s.mode = '1p';
     if (!isUnlocked(this.progress, s.rung)) s.rung = Math.min(this.progress.beaten, LADDER.length - 1);
   }
 
