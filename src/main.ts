@@ -40,6 +40,11 @@ const app: App = {
 };
 scene = new TitleScene(app);
 
+// Offline play once loaded (production builds only; dev uses Vite's live reload).
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+}
+
 startLoop(
   (dt) => {
     input.pollPads();

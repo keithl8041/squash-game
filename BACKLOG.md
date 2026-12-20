@@ -225,9 +225,9 @@ Hold the shot button to delay the swing out of a neutral preparation. Rewards re
 
 ## Epic: Release
 
-### REL-001 — Cloudflare Pages deploy `todo`
-Static `dist/` output; Pages project connected to the repo (or `wrangler pages deploy dist`). Preview deploys per branch.
-**Needs from Keith:** Cloudflare account, and a GitHub remote if using git-connected deploys.
+### REL-001 — Cloudflare Pages deploy `ready`
+`wrangler.toml` (Pages project `back-to-the-t`, output `dist`), and `npm run deploy`. A GitHub Action runs tests, builds and deploys on pushes to `main`. `public/` adds an SVG favicon, a web manifest (installable, landscape, fullscreen), an offline service worker (network-first page, cache-first hashed assets) and `_headers` (immutable assets, `sw.js` uncached). Production builds (`npm run deploy` and the Action) use `VITE_TIN=plain`: no club branding on the tin; it stays for local play.
+**Needs from Keith:** `npx wrangler login`, then the first `npm run deploy`. For the Action, the two repository secrets.
 
 ---
 

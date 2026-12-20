@@ -1,0 +1,4 @@
+# Cloudflare Pages project. Deploy with `npm run deploy` (after `npx wrangler login`).
+name = "back-to-the-t"
+pages_build_output_dir = "dist"
+compatibility_date = "2026-12-01"

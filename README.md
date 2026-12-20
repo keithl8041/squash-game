@@ -11,6 +11,21 @@ npm test         # physics, shot solver, rules, full CPU-vs-CPU matches
 npm run build    # static site in dist/ (for Cloudflare Pages)
 ```
 
+## Deploy (Cloudflare Pages)
+
+One-off from your machine:
+
+```bash
+npx wrangler login       # once: opens Cloudflare in the browser
+npm run deploy           # builds (plain red tin), then uploads dist/ to the "back-to-the-t" Pages project
+```
+
+The club-branded tin is for local play only (`npm run dev` / `npm run build`); deploys always use the plain one.
+
+The first deploy creates the project and prints its `*.pages.dev` link. Or deploy on every push to `main` with the GitHub Action in `.github/workflows/deploy.yml`: add repository secrets `CLOUDFLARE_API_TOKEN` (a token with *Cloudflare Pages: Edit*) and `CLOUDFLARE_ACCOUNT_ID`.
+
+The site works offline once loaded, and can be added to a phone or desktop home screen.
+
 ## Controls
 
 | | Player 1 | Player 2 |

@@ -1,0 +1,11 @@
+{
+  "name": "Back to the T",
+  "short_name": "Back to the T",
+  "description": "Arcade squash. Play your shot, then get back to the T.",
+  "start_url": "/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0b0f1a",
+  "theme_color": "#0b0f1a",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

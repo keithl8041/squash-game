@@ -5,7 +5,11 @@ import { COURT, T_POS, T_RADIUS } from '../game/court';
 const LINE_RED = '#c8102e';
 const LINE_W = 0.05;
 
-/** The tin wears Dulwich Squash Club colours (an in-joke for the home club). */
+/**
+ * The tin wears Dulwich Squash Club colours (an in-joke for the home club).
+ * Local play only: production deploys build with `VITE_TIN=plain` (a plain red tin).
+ */
+const CLUB_TIN = import.meta.env.VITE_TIN !== 'plain';
 const TIN_PLUM = '#54264f';
 const TIN_YELLOW = '#ffc407';
 /** Optional logo for the tin: drop a PNG/SVG named tin-logo.* next to this file. */
@@ -128,6 +132,11 @@ function floorLine(ctx: CanvasRenderingContext2D, cam: Camera, x1: number, z1: n
 function drawTin(ctx: CanvasRenderingContext2D, cam: Camera): void {
   const { width: W, tin } = COURT;
   const P = (x: number, y: number): Pt => cam.project(x, y, 0.001);
+  if (!CLUB_TIN) {
+    poly(ctx, [P(0, 0), P(W, 0), P(W, tin), P(0, tin)], '#9e2a24');
+    wallLine(ctx, cam, tin, '#6d1612');
+    return;
+  }
   poly(ctx, [P(0, 0), P(W, 0), P(W, tin), P(0, tin)], TIN_PLUM);
   // Yellow trim just under the red tin line.
   const trim = tin - LINE_W / 2;
