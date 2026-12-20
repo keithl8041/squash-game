@@ -220,8 +220,53 @@ Per `ART_BRIEF.md`: Quaternius model → Mixamo rig → keyed shot clips (8 shot
 ### ART-008 — Integrate player art `todo`
 Route A: three.js layer that shares the camera, plays glTF clips driven by `Player.anim` and blends by the same timeline. Route B: sprite atlas loader, picking elevation and facing.
 
-### ART-009 — Disguise / hold mechanic `later`
-Hold the shot button to delay the swing out of a neutral preparation. Rewards reading and disguise.
+### ART-009 — Disguise / hold mechanic `moved`
+Now DEP-001.
+
+## Epic: Tech debt (do before new features)
+
+### TD-001 — Code review of the 2026-12-20 batch `todo`
+Lets and strokes, ladder, drills, stats, gamepads, deploy and phone aids all landed in one day. Review them for correctness bugs and cleanups before club mates find them.
+
+### TD-002 — Split the match scene `todo`
+`src/scenes/match.ts` runs matches, drills and the `?demo` CPU, with mode checks scattered through `update` and `render`. Pull the drill handling and the input sources (keyboard/pad/CPU per player) out so each mode is one small piece and the scene just steps, draws and routes events.
+
+### TD-003 — One place for "who controls each player" `todo`
+Player control is decided in several spots (CPU, demo CPU, drill feeder, keyboard + pad via `bindingsFor`). A single per-player controller list built once per match removes the special cases.
+
+### TD-004 — Shared headless match runner for tests `todo`
+`difficulty`, `stats`, `interference` and `drills` tests each hand-roll the same CPU-vs-CPU loop. One helper keeps them honest and short.
+
+---
+
+## Epic: Depth
+
+### DEP-001 — Disguise and holding the shot `todo`
+At club level a big part of squash is deception. Hold the button to keep a neutral preparation and delay the swing; release, or press the other button, to commit late. A late change costs a little accuracy. The opponent's read (the CPU's `read` skill and the human's eyes) then works on the visible preparation, not the real shot. Supersedes ART-009.
+
+### DEP-002 — Deliberate volleys `todo`
+Cut the ball off before it bounces, from mid-court or the T: it takes time from the opponent, but the error is higher. Rewards being on the T and taking the ball early.
+
+### DEP-003 — The nick `todo`
+A ball that lands exactly in the join of side wall and floor rolls flat and can't be returned. Rare outright winner, with its own sound, a slow-motion moment and a "NICK!" call.
+
+### DEP-004 — Ball warm-up `todo`
+Balls get livelier as a match goes on: a double yellow starts very dead and bounces more after the first few points. Small, authentic.
+
+---
+
+## Epic: Sharing & polish
+
+### SHR-001 — Instant replays `todo`
+The sim is deterministic: record each rally's inputs and RNG seed, and re-run it. Show the best rally on the results screen, and a slow-motion replay of a winner.
+
+### SET-002 — Settings screen `todo`
+Volume; landing ring on/off; assist strength (so good players can turn help off on blue); match length (1 game, best of 3, best of 5); traditional English scoring (hand-in/hand-out, to 9). Saved in `localStorage`.
+
+### TUT-002 — First-run tutorial `todo`
+60 seconds on the very first launch: move, hit, back to the T, and lets. The drills teach skills; nothing teaches the controls yet. Replaces TUT-001.
+
+---
 
 ## Epic: Release
 
@@ -252,8 +297,6 @@ Measure rally pace against real latency. Compare input delay + lockstep, rollbac
 
 ## Later / ideas
 
-- **SND-001** Sound: thwack, tin clang, squeak, crowd murmur (WebAudio) `later`
 - **RUL-005** Full serve rules (landing in the back quarter, foot faults) `later`
 - **MOB-001** Touch controls for mobile `later`
-- **TUT-001** Interactive tutorial: movement, the T, each shot `later`
 - **SET-001** Key rebinding UI `later`
