@@ -95,6 +95,8 @@ Brushing past each other is fine. The call only comes if you're held up while he
 
 **After a match** the results screen shows each player's T control, winners and errors, their best and costliest shot, rally lengths, and a small map of where each player's shots bounced.
 
+**Settings** (`O` on the title or setup screen, or Back on a pad from the title): volume; the landing ring by ball, always or off; assist by ball or off, so a good player can turn the help off even on blue; one game, best of 3 or best of 5; and point-a-rally to 11 or traditional **English scoring** to 9, where only the server scores and at 8-all the game goes to 10. Saved in your browser.
+
 `Esc` pauses the game; `Q` from the pause screen quits to setup. `M` toggles sound.
 
 **Sound:** every sound is a synthesised placeholder until a recording replaces it. [SOUND_BRIEF.md](SOUND_BRIEF.md) is the recording list: drop files named after each sound's id into `src/audio/sfx/` and they're used automatically.

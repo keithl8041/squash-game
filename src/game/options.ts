@@ -1,0 +1,101 @@
+import type { Scoring } from './match';
+
+/** Player preferences from the settings screen, saved in the browser. */
+export interface Options {
+  /** 0..10 */
+  volume: number;
+  /** Where-it-lands ring: per ball level, always, or never. */
+  landing: 'auto' | 'always' | 'off';
+  /** Help for human players (bigger hitting zone, slide to the ball): per ball level, or off. */
+  assist: 'auto' | 'off';
+  /** Games needed to win the match: 1 = one game, 2 = best of 3, 3 = best of 5. */
+  gamesToWin: 1 | 2 | 3;
+  scoring: Scoring;
+}
+
+export const DEFAULT_OPTIONS: Readonly<Options> = { volume: 8, landing: 'auto', assist: 'auto', gamesToWin: 1, scoring: 'par' };
+
+export interface OptionRow<K extends keyof Options = keyof Options> {
+  key: K;
+  label: string;
+  values: readonly { value: Options[K]; label: string }[];
+  help: string;
+}
+
+const VOLUMES = Array.from({ length: 11 }, (_, v) => ({ value: v, label: v === 0 ? 'off' : `${v * 10}%` }));
+
+export const OPTION_ROWS: readonly OptionRow[] = [
+  { key: 'volume', label: 'Volume', values: VOLUMES, help: 'M mutes and unmutes at any time.' },
+  {
+    key: 'landing',
+    label: 'Landing ring',
+    values: [
+      { value: 'auto', label: 'By ball' },
+      { value: 'always', label: 'Always' },
+      { value: 'off', label: 'Off' },
+    ],
+    help: 'The ring on the floor where the ball will land. By ball: every shot on blue and red, lobs on yellow, none on double yellow.',
+  },
+  {
+    key: 'assist',
+    label: 'Assist',
+    values: [
+      { value: 'auto', label: 'By ball' },
+      { value: 'off', label: 'Off' },
+    ],
+    help: 'Easier balls give you a bigger hitting zone and a slide toward the ball. Off: no help, on any ball (the CPU keeps its own).',
+  },
+  {
+    key: 'gamesToWin',
+    label: 'Match',
+    values: [
+      { value: 1, label: 'One game' },
+      { value: 2, label: 'Best of 3' },
+      { value: 3, label: 'Best of 5' },
+    ],
+    help: 'How many games a match lasts.',
+  },
+  {
+    key: 'scoring',
+    label: 'Scoring',
+    values: [
+      { value: 'par', label: 'Point-a-rally to 11' },
+      { value: 'english', label: 'English to 9' },
+    ],
+    help: 'Point-a-rally: every rally scores, win by 2. English (hand-in, hand-out): only the server scores; at 8-all, play to 10.',
+  },
+];
+
+/** The next (or previous) value of an option. */
+export function cycle<K extends keyof Options>(o: Options, row: OptionRow<K>, dir: 1 | -1): Options {
+  const i = row.values.findIndex((v) => v.value === o[row.key]);
+  const n = row.values.length;
+  // Volume stops at the ends; the rest wrap round.
+  const j = row.key === 'volume' ? Math.max(0, Math.min(n - 1, i + dir)) : (i + dir + n) % n;
+  return { ...o, [row.key]: row.values[j].value };
+}
+
+const KEY = 'backToTheT.options';
+
+/** Saved options, with defaults for anything missing or invalid (or storage blocked). */
+export function loadOptions(): Options {
+  try {
+    const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Options>;
+    const o: Options = { ...DEFAULT_OPTIONS };
+    for (const row of OPTION_ROWS) {
+      const v = saved[row.key];
+      if (row.values.some((x) => x.value === v)) (o as unknown as Record<string, unknown>)[row.key] = v;
+    }
+    return o;
+  } catch {
+    return { ...DEFAULT_OPTIONS };
+  }
+}
+
+export function saveOptions(o: Options): void {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(o));
+  } catch {
+    // Options just won't persist.
+  }
+}

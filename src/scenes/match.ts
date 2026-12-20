@@ -8,6 +8,7 @@ import { CpuControl, HumanControl, IdleControl, stepWith, type Controller } from
 import { distToT } from '../game/court';
 import { DRILLS, DrillRunner } from '../game/drills';
 import { LADDER, rungSkill } from '../game/ladder';
+import { Match } from '../game/match';
 import { ReplayPlayer, type Clip } from '../game/replay';
 import type { Ball } from '../game/ball';
 import type { Player } from '../game/player';
@@ -39,19 +40,26 @@ function setUp(app: App, rng: Rng): Setup {
   const ballType = BALL_TYPES[rung ? rung.ballIndex : s.ballIndex];
   const skill = rung ? rungSkill(rung) : ballType.cpu;
   const names: [string, string] = ['PLAYER 1', s.mode === 'drills' ? 'FEEDER' : s.mode === '2p' ? 'PLAYER 2' : rung ? rung.short : 'CPU'];
-  const sim = new MatchSim(ballType, names, PLAYER_COLORS, [1, s.mode === '2p' || s.mode === 'drills' ? 1 : skill.aimError], rng);
+  const o = app.options;
+  const match = new Match(o.gamesToWin, o.scoring);
+  const sim = new MatchSim(ballType, names, PLAYER_COLORS, [1, s.mode === '2p' || s.mode === 'drills' ? 1 : skill.aimError], rng, match);
+  const humansOff = (controllers: [Controller, Controller]) => {
+    // Assist off: no help for the human players (a CPU keeps its tuning).
+    if (o.assist === 'off') controllers.forEach((c, i) => c.kind === 'human' && (sim.players[i].assist = 0));
+    return controllers;
+  };
 
   if (s.mode === 'drills') {
     const drill = new DrillRunner(DRILLS[s.drill], sim, Date.now() & 0xffff);
-    return { sim, controllers: [new HumanControl(app.input, 0, false, 'P1'), new IdleControl()], drill };
+    return { sim, controllers: humansOff([new HumanControl(app.input, 0, false, 'P1'), new IdleControl()]), drill };
   }
   if (s.mode === '2p') {
-    return { sim, controllers: [new HumanControl(app.input, 0, true, 'P1'), new HumanControl(app.input, 1, true, 'P2')], drill: null };
+    return { sim, controllers: humansOff([new HumanControl(app.input, 0, true, 'P1'), new HumanControl(app.input, 1, true, 'P2')]), drill: null };
   }
   // `?demo`: the CPU plays player 1 too (for watching on a phone).
   const demo = typeof location !== 'undefined' && new URLSearchParams(location.search).has('demo');
   const p1 = demo ? new CpuControl(sim, 0, BALL_TYPES[3].cpu, rng, undefined, 'P1') : new HumanControl(app.input, 0, false, 'P1');
-  return { sim, controllers: [p1, new CpuControl(sim, 1, skill, rng, rung?.style)], drill: null };
+  return { sim, controllers: humansOff([p1, new CpuControl(sim, 1, skill, rng, rung?.style)]), drill: null };
 }
 
 /** Steps the sim, draws the court and handles pause; the mode owns the rules around it. */
@@ -138,12 +146,19 @@ export class MatchScene implements Scene, ModeHost {
     this.landing = this.predictLanding();
   }
 
-  /** Where the ball will first hit the floor, once it's off the front wall (per the level's hint). */
+  /** Landing ring strength: the ball level's, unless the settings say always or off. */
+  private landingHint(): number {
+    const o = this.app.options.landing;
+    return o === 'always' ? 1 : o === 'off' ? 0 : this.sim.ballType.landingHint;
+  }
+
+  /** Where the ball will first hit the floor, once it's off the front wall (per the landing hint). */
   private predictLanding(): { x: number; z: number } | null {
-    const { ball, referee, ballType } = this.sim;
-    if (ballType.landingHint <= 0 || this.sim.state !== 'rally') return null;
+    const { ball, referee } = this.sim;
+    const hint = this.landingHint();
+    if (hint <= 0 || this.sim.state !== 'rally') return null;
     // Easy balls mark every shot's landing; harder ones only high balls, then none.
-    const minY = ballType.landingHint >= 0.75 ? 0 : LANDING_HINT_MIN_Y;
+    const minY = hint >= 0.75 ? 0 : LANDING_HINT_MIN_Y;
     if (referee.phase !== 'live' || referee.floorBounces > 0 || ball.y < minY) return null;
     const b = ball.copy();
     const events: BallEvent[] = [];
@@ -161,7 +176,7 @@ export class MatchScene implements Scene, ModeHost {
       this.renderReplay(ctx);
       return;
     }
-    const { ball, ballType } = this.sim;
+    const { ball } = this.sim;
     const mode = this.mode;
     drawBackdrop(ctx, VIEW_W, VIEW_H);
     ctx.save();
@@ -174,7 +189,7 @@ export class MatchScene implements Scene, ModeHost {
     mode.drawFloor(ctx, this.cam, this.time);
     this.effects.drawMarks(ctx, this.cam);
     for (const p of shown) if (p.recovering || p === tPlayer) drawTArrow(ctx, this.cam, p, alpha, this.time);
-    if (this.landing) drawLandingMarker(ctx, this.cam, this.landing, ballType.landingHint, this.time);
+    if (this.landing) drawLandingMarker(ctx, this.cam, this.landing, this.landingHint(), this.time);
     const ballShown = !(mode.hideHeldBall && ball.held);
     drawShadows(ctx, this.cam, shown, ballShown ? ball : null, alpha);
     drawTrail(ctx, this.cam, this.trail);

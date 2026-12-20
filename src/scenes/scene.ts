@@ -1,5 +1,6 @@
 import type { SoundEngine } from '../audio/engine';
 import type { Input } from '../engine/input';
+import type { Options } from '../game/options';
 
 export type GameMode = '1p' | 'ladder' | '2p' | 'drills';
 
@@ -21,6 +22,8 @@ export interface App {
   input: Input;
   sound: SoundEngine;
   settings: Settings;
+  /** Saved preferences (settings screen). */
+  options: Options;
   go(scene: Scene): void;
 }
 

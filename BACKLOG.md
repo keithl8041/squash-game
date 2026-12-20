@@ -264,8 +264,8 @@ In `Ball.step`, a floor touch within 1.2 cm of a side wall, or a side-wall touch
 ### SHR-001 — Instant replays `done`
 `src/game/replay.ts`: a `RallyRecorder` snapshots ball and players at 60 Hz (each frame interpolates from the previous one) with that frame's sound events; no re-simulation, so CPU randomness doesn't matter. `R` / pad Back during the point pause plays the last 4 s at 0.45× speed; at match end the longest rally (6+ shots) plays at full speed before the results. The scene pauses the sim during a replay and resumes the point pause after. Tests in `tests/replay.test.ts` and `tests/scenes.test.ts`. Not yet seen in a browser (the extension was offline).
 
-### SET-002 — Settings screen `todo`
-Volume; landing ring on/off; assist strength (so good players can turn help off on blue); match length (1 game, best of 3, best of 5); traditional English scoring (hand-in/hand-out, to 9). Saved in `localStorage`.
+### SET-002 — Settings screen `done`
+`src/game/options.ts` + `src/scenes/settings.ts`, from the title or setup screen (`O`). Volume (0–100%); landing ring by ball/always/off; assist by ball/off (human players only; the CPU keeps its tuning); one game, best of 3 or best of 5; point-a-rally to 11 or English to 9 (only the server scores, hand-out otherwise, 8-all goes to 10). `Match` handles both scorings and keeps each game's score; the HUD shows games and the scoring, banners say "Hand out" and "Game to …", and the results show the games. Saved in `localStorage` with validation.
 
 ### TUT-002 — First-run tutorial `todo`
 60 seconds on the very first launch: move, hit, back to the T, and lets. The drills teach skills; nothing teaches the controls yet. Replaces TUT-001.

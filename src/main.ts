@@ -4,6 +4,7 @@ import { startLoop } from './engine/loop';
 import { VIEW_H, VIEW_W } from './engine/view';
 import type { App, Scene } from './scenes/scene';
 import { LADDER, loadProgress } from './game/ladder';
+import { loadOptions } from './game/options';
 import { TitleScene } from './scenes/title';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
@@ -34,10 +35,12 @@ const app: App = {
   input,
   sound,
   settings: { mode: '1p', ballIndex: 0, rung: Math.min(loadProgress().beaten, LADDER.length - 1), drill: 0 },
+  options: loadOptions(),
   go(next) {
     scene = next;
   },
 };
+sound.volume = app.options.volume / 10;
 scene = new TitleScene(app);
 
 // Offline play once loaded (production builds only; dev uses Vite's live reload).

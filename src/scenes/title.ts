@@ -4,6 +4,7 @@ import { VIEW_H, VIEW_W } from '../engine/view';
 import { drawBackdrop, drawCourt } from '../render/courtRenderer';
 import { CONFIRM_KEYS, type App, type Scene } from './scene';
 import { PoseLabScene } from './poseLab';
+import { SettingsScene } from './settings';
 import { SetupScene } from './setup';
 
 export class TitleScene implements Scene {
@@ -21,6 +22,7 @@ export class TitleScene implements Scene {
       this.app.go(new SetupScene(this.app));
     }
     if (this.app.input.wasPressed('KeyL')) this.app.go(new PoseLabScene(this.app));
+    if (this.app.input.wasPressed('KeyO', 'PadBack')) this.app.go(new SettingsScene(this.app, () => new TitleScene(this.app)));
   }
 
   render(ctx: CanvasRenderingContext2D): void {
@@ -32,6 +34,6 @@ export class TitleScene implements Scene {
     text(ctx, 'arcade squash', VIEW_W / 2, 318, { size: 26, weight: '600', color: '#5be49b' });
     const a = 0.55 + 0.45 * Math.sin(this.time * 4);
     text(ctx, 'Press ENTER to play', VIEW_W / 2, 470, { size: 24, alpha: a });
-    text(ctx, `L — pose lab  ·  M — sound ${this.app.sound.muted ? 'off' : 'on'}`, VIEW_W / 2, 680, { size: 13, color: '#9aa4bf', weight: '600' });
+    text(ctx, `O — settings  ·  L — pose lab  ·  M — sound ${this.app.sound.muted ? 'off' : 'on'}`, VIEW_W / 2, 680, { size: 13, color: '#9aa4bf', weight: '600' });
   }
 }

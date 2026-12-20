@@ -88,6 +88,10 @@ export class VersusMode implements MatchMode {
             ? 'Play the point again'
             : ev.outcome.matchWon
               ? `${winner.name} wins the match!`
+              : ev.outcome.handOut
+                ? `Hand out: ${winner.name} to serve`
+                : ev.outcome.gameWon
+                  ? `Game to ${winner.name}  ·  ${sim.match.games[0]}-${sim.match.games[1]}`
               : ev.result.call === 'STROKE'
                 ? `Point to ${winner.name}: clear the ball!`
                 : ev.result.call === 'NICK'

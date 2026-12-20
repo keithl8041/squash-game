@@ -8,6 +8,7 @@ import { drawBackdrop } from '../render/courtRenderer';
 import { drawBallBadge } from '../render/hud';
 import { MatchScene } from './match';
 import { BACK_KEYS, CONFIRM_KEYS, DOWN_KEYS, LEFT_KEYS, PLAYER_COLORS, RIGHT_KEYS, UP_KEYS, type App, type GameMode, type Scene } from './scene';
+import { SettingsScene } from './settings';
 import { TitleScene } from './title';
 
 type Row = 'mode' | 'ball' | 'drill';
@@ -54,6 +55,7 @@ export class SetupScene implements Scene {
       this.app.sound.play('ui_select');
       this.app.go(new MatchScene(this.app));
     }
+    if (inp.wasPressed('KeyO')) this.app.go(new SettingsScene(this.app, () => new SetupScene(this.app)));
     if (inp.wasPressed(...BACK_KEYS)) {
       this.app.sound.play('ui_back');
       this.app.go(new TitleScene(this.app));
@@ -117,7 +119,7 @@ export class SetupScene implements Scene {
     text(ctx, 'After every shot, get BACK TO THE T — being there when your opponent hits gives you a speed + reach boost.', VIEW_W / 2, 618, { size: 15, color: '#5be49b', weight: '600' });
     text(ctx, 'Serving:  soft = lob serve (safe)  ·  hard = hard serve (fast, can fault)  ·  back + either = corner serve (tricky)', VIEW_W / 2, 646, { size: 14, color: '#dfe4f2', weight: '500' });
     text(ctx, 'Disguise:  hold the shot key to delay the swing  ·  while holding, press the other key to switch shot late', VIEW_W / 2, 668, { size: 13, color: '#ffd23a', weight: '600' });
-    text(ctx, '↑↓ choose  ·  ←→ change  ·  ENTER start  ·  ESC back', VIEW_W / 2, 690, { size: 14, color: '#9aa4bf', weight: '500' });
+    text(ctx, '↑↓ choose  ·  ←→ change  ·  ENTER start  ·  O settings  ·  ESC back', VIEW_W / 2, 690, { size: 14, color: '#9aa4bf', weight: '500' });
   }
 
   /** Drill mode: which drill, which ball, and how the drill works. */
@@ -143,7 +145,7 @@ export class SetupScene implements Scene {
     text(ctx, best === undefined ? '—' : formatScore(d, best, max), 1000, 456, { size: 26, align: 'right', color: '#5be49b', weight: '800' });
     const b = bindingsFor(0, this.app.input, false);
     text(ctx, `Player 1 keys:  ${[b.up, b.left, b.down, b.right].map(keyLabel).join(' ')} move  ·  ${keysLabel(b.hard)} hard  ·  ${keysLabel(b.soft)} soft`, 640, 566, { size: 14, color: '#b8c0d6', weight: '500' });
-    text(ctx, '↑↓ choose  ·  ←→ change  ·  ENTER start  ·  ESC back', VIEW_W / 2, 690, { size: 14, color: '#9aa4bf', weight: '500' });
+    text(ctx, '↑↓ choose  ·  ←→ change  ·  ENTER start  ·  O settings  ·  ESC back', VIEW_W / 2, 690, { size: 14, color: '#9aa4bf', weight: '500' });
   }
 
   /** The ladder, champion at the top; beaten rungs ticked, locked ones dimmed. */

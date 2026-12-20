@@ -70,7 +70,13 @@ export class GameOverScene implements Scene {
     drawBallBadge(ctx, this.ballType, VIEW_W / 2 - 80, 178, 12);
     text(ctx, `${this.ballType.name} ball`, VIEW_W / 2 + 10, 178, { size: 18, color: '#b8c0d6', weight: '600' });
 
-    text(ctx, `${this.match.scores[0]}  –  ${this.match.scores[1]}`, VIEW_W / 2, 250, { size: 56, weight: '800' });
+    if (this.match.gamesToWin > 1) {
+      text(ctx, `${this.match.games[0]}  –  ${this.match.games[1]}`, VIEW_W / 2, 240, { size: 56, weight: '800' });
+      const games = this.match.gameScores.map(([a, b]) => `${a}-${b}`).join('   ');
+      text(ctx, `games  ${games}`, VIEW_W / 2, 274, { size: 15, color: '#dfe4f2', weight: '600' });
+    } else {
+      text(ctx, `${this.match.scores[0]}  –  ${this.match.scores[1]}`, VIEW_W / 2, 250, { size: 56, weight: '800' });
+    }
 
     const st = this.stats;
     if (st.rallies > 0) {

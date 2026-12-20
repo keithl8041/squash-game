@@ -55,7 +55,9 @@ export function drawHud(ctx: CanvasRenderingContext2D, players: Player[], match:
   drawBallBadge(ctx, type, VIEW_W / 2 - 58, 36, 13);
   text(ctx, type.name.toUpperCase(), VIEW_W / 2 + 14, 30, { size: 14 });
   const temp = warmth >= 1 ? '' : warmth < 0.5 ? '  ·  cold ball' : '  ·  warming up';
-  text(ctx, `first to ${match.pointsToWin}${temp}`, VIEW_W / 2 + 14, 48, { size: 11, color: '#9aa4bf', weight: '600' });
+  const games = match.gamesToWin > 1 ? `games ${match.games[0]}-${match.games[1]}  ·  ` : '';
+  const to = match.scoring === 'english' ? `to ${match.pointsToWin}, hand-in` : `first to ${match.pointsToWin}`;
+  text(ctx, `${games}${to}${temp}`, VIEW_W / 2 + 14, 48, { size: 11, color: '#9aa4bf', weight: '600' });
   if (warmth < 1) {
     roundRect(ctx, VIEW_W / 2 - 70, 56, 140, 3, 1.5, 'rgba(255,255,255,0.12)');
     roundRect(ctx, VIEW_W / 2 - 70, 56, Math.max(3, 140 * warmth), 3, 1.5, warmth < 0.5 ? '#6cc5ff' : '#ff9a3c');

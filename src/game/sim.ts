@@ -34,7 +34,7 @@ export class MatchSim {
   readonly ball: Ball;
   readonly players: [Player, Player];
   readonly referee = new Referee();
-  readonly match = new Match();
+  readonly match: Match;
   state: RallyState = 'serve';
   stateTimer = 0;
   matchOver = false;
@@ -60,7 +60,9 @@ export class MatchSim {
     /** Per-player multiplier on aim error (CPU skill). */
     private aimErrorMul: [number, number],
     private rng: Rng,
+    match: Match = new Match(),
   ) {
+    this.match = match;
     this.ball = new Ball(physicsFor(ballType));
     this.applyWarmth();
     this.players = [new Player(0, names[0], colors[0]), new Player(1, names[1], colors[1])];

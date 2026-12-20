@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest';
 import type { SoundEngine } from '../src/audio/engine';
 import { Input } from '../src/engine/input';
 import { DRILLS } from '../src/game/drills';
+import { DEFAULT_OPTIONS, type Options } from '../src/game/options';
 import { DrillOverScene } from '../src/scenes/drillOver';
 import { GameOverScene } from '../src/scenes/gameOver';
 import { MatchScene } from '../src/scenes/match';
+import { SettingsScene } from '../src/scenes/settings';
+import { TitleScene } from '../src/scenes/title';
 import type { App, GameMode, Scene } from '../src/scenes/scene';
 
 /** A 2D context that accepts every call: enough to run the draw code headlessly. */
@@ -25,7 +28,7 @@ function stubContext(): CanvasRenderingContext2D {
   return new Proxy({}, handler) as CanvasRenderingContext2D;
 }
 
-function app(mode: GameMode, extra: Partial<App['settings']> = {}) {
+function app(mode: GameMode, extra: Partial<App['settings']> = {}, options: Partial<Options> = {}) {
   const sound = { play() {}, muted: false } as unknown as SoundEngine;
   const listeners: Record<string, (e: unknown) => void> = {};
   const target = { addEventListener: (type: string, cb: (e: unknown) => void) => (listeners[type] = cb) };
@@ -38,6 +41,7 @@ function app(mode: GameMode, extra: Partial<App['settings']> = {}) {
     },
     sound,
     settings: { mode, ballIndex: 1, rung: 0, drill: 0, ...extra },
+    options: { ...DEFAULT_OPTIONS, ...options },
     scene: null,
     go(next) {
       a.scene = next;
@@ -115,6 +119,30 @@ describe('match scene, every mode, headless', () => {
     expect(scene.sim.match.scores).toEqual(scores);
     for (let i = 0; i < 120 * 3 && scene.sim.state === 'point'; i++) step();
     expect(scene.sim.state).toBe('serve');
+  });
+
+  it('settings: change an option, it applies to the next match', () => {
+    const a = app('1p');
+    const settings = new SettingsScene(a, () => new TitleScene(a));
+    // Down to "Assist", then right: off.
+    for (const key of ['ArrowDown', 'ArrowDown', 'ArrowRight']) {
+      a.tap(key);
+      settings.update();
+      a.input.endStep();
+    }
+    settings.render(stubContext());
+    expect(a.options.assist).toBe('off');
+    const s = new MatchScene(a);
+    expect(s.sim.players[0].assist).toBe(0);
+    expect(s.sim.players[1].assist).toBeGreaterThan(0);
+  });
+
+  it('a best-of-3 English match runs to the results screen', () => {
+    const a = app('1p', {}, { gamesToWin: 2, scoring: 'english' });
+    const s = runScene(a, 900);
+    expect(s.sim.match.games[1]).toBe(2);
+    expect(a.scene).toBeInstanceOf(GameOverScene);
+    a.scene!.render(stubContext(), 0);
   });
 
   it('a full match ends on the results screen, which draws', () => {
