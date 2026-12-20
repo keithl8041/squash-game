@@ -25,7 +25,7 @@ export interface Bindings {
   /** Shot keys: the first is the main one, the rest are alternatives. */
   hard: readonly string[];
   soft: readonly string[];
-  /** Gamepad slot for this player (first connected pad is 0). */
+  /** Gamepad slot for this player (first connected pad is 0; -1 = none). See `bindingsFor`. */
   pad: number;
 }
 
@@ -33,6 +33,17 @@ export const BINDINGS: readonly [Bindings, Bindings] = [
   { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', hard: ['Comma'], soft: ['Period'], pad: 0 },
   { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', hard: ['Digit1', 'KeyF'], soft: ['Digit2', 'KeyG'], pad: 1 },
 ];
+
+/**
+ * A player's bindings with their gamepad slot for the current setup. Against
+ * the CPU the pad is player 1's. In a 2-player game with one pad, the pad goes
+ * to player 2 and player 1 keeps the arrow keys; with two pads, one each.
+ */
+export function bindingsFor(player: 0 | 1, input: Input, twoPlayer: boolean): Bindings {
+  const pads = input.padCount();
+  const pad = !twoPlayer ? (player === 0 ? 0 : -1) : pads >= 2 ? player : player === 1 ? 0 : -1;
+  return { ...BINDINGS[player], pad };
+}
 
 export function readIntent(input: Input, b: Bindings): PlayerIntent {
   const pad = `Pad${b.pad}`;

@@ -35,13 +35,13 @@ The site works offline once loaded, and can be added to a phone or desktop home 
 | Soft shot | `>` | `2` (or `G`) |
 | Dive | `<`+`>` | `1`+`2` (or `F`+`G`) |
 
-**Gamepads:** plug in a pad and press a button. The first pad is Player 1, the second Player 2, and keyboards keep working alongside.
+**Gamepads:** plug in a pad and press a button. Against the CPU, the pad is Player 1's. In a 2-player game with one pad, the pad is Player 2's and Player 1 plays on the arrow keys; with two pads, one each. Keyboards keep working alongside.
 
 | | Gamepad |
 |---|---|
 | Move | Left stick (analog: a gentle push walks) or d-pad |
-| Hard shot | A / ✕ (also X / □, RB) |
-| Soft shot | B / ○ (also Y / △, LB) |
+| Hard shot | X / □ (also A / ✕, RB) |
+| Soft shot | Y / △ (also B / ○, LB) |
 | Dive | Hard + soft together |
 | Menus | Stick or d-pad, A / ✕ to pick, B / ○ back |
 | Pause | Start; Back / Select quits from the pause screen |

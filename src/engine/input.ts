@@ -10,8 +10,9 @@ export interface PadState {
 
 /** Standard-mapping buttons: A/✕ 0, B/○ 1, X/□ 2, Y/△ 3, LB 4, RB 5, Back 8, Start 9, d-pad 12–15. */
 const PAD_BUTTONS: Record<string, number[]> = {
-  Hard: [0, 2, 5],
-  Soft: [1, 3, 4],
+  // Shots: X/□ hard and Y/△ soft are the main pair; A/✕ and the shoulders also work.
+  Hard: [2, 0, 5],
+  Soft: [3, 1, 4],
   Up: [12],
   Down: [13],
   Left: [14],
@@ -52,6 +53,8 @@ export class Input {
       this.down.delete(e.code);
     });
     target.addEventListener('blur', () => this.down.clear());
+    // A tap or click anywhere counts as 'Tap' (menus treat it as confirm).
+    target.addEventListener('pointerdown', () => this.pressed.add('Tap'));
   }
 
   isDown(code: string): boolean {
@@ -60,6 +63,11 @@ export class Input {
 
   wasPressed(...codes: string[]): boolean {
     return codes.some((c) => this.pressed.has(c));
+  }
+
+  /** How many gamepads are connected (up to 2 are used). */
+  padCount(): number {
+    return this.sticks.filter((s) => s !== null).length;
   }
 
   /** Is a gamepad connected for this player slot? */

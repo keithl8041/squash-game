@@ -1,7 +1,7 @@
 import { roundRect, text } from '../engine/draw';
 import { VIEW_H, VIEW_W } from '../engine/view';
 import { BALL_TYPES } from '../game/ballTypes';
-import { BINDINGS, diveLabel, keyLabel, keysLabel, type Bindings } from '../game/controls';
+import { bindingsFor, diveLabel, keyLabel, keysLabel, type Bindings } from '../game/controls';
 import { DRILLS, DRILL_CONFIG, formatScore, loadBests } from '../game/drills';
 import { LADDER, isUnlocked, loadProgress, type LadderProgress } from '../game/ladder';
 import { drawBackdrop } from '../render/courtRenderer';
@@ -101,9 +101,10 @@ export class SetupScene implements Scene {
       }
     }
 
-    this.controlsCard(ctx, 240, 300, 'PLAYER 1', BINDINGS[0], PLAYER_COLORS[0]);
+    const two = s.mode === '2p';
+    this.controlsCard(ctx, 240, 300, 'PLAYER 1', bindingsFor(0, this.app.input, two), PLAYER_COLORS[0]);
     if (s.mode === '2p') {
-      this.controlsCard(ctx, 650, 300, 'PLAYER 2', BINDINGS[1], PLAYER_COLORS[1]);
+      this.controlsCard(ctx, 650, 300, 'PLAYER 2', bindingsFor(1, this.app.input, true), PLAYER_COLORS[1]);
     } else if (s.mode === 'ladder') {
       this.ladderCard(ctx, 650, 300);
     } else {
@@ -139,7 +140,7 @@ export class SetupScene implements Scene {
     const max = d.id === 'ghost' ? 0 : DRILL_CONFIG.reps * 2;
     text(ctx, 'BEST', 1000, 420, { size: 14, align: 'right', color: '#9aa4bf' });
     text(ctx, best === undefined ? '—' : formatScore(d, best, max), 1000, 456, { size: 26, align: 'right', color: '#5be49b', weight: '800' });
-    const b = BINDINGS[0];
+    const b = bindingsFor(0, this.app.input, false);
     text(ctx, `Player 1 keys:  ${[b.up, b.left, b.down, b.right].map(keyLabel).join(' ')} move  ·  ${keysLabel(b.hard)} hard  ·  ${keysLabel(b.soft)} soft`, 640, 566, { size: 14, color: '#b8c0d6', weight: '500' });
     text(ctx, '↑↓ choose  ·  ←→ change  ·  ENTER start  ·  ESC back', VIEW_W / 2, 690, { size: 14, color: '#9aa4bf', weight: '500' });
   }
@@ -179,8 +180,13 @@ export class SetupScene implements Scene {
       roundRect(ctx, x + 250, ry - 18, 116, 36, 8, 'rgba(255,255,255,0.1)');
       text(ctx, key, x + 308, ry, { size: 18 });
     });
-    const pad = this.app.input.padConnected(b.pad);
-    text(ctx, pad ? 'Gamepad connected:  A/✕ hard  ·  B/○ soft  ·  stick moves' : 'Gamepad? Plug one in and press a button.', x + 195, y + 234, {
+    const pad = b.pad >= 0 && this.app.input.padConnected(b.pad);
+    const note = pad
+      ? 'Gamepad connected:  X/□ hard  ·  Y/△ soft  ·  stick moves'
+      : this.app.input.padCount() > 0
+        ? 'Keyboard only: the gamepad is for the other player'
+        : 'Gamepad? Plug one in and press a button.';
+    text(ctx, note, x + 195, y + 234, {
       size: 13,
       color: pad ? '#5be49b' : '#9aa4bf',
       weight: '600',

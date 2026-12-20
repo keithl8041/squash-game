@@ -24,7 +24,7 @@ export interface App {
   go(scene: Scene): void;
 }
 
-export const CONFIRM_KEYS = ['Enter', 'Space', 'NumpadEnter', 'PadA', 'PadStart'];
+export const CONFIRM_KEYS = ['Enter', 'Space', 'NumpadEnter', 'PadA', 'PadStart', 'Tap'];
 export const BACK_KEYS = ['Escape', 'PadB'];
 export const UP_KEYS = ['ArrowUp', 'KeyW', 'PadUp'];
 export const DOWN_KEYS = ['ArrowDown', 'KeyS', 'PadDown'];

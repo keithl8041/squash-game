@@ -4,7 +4,7 @@ import { mulberry32 } from '../engine/math';
 import { VIEW_H, VIEW_W } from '../engine/view';
 import { BALL_TYPES } from '../game/ballTypes';
 import type { BallEvent } from '../game/ball';
-import { BINDINGS, NO_INTENT, keyLabel, keysLabel, readIntent, type PlayerIntent } from '../game/controls';
+import { NO_INTENT, bindingsFor, keyLabel, keysLabel, readIntent, type PlayerIntent } from '../game/controls';
 import { DRILLS, DrillRunner } from '../game/drills';
 import { distToT } from '../game/court';
 import { CpuController } from '../game/cpu';
@@ -44,6 +44,8 @@ export class MatchScene implements Scene {
   private cam = new Camera();
   private sim: MatchSim;
   private cpu: CpuController | null = null;
+  /** `?demo` in the URL: the CPU plays player 1 too (for watching on a phone). */
+  private demoCpu: CpuController | null = null;
   private effects = new Effects();
   private paused = false;
   private hitstop = 0;
@@ -74,6 +76,10 @@ export class MatchScene implements Scene {
     );
     this.audio = new MatchAudio(app.sound, ballType);
     if (vsCpu) this.cpu = new CpuController(this.sim.players[1], skill, rng, rung?.style);
+    if (vsCpu && new URLSearchParams(location.search).has('demo')) {
+      this.demoCpu = new CpuController(this.sim.players[0], BALL_TYPES[3].cpu, rng);
+      this.demoCpu.onRallyStart();
+    }
     this.cpu?.onRallyStart();
     if (drill) this.drill = new DrillRunner(DRILLS[s.drill], this.sim, Date.now() & 0xffff);
     this.cam.fit(VIEW_W, VIEW_H, { top: 78, bottom: 14, side: 40 });
@@ -99,8 +105,8 @@ export class MatchScene implements Scene {
 
     const sim = this.sim;
     const intents: [PlayerIntent, PlayerIntent] = [
-      readIntent(inp, BINDINGS[0]),
-      this.drill ? NO_INTENT : this.cpu ? this.cpu.think(dt, sim.world(1)) : readIntent(inp, BINDINGS[1]),
+      this.demoCpu ? this.demoCpu.think(dt, sim.world(0)) : readIntent(inp, bindingsFor(0, inp, this.twoPlayer())),
+      this.drill ? NO_INTENT : this.cpu ? this.cpu.think(dt, sim.world(1)) : readIntent(inp, bindingsFor(1, inp, true)),
     ];
     for (const ev of sim.step(dt, intents)) {
       if (this.drill) {
@@ -165,6 +171,7 @@ export class MatchScene implements Scene {
     switch (ev.type) {
       case 'strike': {
         this.cpu?.onStrike(ev.player);
+        this.demoCpu?.onStrike(ev.player);
         this.trail = [];
         const p = this.sim.players[ev.player];
         const label = SHOT_LABEL[ev.kind];
@@ -198,6 +205,7 @@ export class MatchScene implements Scene {
         this.banner = null;
         this.trail = [];
         this.cpu?.onRallyStart();
+        this.demoCpu?.onRallyStart();
         break;
     }
   }
@@ -250,17 +258,21 @@ export class MatchScene implements Scene {
     if (this.paused) this.drawPause(ctx);
   }
 
+  private twoPlayer(): boolean {
+    return !this.cpu && !this.drill;
+  }
+
   private drawServePrompt(ctx: CanvasRenderingContext2D): void {
     const server = this.sim.players[this.sim.match.server];
     if (this.cpu && server.id === 1) return;
     if (server.anim) return;
-    const b = BINDINGS[server.id];
+    const b = bindingsFor(server.id as 0 | 1, this.app.input, this.twoPlayer());
     const a = 0.6 + 0.4 * Math.sin(this.time * 5);
     text(ctx, `${server.name} to serve`, VIEW_W / 2, 92, { size: 18, color: server.color, shadow: true, alpha: a });
     const opts = `${keysLabel(b.soft)} lob (safe)   ·   ${keysLabel(b.hard)} hard (risky)   ·   ${keyLabel(b.down)} + either: corner (tricky)`;
     text(ctx, opts, VIEW_W / 2, 118, { size: 15, color: '#fff', shadow: true, weight: '600' });
-    if (this.app.input.padConnected(b.pad)) {
-      text(ctx, 'Gamepad:  B/○ lob   ·   A/✕ hard   ·   stick down + either: corner', VIEW_W / 2, 140, { size: 13, color: '#dfe4f2', shadow: true, weight: '600' });
+    if (b.pad >= 0 && this.app.input.padConnected(b.pad)) {
+      text(ctx, 'Gamepad:  Y/△ lob   ·   X/□ hard   ·   stick down + either: corner', VIEW_W / 2, 140, { size: 13, color: '#dfe4f2', shadow: true, weight: '600' });
     }
   }
 
