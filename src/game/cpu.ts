@@ -17,6 +17,8 @@ export interface CpuWorld {
   state: RallyState;
   serverId: number;
   opponent: Player;
+  /** Between points, where to stand for the next serve; null once the match is over; absent in practice. */
+  next?: { x: number; z: number } | null;
 }
 
 const PREDICT_DT = 1 / 120;
@@ -188,6 +190,12 @@ export class CpuController {
           this.serveDelay = Infinity;
         }
       }
+      return intent;
+    }
+
+    // Point over: walk to where the next serve starts, or stay put once the match is won.
+    if (w.state === 'point' && w.next !== undefined) {
+      if (w.next) this.steer(intent, w.next.x, w.next.z);
       return intent;
     }
 

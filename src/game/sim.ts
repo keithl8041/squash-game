@@ -80,7 +80,19 @@ export class MatchSim {
       state: this.state,
       serverId: this.match.server,
       opponent: this.players[1 - forPlayer],
+      // Between points: where to stand for the next serve (none once the match is over).
+      next: this.practice || this.state !== 'point' ? undefined : this.matchOver ? null : this.servePositions()[forPlayer],
     };
+  }
+
+  /** Where each player stands for the next serve: the server in their box, the receiver back in the other quarter. */
+  servePositions(): [{ x: number; z: number }, { x: number; z: number }] {
+    const s = this.match.server;
+    const W = COURT.width;
+    const right = this.match.box[s] === 'R';
+    const server = { x: right ? W - 0.8 : 0.8, z: COURT.shortLineZ + 0.8 };
+    const receiver = { x: right ? 1.7 : W - 1.7, z: 7.7 };
+    return s === 0 ? [server, receiver] : [receiver, server];
   }
 
   step(dt: number, intents: [PlayerIntent, PlayerIntent]): SimEvent[] {
@@ -209,11 +221,8 @@ export class MatchSim {
   }
 
   private setupServe(): void {
-    const s = this.match.server;
-    const W = COURT.width;
-    const right = this.match.box[s] === 'R';
-    this.players[s].place(right ? W - 0.8 : 0.8, COURT.shortLineZ + 0.8);
-    this.players[1 - s].place(right ? 1.7 : W - 1.7, 7.7);
+    const spots = this.servePositions();
+    this.players.forEach((p, i) => p.place(spots[i].x, spots[i].z));
     this.referee.reset();
     this.ball.held = true;
     this.holdBall();

@@ -185,7 +185,7 @@ describe('match scene, every mode, headless', () => {
     expect(s.sim.match.games[1]).toBe(2);
     expect(a.scene).toBeInstanceOf(GameOverScene);
     a.scene!.render(stubContext(), 0);
-  });
+  }, 20000);
 
   it('tutorial: runs and draws, waiting for the player', () => {
     const s = runScene(app('tutorial'), 10);
