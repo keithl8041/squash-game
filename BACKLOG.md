@@ -277,7 +277,9 @@ In `Ball.step`, a floor touch within 1.2 cm of a side wall, or a side-wall touch
 
 ## Epic: Release
 
-### REL-001 — Cloudflare deploy `ready`
+### REL-001 — Cloudflare deploy `done`
+Live at https://back-to-the-t.keith-lawrence.workers.dev (first deploy 2026-12-21, plain tin). The live tests pass against it: private room, quick match with counts, about 17 ms ping from home.
+
 Now a Worker with static assets and the rooms' Durable Object (was Pages): `wrangler.toml`, and `npm run deploy` (`wrangler deploy`). A GitHub Action runs tests, builds and deploys on pushes to `main`. `public/` adds an SVG favicon, a web manifest (installable, landscape, fullscreen), an offline service worker (network-first page, cache-first hashed assets) and `_headers` (immutable assets, `sw.js` uncached). Production builds (`npm run deploy` and the Action) use `VITE_TIN=plain`: no club branding on the tin; it stays for local play.
 **Needs from Keith:** `npx wrangler login`, then the first `npm run deploy`. For the Action, the two repository secrets.
 
@@ -301,7 +303,7 @@ Implemented as `src/game/sim.ts` (`MatchSim`). `tests/sim.test.ts` plays full CP
 - **Ran for real** on Cloudflare's runtime (`wrangler dev`): `tests/live.test.ts` plays a private room and a quick match with two CPU players over real WebSockets, checks that both sides agree on the score, and checks the counts go 0 → 2 playing → 0.
 - Hosting moved from Pages to one Worker with static assets plus the Durable Object (`wrangler.toml`); `npm run dev:worker` for local testing.
 - Tests: whole matches over a simulated network at 40 ms and 120 ms each way end with both clients on the server's score (`tests/online.test.ts`); the real match screen plays a whole online match through a room (`tests/scenes.test.ts`).
-**Not yet:** a deployed run and real-world latency (the live tests ran locally), visual smoothing of the opponent's corrections, reconnecting after a drop, rematch in the same room.
+**Not yet:** two people playing it over the internet (the deployed live tests pass, with CPU players), visual smoothing of the opponent's corrections, reconnecting after a drop, rematch in the same room.
 
 ### MP-003 — Netcode strategy spike `done`
 Chose server-authoritative with client prediction and rewind (see MP-002) over lockstep (input delay hurts a reaction game, and browsers' maths can differ) and full rollback of both players (more complex for little gain with a server in the middle).
