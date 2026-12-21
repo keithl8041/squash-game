@@ -152,4 +152,37 @@ describe('online play', () => {
     expect(sent.at(-1)).toEqual({ t: 'left' });
     expect(room.over).toBe(true);
   });
+
+  it('quick chat: phrases go to both players, at most one per player every 1.2 s, fixed phrases only', () => {
+    let now = 0;
+    const room = new MatchRoom(() => now);
+    const got: ServerMsg[][] = [[], []];
+    const conns: Conn[] = [0, 1].map((i) => ({ send: (d: string) => got[i].push(JSON.parse(d) as ServerMsg) }));
+    room.join(conns[0], 'host', { ball: 0, gamesToWin: 1, scoring: 'par' });
+    room.join(conns[1], 'guest');
+    const chats = (i: number) => got[i].filter((m) => m.t === 'chat');
+    room.message(conns[1], JSON.stringify({ t: 'chat', id: 0 }));
+    room.message(conns[1], JSON.stringify({ t: 'chat', id: 1 })); // too soon
+    room.message(conns[0], JSON.stringify({ t: 'chat', id: 99 })); // not a phrase
+    expect(chats(0)).toEqual([{ t: 'chat', from: 1, id: 0 }]);
+    expect(chats(1)).toEqual([{ t: 'chat', from: 1, id: 0 }]);
+    now = 1300;
+    room.message(conns[1], JSON.stringify({ t: 'chat', id: 3 }));
+    expect(chats(0).at(-1)).toEqual({ t: 'chat', from: 1, id: 3 });
+  });
+
+  it('voice setup only passes between players in a private room, never in a quick match', () => {
+    for (const [roles, passes] of [[['host', 'guest'], true], [['auto', 'auto'], false]] as const) {
+      const room = new MatchRoom(() => 0);
+      const got: ServerMsg[][] = [[], []];
+      const conns: Conn[] = [0, 1].map((i) => ({ send: (d: string) => got[i].push(JSON.parse(d) as ServerMsg) }));
+      room.join(conns[0], roles[0], { ball: 0, gamesToWin: 1, scoring: 'par' });
+      room.join(conns[1], roles[1], { ball: 0, gamesToWin: 1, scoring: 'par' });
+      expect(got[0].find((m) => m.t === 'start')).toMatchObject({ private: passes });
+      room.message(conns[0], JSON.stringify({ t: 'rtc', d: { sdp: 'offer' } }));
+      expect(got[1].some((m) => m.t === 'rtc')).toBe(passes);
+      // Never echoed back to the sender.
+      expect(got[0].some((m) => m.t === 'rtc')).toBe(false);
+    }
+  });
 });

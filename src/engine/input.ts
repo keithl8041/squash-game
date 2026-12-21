@@ -19,6 +19,11 @@ const PAD_BUTTONS: Record<string, number[]> = {
   Right: [15],
   Start: [9],
   Back: [8],
+  // Single face buttons, for menus that need them (quick chat).
+  A: [0],
+  B: [1],
+  X: [2],
+  Y: [3],
 };
 /** Stick movement below this is ignored. */
 export const STICK_DEADZONE = 0.25;

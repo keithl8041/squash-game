@@ -1,7 +1,7 @@
 import type { MatchSim } from '../game/sim';
 import { snapshot } from '../game/snapshot';
 import { createOnlineSim } from './onlineMatch';
-import { IDLE, SNAP_EVERY, TICK_RATE, decodeIntent, serverDecides, withoutPresses, type ClientMsg, type MatchConfig, type ServerMsg, type WireIntent } from './protocol';
+import { CHAT_GAP_MS, IDLE, QUICK_CHAT, SNAP_EVERY, TICK_RATE, decodeIntent, serverDecides, withoutPresses, type ClientMsg, type MatchConfig, type ServerMsg, type WireIntent } from './protocol';
 
 /** A connected player, however the transport works (a WebSocket on Cloudflare, a fake in tests). */
 export interface Conn {
@@ -21,6 +21,8 @@ interface Seat {
   latePress: number;
   last: WireIntent;
   lastTick: number;
+  /** When this player's last quick-chat phrase went out (ms). */
+  lastChat: number;
 }
 
 /**
@@ -36,6 +38,8 @@ export class MatchRoom {
   tickNo = 0;
   private startedAt = 0;
   over = false;
+  /** Made with a code (host + guest), not a quick match: voice chat is allowed. */
+  private isPrivate = false;
 
   constructor(
     private now: () => number,
@@ -57,11 +61,13 @@ export class MatchRoom {
    */
   join(conn: Conn, role: 'host' | 'guest' | 'auto', settings?: Omit<MatchConfig, 'seed'>): boolean {
     const send = (m: ServerMsg) => conn.send(JSON.stringify(m));
+    const quick = role === 'auto';
     if (role === 'auto') role = this.seats[0] ? 'guest' : 'host';
     if (role === 'host') {
       if (this.seats[0] || this.seats[1]) return this.refuse(send, 'taken');
       this.config = { seed: this.seed(), ball: settings?.ball ?? 0, gamesToWin: settings?.gamesToWin ?? 1, scoring: settings?.scoring ?? 'par' };
       this.seats[0] = this.seat(conn);
+      this.isPrivate = !quick;
       send({ t: 'joined', you: 0 });
       return true;
     }
@@ -79,14 +85,14 @@ export class MatchRoom {
   }
 
   private seat(conn: Conn): Seat {
-    return { conn, inputs: new Map(), latePress: 0, last: IDLE, lastTick: -1 };
+    return { conn, inputs: new Map(), latePress: 0, last: IDLE, lastTick: -1, lastChat: -Infinity };
   }
 
   private start(): void {
     this.sim = createOnlineSim(this.config!);
     this.startedAt = this.now();
     this.tickNo = 0;
-    this.seats.forEach((s, i) => this.send(s, { t: 'start', you: i as 0 | 1, config: this.config!, tick: 0 }));
+    this.seats.forEach((s, i) => this.send(s, { t: 'start', you: i as 0 | 1, config: this.config!, tick: 0, private: this.isPrivate }));
     this.broadcastSnap();
   }
 
@@ -108,7 +114,17 @@ export class MatchRoom {
     } catch {
       return;
     }
+    const me = this.seats.indexOf(seat) as 0 | 1;
     if (msg.t === 'ping') this.send(seat, { t: 'pong', c: msg.c });
+    else if (msg.t === 'chat') {
+      const now = this.now();
+      if (!Number.isInteger(msg.id) || !QUICK_CHAT[msg.id] || now - seat.lastChat < CHAT_GAP_MS) return;
+      seat.lastChat = now;
+      this.broadcast({ t: 'chat', from: me, id: msg.id });
+    } else if (msg.t === 'rtc') {
+      // Voice only between friends who shared a code; quick matches are with strangers.
+      if (this.isPrivate) this.send(this.seats[1 - me], { t: 'rtc', d: msg.d });
+    }
     else if (msg.t === 'in' && Array.isArray(msg.i)) {
       msg.i.forEach((w, k) => {
         const tick = msg.from + k;

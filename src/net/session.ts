@@ -49,6 +49,12 @@ export class OnlineSession {
   private pendingPress = 0;
   private pingIn = 0;
   private clock = 0;
+  /** Quick-chat phrases received, for the scene to show. */
+  chats: { from: 0 | 1; id: number }[] = [];
+  /** Voice chat setup messages from the other player. */
+  rtc: unknown[] = [];
+  /** A room made with a code: voice chat is on offer. */
+  readonly isPrivate: boolean;
 
   constructor(
     start: StartMsg,
@@ -57,6 +63,7 @@ export class OnlineSession {
     colors: readonly [string, string],
   ) {
     this.you = start.you;
+    this.isPrivate = start.private ?? false;
     this.sim = createOnlineSim(start.config, names, colors);
     this.tick = start.tick;
     this.unsentFrom = this.tick;
@@ -80,6 +87,12 @@ export class OnlineSession {
         break;
       case 'left':
         this.status = 'left';
+        break;
+      case 'chat':
+        this.chats.push({ from: m.from, id: m.id });
+        break;
+      case 'rtc':
+        this.rtc.push(m.d);
         break;
     }
   }
@@ -139,6 +152,16 @@ export class OnlineSession {
     for (let t = tick; t < this.tick; t++) {
       this.sim.step(DT, this.intents(this.history.get(t) ?? IDLE));
     }
+  }
+
+  /** Send a quick-chat phrase. */
+  chat(id: number): void {
+    this.send({ t: 'chat', id });
+  }
+
+  /** Send voice chat setup to the other player. */
+  signal(d: unknown): void {
+    this.send({ t: 'rtc', d });
   }
 
   /** Keep our inputs arriving a little ahead of when the server needs them. */

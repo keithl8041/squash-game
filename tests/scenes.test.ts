@@ -226,8 +226,13 @@ describe('match scene, every mode, headless', () => {
     expect(scene.controllers.map((c) => c.kind)).toEqual(['human', 'remote']);
     const ctx = stubContext();
     let i = 0;
+    const oppChats: { from: number; id: number }[] = [];
     for (let t = 0; t < 900 && !a.scene; t += 1 / 120, i++) {
       if (i % 240 === 0) a.tap('Period');
+      // Five seconds in: open quick chat (C) and pick "Good game!" (4).
+      if (i === 600) a.tap('KeyC');
+      if (i === 610) a.tap('Digit4');
+      if (opp) oppChats.push(...(opp as OnlineSession).chats.splice(0));
       clock += 1000 / 120;
       scene.update(1 / 120);
       a.input.endStep();
@@ -237,6 +242,8 @@ describe('match scene, every mode, headless', () => {
     }
     expect(room.state!.matchOver).toBe(true);
     expect(scene.sim.match.scores).toEqual(room.state!.match.scores);
+    // Quick chat sent from the match screen reached the opponent.
+    expect(oppChats).toContainEqual({ from: 0, id: 3 });
     expect(a.scene).toBeInstanceOf(GameOverScene);
     a.scene!.render(stubContext(), 0);
   });

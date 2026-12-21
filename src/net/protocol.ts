@@ -40,16 +40,25 @@ export interface MatchConfig {
   scoring: Scoring;
 }
 
+/** Quick chat: fixed phrases only (no free text, nothing to moderate). */
+export const QUICK_CHAT = ['Nice shot!', 'Sorry!', 'Let?', 'Good game!'] as const;
+/** The server passes on at most one phrase per player this often (ms). */
+export const CHAT_GAP_MS = 1200;
+
 export type ClientMsg =
   /** Inputs for consecutive ticks starting at `from`. */
   | { t: 'in'; from: number; i: WireIntent[] }
-  | { t: 'ping'; c: number };
+  | { t: 'ping'; c: number }
+  /** A quick-chat phrase (index into QUICK_CHAT). */
+  | { t: 'chat'; id: number }
+  /** Voice chat setup (private rooms only), passed to the other player as is. */
+  | { t: 'rtc'; d: unknown };
 
 export type ServerMsg =
   /** You're in the room as player `you`; waiting for the other player. */
   | { t: 'joined'; you: 0 | 1 }
-  /** Both players are here: build the match from `config`, starting at server tick `tick`. */
-  | { t: 'start'; you: 0 | 1; config: MatchConfig; tick: number }
+  /** Both players are here: build the match from `config`, starting at server tick `tick`. `private`: a room made with a code (voice chat allowed). */
+  | { t: 'start'; you: 0 | 1; config: MatchConfig; tick: number; private?: boolean }
   /**
    * The authoritative state at `tick`. `inputs`: each player's last applied
    * input (to predict the opponent). `ahead`: how many ticks ahead of the
@@ -59,6 +68,10 @@ export type ServerMsg =
   /** Rally ends and serve resets, decided by the server. */
   | { t: 'ev'; tick: number; e: SimEvent }
   | { t: 'pong'; c: number }
+  /** A player sent a quick-chat phrase. */
+  | { t: 'chat'; from: 0 | 1; id: number }
+  /** Voice chat setup from the other player. */
+  | { t: 'rtc'; d: unknown }
   /** Couldn't join: no such room, it's full, or the code is already taken. */
   | { t: 'error'; reason: 'noroom' | 'full' | 'taken' }
   /** The other player left. */

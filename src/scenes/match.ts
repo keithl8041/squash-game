@@ -24,6 +24,7 @@ import { MatchAudio } from './matchAudio';
 import type { MatchMode, ModeHost } from './matchMode';
 import { BACK_KEYS, CONFIRM_KEYS, PLAYER_COLORS, type App, type Scene } from './scene';
 import { NO_INTENT, bindingsOf, padSlots } from '../game/controls';
+import { QUICK_CHAT } from '../net/protocol';
 import { ONLINE_ERRORS, OnlineScene } from './online';
 import { SetupScene } from './setup';
 import { TutorialMode } from './tutorialMode';
@@ -92,6 +93,15 @@ export interface OnlineLink {
 
 /** After the opponent leaves (or the connection drops), back to the lobby after this long. */
 const LEFT_DELAY = 2.5;
+/** Quick chat: the menu closes by itself after this long. Picks: keys 1–4, or pad X / Y / A / B. */
+const CHAT_OPEN = 3;
+const CHAT_OPEN_KEYS = ['KeyC', 'PadBack'];
+const CHAT_PICK: readonly string[][] = [
+  ['Digit1', 'Numpad1', 'Pad0X'],
+  ['Digit2', 'Numpad2', 'Pad0Y'],
+  ['Digit3', 'Numpad3', 'Pad0A'],
+  ['Digit4', 'Numpad4', 'Pad0B'],
+];
 
 /** Online: you play with your Player 1 keys whichever side you are; the opponent is remote. */
 function onlineSetup(app: App, link: OnlineLink): Setup {
@@ -118,6 +128,8 @@ export class MatchScene implements Scene, ModeHost {
   private replaying: { player: ReplayPlayer; onDone?: () => void } | null = null;
 
   private leftFor = -1;
+  /** Quick-chat menu: seconds left open (0 = closed). */
+  private chatOpen = 0;
 
   constructor(
     readonly app: App,
@@ -207,10 +219,35 @@ export class MatchScene implements Scene, ModeHost {
       if (this.leftFor > LEFT_DELAY) this.quit(link.session.status === 'left' ? 'left' : 'closed');
     }
     const you = link.session.you;
-    const intent = this.paused ? NO_INTENT : this.controllers[you].think(dt, this.sim);
+    let intent = this.paused ? NO_INTENT : this.controllers[you].think(dt, this.sim);
+    this.updateChat(dt);
+    // With the chat menu open, the pick buttons don't also play shots.
+    if (this.chatOpen > 0) intent = { ...intent, hard: false, soft: false };
     const events = link.session.update(dt, intent);
     for (const ev of events) for (const c of this.controllers) c.onEvent(ev);
     return events;
+  }
+
+  /** Quick chat: open the menu, pick a phrase, and show phrases as they arrive. */
+  private updateChat(dt: number): void {
+    const { session } = this.link!;
+    const inp = this.app.input;
+    if (this.chatOpen > 0) {
+      this.chatOpen = Math.max(0, this.chatOpen - dt);
+      const pick = CHAT_PICK.findIndex((keys) => inp.wasPressed(...keys));
+      if (pick >= 0) {
+        session.chat(pick);
+        this.chatOpen = 0;
+      } else if (inp.wasPressed(...CHAT_OPEN_KEYS)) this.chatOpen = 0;
+    } else if (!this.paused && inp.wasPressed(...CHAT_OPEN_KEYS)) {
+      this.chatOpen = CHAT_OPEN;
+      this.app.sound.play('ui_move');
+    }
+    for (const c of session.chats.splice(0)) {
+      const p = this.sim.players[c.from];
+      this.effects.float(p.x, 2.7, p.z, `"${QUICK_CHAT[c.id]}"`, p.color, 22, 2.2);
+      this.app.sound.play('ui_select');
+    }
   }
 
   /** Leave the match: back to setup, or online back to the lobby (with why). */
@@ -320,7 +357,17 @@ export class MatchScene implements Scene, ModeHost {
   private drawOnline(ctx: CanvasRenderingContext2D): void {
     const s = this.link!.session;
     const ping = s.rtt === null ? '…' : `${Math.round(s.rtt)} ms`;
-    text(ctx, `ONLINE  ·  ping ${ping}`, VIEW_W / 2, 74, { size: 11, color: '#9aa4bf', weight: '700' });
+    text(ctx, `ONLINE  ·  ping ${ping}  ·  C / Back: quick chat`, VIEW_W / 2, 74, { size: 11, color: '#9aa4bf', weight: '700' });
+    if (this.chatOpen > 0) {
+      const w = 300;
+      const x = 24;
+      const y = VIEW_H - 24 - QUICK_CHAT.length * 34 - 20;
+      roundRect(ctx, x, y, w, QUICK_CHAT.length * 34 + 20, 12, 'rgba(10,14,26,0.88)', '#5be49b');
+      const pad = ['X', 'Y', 'A', 'B'];
+      QUICK_CHAT.forEach((phrase, i) =>
+        text(ctx, `${i + 1} / ${pad[i]}   ${phrase}`, x + 20, y + 26 + i * 34, { size: 17, align: 'left', color: '#ffffff', weight: '600' }),
+      );
+    }
     if (this.leftFor >= 0) {
       roundRect(ctx, VIEW_W / 2 - 220, VIEW_H / 2 - 40, 440, 80, 14, 'rgba(18,24,42,0.95)', '#ff8a7a');
       text(ctx, s.status === 'left' ? 'Your opponent left' : 'Connection lost', VIEW_W / 2, VIEW_H / 2, { size: 26, weight: '800', color: '#ff8a7a' });
