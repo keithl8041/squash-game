@@ -279,7 +279,7 @@ In `Ball.step`, a floor touch within 1.2 cm of a side wall, or a side-wall touch
 
 Full plan: [ANIMATION_PLAN.md](ANIMATION_PLAN.md). Realistic shapes, slightly exaggerated timing, right- and left-handed players; gameplay unchanged.
 
-- **ANI-001** Research and stroke reference sheet (in `ART_BRIEF.md`) `todo`
+- **ANI-001** Research and stroke reference sheet (`ART_BRIEF.md` section 7) `done`
 - **ANI-002** Skeleton v2: two-segment spine, shoulder girdle, arm by joint angles with forearm rotation and wrist cock, feet with direction, handedness `todo`
 - **ANI-003** Strokes as multi-key timelines with a kinetic chain (each part slightly after the one before, wrist lag and release) `todo`
 - **ANI-004** Swings that meet the ball: start the forward swing early from predicted contact, IK onto the ball, lunge foot toward it `todo`

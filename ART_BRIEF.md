@@ -121,3 +121,91 @@ Both routes use the **same Blender work** up to the export step, so the decision
 - [ ] Shirt can be tinted blue and orange.
 - [ ] Right-handed; backhands reach across the body.
 - [ ] Runs look right at side-on and three-quarter facings.
+
+## 7. Stroke reference (ANI-001)
+
+The checklist every animation in the game, procedural or hand-made, is reviewed against. Distilled from coaching material and squash biomechanics studies (sources at the end). Written for a **right-hander**; a left-hander is the exact mirror. "Lead foot" is the foot nearer the front wall at contact.
+
+### Principles (every stroke)
+- **Racket up early.** As soon as the player turns for the ball, the racket goes up and back: head above the hand, **elbow bent, wrist cocked** (shaft roughly at right angles to the forearm). Squash players prepare high and early; they don't wind up late.
+- **Side-on.** Hips and shoulders turn sideways to the ball for drives and drops. The shoulders turn further than the hips (the stretch between them stores energy).
+- **Kinetic chain, proximal to distal.** Legs push, then the hips rotate, then the trunk, upper arm, forearm, and finally the wrist and racket. Each segment reaches its peak speed just after the one before.
+  - In a forehand, racket-head speed comes mostly from **shoulder internal rotation (~46%)**, then **wrist flexion (~18%)** and **forearm pronation (~12%)**.
+  - Animate it as: the hips start first, the arm lags, and the racket head lags most, then whips through.
+  - *Game timing:* about 30–40 ms between each link's peak, slightly exaggerated for readability.
+- **Contact:** at the top of the bounce, level with the **lead shoulder or lead foot**, about an arm plus a racket from the body.
+  - The arm is extended at contact, but not locked.
+  - The face is square for a drive, open for a drop or lob.
+  - Good players show **more forearm rotation and more wrist extension at impact**.
+- **Short, controlled follow-through toward the front wall:** it finishes with the elbow bent and the wrist still cocked, racket head about shoulder height. Squash follow-throughs are compact, with no wrap round the body, because the opponent is close.
+- **Head still, eyes on the ball** through contact. The head turns much less than the shoulders.
+- **Free arm** balances: out to the side and back in a lunge, slightly forward during the backswing on the backhand.
+- **Lunge:**
+  - the front knee over the ankle, not past the toes, with roughly a right angle at hip and knee;
+  - the back leg long, its knee just above the floor, the back heel up;
+  - the back foot slides in as the player loads to recoil;
+  - the shoulders stay over the hips, with no folding forward.
+- **Recovery:** push off the lunge foot back toward the T. The first steps go backwards with the body still facing the front wall.
+
+### Forehand drive
+- **Feet:** left foot leads (closed stance), with a comfortable, balanced stride. In deep back corners an open stance (right foot leads) is fine.
+- **Prep:** racket high above and behind the shoulder, elbow bent, wrist cocked; shoulders turned so the chest faces the right side wall.
+- **Swing:** weight onto the lead foot as the ball arrives. The elbow leads down toward the ball with a slightly open face, and the racket path is low to high through the contact zone.
+- **Contact:** level with the lead foot; the forearm pronates through the ball; arm and wrist extend.
+- **Follow:** short and toward the front wall, finishing high with the elbow bent.
+
+### Backhand drive
+- **Feet:** right foot leads, stepping across toward the side wall; wide base, knees bent.
+- **Prep:** racket high and back over the left shoulder, with the **elbow bent across the chest** and the wrist cocked. The shoulders turn further than on the forehand, so the back is partly toward the front wall, with the chin near the lead shoulder.
+- **Swing:** the shoulders and trunk unwind and the arm extends from the shoulder; the forearm supinates.
+- **Contact:** level with or slightly in front of the lead foot, arm fully extended.
+- **Follow:** toward the front wall, finishing about shoulder height with the elbow extending. The **left arm goes back as a balancing lever**, so the arms open like a "T".
+
+### Drop (straight and cross-court)
+- **The same early preparation as the drive** (disguise), then a **shorter forward swing**: the racket head slows before contact and the face opens.
+- A deep lunge, body low and square to the side wall for deception, head down and still.
+- **Contact:** a little in front of the lead foot and low, with the face open and a slight slice (high to low under the ball).
+- **Follow:** short, guiding the racket toward the target; then the push back to the T.
+
+### Lob
+- A lunge as for the drop; the racket head **drops under the ball** with a very open face.
+- The swing is **low to high**: lift the ball, finishing high (racket above the head) toward the front wall.
+
+### Boast
+- The ball is let a little **past the body** (contact behind the lead foot), with the shoulders turned more toward the back wall.
+- The face angles into the near side wall. The swing is like a drive but aimed into the side wall, finishing toward it.
+
+### Volley
+- **Compact:** a shorter backswing, less trunk rotation and a quicker chain. The racket is already up from the ready position.
+- Contact in front of the body at about shoulder to head height: punched, with little follow-through.
+- **Overhead volley:** racket back behind the head, then thrown forward and down like a short smash. Contact is above and in front of the head.
+
+### Serves
+- One foot must be on the floor inside the service box at contact.
+- **Lob serve:** upright, in an open stance toward the front wall. The racket starts low with an open face and swings **low to high**, hitting high on the front wall and finishing high.
+- **Hard serve:** played like a volley. The racket goes up behind the head and is thrown flat and fast just above the service line; not a tennis-style overhead.
+- **Corner serve:** the same high start as the hard serve (disguise), with the face angled across toward the far side wall.
+
+### Movement
+- **Split-step:** a small hop on the T, timed so the feet **land just as the opponent strikes the ball**, ready to push off in any direction.
+- **Short moves:** shuffle (side steps, feet not crossing). **Longer moves:** crossover steps. Into the front corners the path is a diagonal ending in a lunge.
+- **Which foot lunges:** modern players mostly lunge on the **racket-side foot** (the right, for a right-hander) into both front corners, for reach and a quick recovery. The classic closed stance (left foot forward on the forehand) is still standard for drives from mid and back court.
+- **Going back:** turn sideways and side-step or crossover, keeping an eye on the front wall over the shoulder, with the racket up throughout.
+- The racket stays up in front of the body while moving, with a small vertical bob, and the free arm moves with the steps.
+
+### Where the game exaggerates
+- The shoulder turn in the backswing (+15–20%), and the height of the racket at the top, so the preparation reads from the camera behind the court.
+- A slightly fuller follow-through, which shows the shot's direction.
+- **Not** limb lengths, joint ranges or speeds that would look rubbery.
+
+### Sources
+- Squash Canada, [The Forehand and Backhand Drive](https://squash.ca/wp-content/uploads/2013/07/The-Forehand-and-Backhand-Drive.pdf)
+- [The biomechanics of the squash swing, forehand and backhand](https://squashchamps.com/article/the-biomechanics-of-the-squash-swing-forehand-and-backhand)
+- [Joint angle production during squash forehand and backhand strokes](https://ojs.ub.uni-konstanz.de/cpa/article/view/5365) (ISBS)
+- [Kinematic differences between skill levels in the squash forehand](https://researchprofiles.canberra.edu.au/en/publications/the-kinematic-differences-between-skill-levels-in-the-squash-fore/) (University of Canberra)
+- Squash Magazine, [Strength Training for Squash, Part V: Lunging](https://squashmagazine.com/2010/01/strength-training-for-squash-part-v-lunging/)
+- Sportskeeda, [Squash: the anatomy of a split step](https://www.sportskeeda.com/squash/squash-the-anatomy-of-a-split-step)
+- Control the T, [Which leg to lunge on](https://blog.controlthet.com/blog/which-leg-to-lunge-on)
+- Boss Squash, [Drop shot tips](https://bosssquash.com/blog/squash-tips-drop-shot/)
+- Squash Champs, [Mastering the squash volley](https://squashchamps.com/article/mastering-the-squash-volley-techniques-for-advanced-players)
+- Human Kinetics, [Enhance your squash serve](https://us.humankinetics.com/blogs/excerpt/enhance-your-squash-serve)
