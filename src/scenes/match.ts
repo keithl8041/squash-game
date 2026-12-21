@@ -12,11 +12,12 @@ import { LADDER, rungSkill } from '../game/ladder';
 import { Match } from '../game/match';
 import { ReplayPlayer, type Clip } from '../game/replay';
 import type { Ball } from '../game/ball';
-import type { Player } from '../game/player';
+import { PLAYER, type Player } from '../game/player';
 import { MatchSim, type SimEvent } from '../game/sim';
 import type { OnlineSession } from '../net/session';
 import type { RoomConnection } from '../net/socket';
 import { drawBackGlass, drawBackdrop, drawCourt } from '../render/courtRenderer';
+import { CourtWear } from '../render/wear';
 import { Effects } from '../render/effects';
 import { predictContact } from '../render/contact';
 import { drawBall, drawLandingMarker, drawPlayer, drawShadows, drawTArrow, drawTrail } from '../render/entityRenderer';
@@ -128,6 +129,10 @@ export class MatchScene implements Scene, ModeHost {
   readonly audio: MatchAudio;
   private mode: MatchMode;
   private cam = new Camera();
+  /** Rubber on the walls and sweat on the floor (cosmetic). */
+  private wear = new CourtWear(this.cam);
+  /** Players whose current dive has already left its sweat. */
+  private sweated = new Set<Player>();
   private paused = false;
   private frozen = 0;
   private time = 0;
@@ -197,6 +202,7 @@ export class MatchScene implements Scene, ModeHost {
       return;
     }
     this.effects.update(dt);
+    this.wear.update(dt);
     this.mode.update(dt);
     if (this.frozen > 0) {
       this.frozen -= dt;
@@ -205,7 +211,10 @@ export class MatchScene implements Scene, ModeHost {
 
     const sim = this.sim;
     for (const ev of this.step(dt)) {
-      if (ev.type === 'ball') this.effects.mark(ev.e);
+      if (ev.type === 'ball') {
+        this.effects.mark(ev.e);
+        this.wear.hit(ev.e);
+      }
       else if (ev.type === 'strike' || ev.type === 'serveReady') this.trail = [];
       this.mode.onEvent(ev);
     }
@@ -218,6 +227,15 @@ export class MatchScene implements Scene, ModeHost {
       if (this.trail.length > TRAIL_LEN) this.trail.shift();
     }
     this.landing = this.predictLanding();
+
+    // A dive leaves sweat where the body hits the floor and slides.
+    for (const p of sim.players) {
+      if (!p.dive) this.sweated.delete(p);
+      else if (p.dive.t >= PLAYER.diveSlide * 0.6 && !this.sweated.has(p)) {
+        this.sweated.add(p);
+        this.wear.sweat(p.x + p.dive.dx * 0.35, p.z + p.dive.dz * 0.35, p.dive.dx, p.dive.dz);
+      }
+    }
   }
 
   /** One frame of the match: locally, or through the online session (which talks to the server). */
@@ -313,6 +331,8 @@ export class MatchScene implements Scene, ModeHost {
     const shown = mode.shown;
     const tPlayer = mode.tPlayer();
     drawCourt(ctx, this.cam, { tColor: tPlayer ? tPlayer.color : null, time: this.time });
+    this.wear.drawWalls(ctx);
+    this.wear.drawFloor(ctx);
     mode.drawFloor(ctx, this.cam, this.time);
     this.effects.drawMarks(ctx, this.cam);
     for (const p of shown) if (p.recovering || p === tPlayer) drawTArrow(ctx, this.cam, p, alpha, this.time);
@@ -359,6 +379,8 @@ export class MatchScene implements Scene, ModeHost {
     const alpha = r.alpha();
     drawBackdrop(ctx, VIEW_W, VIEW_H);
     drawCourt(ctx, this.cam, { tColor: null, time: this.time });
+    this.wear.drawWalls(ctx);
+    this.wear.drawFloor(ctx);
     drawShadows(ctx, this.cam, f.players, f.ball, alpha);
     this.drawBodies(ctx, f.ball, f.players, alpha, false);
     drawBackGlass(ctx, this.cam);

@@ -17,6 +17,8 @@ import { CpuControl, stepWith, type Controller } from '../src/game/controllers';
 import { predictContact } from '../src/render/contact';
 import { rigInputFor } from '../src/render/entityRenderer';
 import { drawCourt } from '../src/render/courtRenderer';
+import { CourtWear, cleanCourt } from '../src/render/wear';
+import { VIEW_H, VIEW_W } from '../src/engine/view';
 import { DT, newSim } from './headless';
 import { Input } from '../src/engine/input';
 import { PoseLabScene } from '../src/scenes/poseLab';
@@ -248,9 +250,39 @@ function runStrip(): RasterContext {
   return r;
 }
 
+/** The court after a few bot matches: rubber on the walls from every hard hit, sweat where they dived. */
+function wornCourt(matches: number): RasterContext {
+  cleanCourt(true);
+  const cam = new GameCamera();
+  cam.fit(VIEW_W, VIEW_H, { top: 78, bottom: 14, side: 40 });
+  const wear = new CourtWear(cam);
+  for (let m = 0; m < matches; m++) {
+    const type = BALL_TYPES[2];
+    const rng = mulberry32(40 + m);
+    const sim = newSim(type, rng);
+    const cpus: [Controller, Controller] = [new CpuControl(sim, 0, type.cpu, rng), new CpuControl(sim, 1, type.cpu, rng)];
+    for (let t = 0; t < 400 && !sim.matchOver; t += DT) {
+      for (const ev of stepWith(sim, cpus, DT)) if (ev.type === 'ball') wear.hit(ev.e);
+    }
+  }
+  wear.sweat(1.2, 6.2, -0.8, -0.6);
+  wear.sweat(5.1, 7.4, 1, 0);
+  const r = new RasterContext(VIEW_W, VIEW_H, '#1b2236', 1);
+  const ctx = asCtx(r);
+  drawCourt(ctx, cam, { tColor: null, time: 0 });
+  wear.drawWalls(ctx);
+  wear.drawFloor(ctx);
+  return r;
+}
+
 describe.skipIf(!RENDER)('render', () => {
   it('a running player, through the game camera', () => {
     save('run', runStrip());
+  });
+
+  it('court wear: a fresh session and after a few matches', () => {
+    save('wear-seeded', wornCourt(0));
+    save('wear-3-matches', wornCourt(3));
   });
 
   it('pose lab screens', () => {
