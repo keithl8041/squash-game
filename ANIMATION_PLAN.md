@@ -1,5 +1,7 @@
 # Player Animation v2: Plan
 
+**Status (2026-12-21): all six phases built.** Details per phase in [BACKLOG.md](BACKLOG.md) (ANI-001 to ANI-006). Still to come: a human look at it in the browser, and tuning from that.
+
 Goal: players that move and hit like squash players. Realistic shapes with slightly exaggerated timing (a bigger backswing and follow-through) so strokes read clearly from the camera behind the court. Right- and left-handed players. **Gameplay doesn't change**: the sim decides when and how the ball is hit. This is all in the renderer, apart from a handedness field on the player.
 
 ## Why it looks stiff today

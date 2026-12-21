@@ -118,7 +118,7 @@ Brushing past each other is fine. The call only comes if you're held up while he
 
 **Sound:** every sound is a synthesised placeholder until a recording replaces it. [SOUND_BRIEF.md](SOUND_BRIEF.md) is the recording list: drop files named after each sound's id into `src/audio/sfx/` and they're used automatically.
 
-**Pose Lab:** press `L` on the title screen to review every shot's preparation, contact and follow-through poses. See [ART_BRIEF.md](ART_BRIEF.md) for the player art plan.
+**Pose Lab:** press `L` on the title screen to review the animation. Step through any stroke frame by frame (`↑↓`, with `Space` to play or pause and `S` for slow motion down to 0.1×), from behind, the side, above or the game camera (`V`), with onion skin (`O`), as a backhand (`B`) or left-handed (`H`). `F` runs a footwork course on the stepping system. See [ANIMATION_PLAN.md](ANIMATION_PLAN.md) and [ART_BRIEF.md](ART_BRIEF.md) for how the animation works and the stroke reference it's checked against. `RENDER=1 npx vitest run tests/render.test.ts` draws pose sheets and filmstrips of real hits into `renders/` without a browser.
 
 ## Code layout
 

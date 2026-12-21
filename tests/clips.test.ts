@@ -64,4 +64,23 @@ describe('stroke clips', () => {
       expect(k.racketHead[1], kind).toBeLessThan(k.head[1] + 0.45);
     }
   });
+
+  it('the racket head swings through contact on a curve, not a straight line', () => {
+    for (const kind of ['drive', 'crossDrive', 'boast', 'hardServe', 'lob'] as ShotKind[]) {
+      const pts: V[] = [];
+      for (let t = -0.07; t <= 0.05; t += 0.01) pts.push(buildSkeleton(clipPose(CLIPS[kind], t)).racketHead as V);
+      // Furthest the path strays from the straight line between its ends.
+      const a = pts[0];
+      const b = pts[pts.length - 1];
+      const ab = sub(b, a);
+      const L = Math.hypot(...ab);
+      let bow = 0;
+      for (const p of pts) {
+        const ap = sub(p, a);
+        const along = (ap[0] * ab[0] + ap[1] * ab[1] + ap[2] * ab[2]) / L;
+        bow = Math.max(bow, Math.sqrt(Math.max(0, ap[0] ** 2 + ap[1] ** 2 + ap[2] ** 2 - along ** 2)));
+      }
+      expect(bow, kind).toBeGreaterThan(0.08);
+    }
+  });
 });

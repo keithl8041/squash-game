@@ -18,6 +18,11 @@ import { predictContact } from '../src/render/contact';
 import { rigInputFor } from '../src/render/entityRenderer';
 import { drawCourt } from '../src/render/courtRenderer';
 import { DT, newSim } from './headless';
+import { Input } from '../src/engine/input';
+import { PoseLabScene } from '../src/scenes/poseLab';
+import { DEFAULT_OPTIONS } from '../src/game/options';
+import type { App, Scene } from '../src/scenes/scene';
+import type { SoundEngine } from '../src/audio/engine';
 
 const RENDER = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.RENDER;
 const OUT = 'renders';
@@ -175,7 +180,41 @@ function hitStrips(count: number, ball = 2): RasterContext {
   return r;
 }
 
+/** The Pose Lab screen after these key presses, run for `seconds`. */
+function poseLabShot(keys: string[], seconds: number): RasterContext {
+  const listeners: Record<string, (e: unknown) => void> = {};
+  const input = new Input({ addEventListener: (t: string, cb: (e: unknown) => void) => (listeners[t] = cb) } as unknown as Pick<Window, 'addEventListener'>);
+  const app = {
+    input,
+    sound: { play() {} } as unknown as SoundEngine,
+    settings: { mode: '1p', ballIndex: 0, rung: 0, drill: 0, devices: ['arrows', 'wasd'], lefty: [false, false] },
+    options: { ...DEFAULT_OPTIONS },
+    go(_: Scene) {},
+  } as App;
+  const lab = new PoseLabScene(app);
+  for (const k of keys) {
+    listeners.keydown({ code: k, repeat: false, preventDefault() {} });
+    listeners.keyup({ code: k });
+    lab.update(1 / 120);
+    input.endStep();
+  }
+  for (let t = 0; t < seconds; t += 1 / 120) {
+    lab.update(1 / 120);
+    input.endStep();
+  }
+  const r = new RasterContext(1280, 720);
+  lab.render(asCtx(r));
+  return r;
+}
+
 describe.skipIf(!RENDER)('render', () => {
+  it('pose lab screens', () => {
+    save('lab-game', poseLabShot([], 0.55));
+    save('lab-side-onion', poseLabShot(['KeyV', 'KeyV', 'KeyO'], 0.62));
+    save('lab-behind-backhand-lefty', poseLabShot(['KeyV', 'KeyB', 'KeyH', 'ArrowRight'], 0.6));
+    save('lab-footwork', poseLabShot(['KeyF'], 1.6));
+  });
+
   it('real hits from a match, through the game camera', () => {
     save('hits', hitStrips(8));
   });
