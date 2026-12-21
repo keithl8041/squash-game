@@ -171,7 +171,7 @@ export class MatchSim {
     const free = !this.referee.awaiting(s.id) || s.isDiving() || s.isSwinging()
       || Math.hypot(opp.x - s.x, opp.z - s.z) > INTERFERENCE.contact;
     const f = free ? null : forecast(this.ball, this.referee, s);
-    if (!f || !isBlocked(s, opp, intents[s.id], f)) {
+    if (!f || !isBlocked(s, opp, intents[s.id], f, dt)) {
       this.blockT = 0;
       return null;
     }

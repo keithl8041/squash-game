@@ -43,20 +43,37 @@ describe('blocking', () => {
   const ball = { x: 3, z: 4 };
 
   it('touching opponent between the striker and the ball blocks', () => {
-    expect(isBlocked(striker, at(3, 6.45), toward(0, -1), ball)).toBe(true);
+    expect(isBlocked(striker, at(3, 6.45), toward(0, -1), ball, 1 / 120)).toBe(true);
   });
 
   it('opponent behind the striker does not', () => {
-    expect(isBlocked(striker, at(3, 7.55), toward(0, -1), ball)).toBe(false);
+    expect(isBlocked(striker, at(3, 7.55), toward(0, -1), ball, 1 / 120)).toBe(false);
   });
 
   it('not trying to get to the ball does not', () => {
-    expect(isBlocked(striker, at(3, 6.45), toward(1, 0), ball)).toBe(false);
-    expect(isBlocked(striker, at(3, 6.45), NO_INTENT, ball)).toBe(false);
+    expect(isBlocked(striker, at(3, 6.45), toward(1, 0), ball, 1 / 120)).toBe(false);
+    expect(isBlocked(striker, at(3, 6.45), NO_INTENT, ball, 1 / 120)).toBe(false);
   });
 
   it('opponent a step away does not', () => {
-    expect(isBlocked(striker, at(3, 6.0), toward(0, -1), ball)).toBe(false);
+    expect(isBlocked(striker, at(3, 6.0), toward(0, -1), ball, 1 / 120)).toBe(false);
+  });
+
+  it('still getting through toward the ball: play on', () => {
+    const moving = at(3, 7);
+    moving.pz = 7 + 0.035; // moved 3.5 cm toward the ball this step (4.2 m/s)
+    expect(isBlocked(moving, at(3, 6.45), toward(0, -1), ball, 1 / 120)).toBe(false);
+  });
+
+  it('close enough to play the ball from here: play on', () => {
+    const near = at(3, 5.0);
+    expect(isBlocked(near, at(3, 4.45), toward(0, -1), ball, 1 / 120)).toBe(false);
+  });
+
+  it('already shaping to hit: play on', () => {
+    const prepping = at(3, 7);
+    prepping.anim = { kind: 'drive', side: 1, phase: 'prep', t: 0.1, contactY: 1 };
+    expect(isBlocked(prepping, at(3, 6.45), toward(0, -1), ball, 1 / 120)).toBe(false);
   });
 });
 
@@ -75,7 +92,8 @@ describe('in a match', () => {
     const r = sim.players[recv];
     const s = sim.players[server];
     const f = forecast(sim.ball, sim.referee, r)!;
-    r.place(f.x, Math.min(9.3, f.z + 1.6));
+    // Too far to play it from here, so being held up costs the shot.
+    r.place(f.x, Math.min(9.3, f.z + 2.4));
     const dz = f.z - r.z;
     s.place(r.x, r.z + Math.sign(dz) * 0.57);
 

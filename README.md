@@ -81,7 +81,7 @@ As in real squash, a serve must hit the front wall above the service line and, u
 | **Let** | They were in your way, but not in the line of your shot | Point replayed |
 | **No let** | You couldn't have got to the ball anyway | Point to them |
 
-Brushing past each other is fine. The call only comes if you're held up while heading for the ball.
+Brushing past each other is fine. The call only comes if you're really held up: blocked for a quarter of a second while heading for the ball and not getting through. If you can still play it (it's nearly in reach, or you're already shaping to hit), play goes on.
 
 **Club ladder:** pick *Club Ladder* as the mode on the setup screen. Eight club opponents, from Club Night Newbie on the blue ball up to the Club Champion on the double yellow, each with their own style: the Lobber, the Boaster, the Retriever, the Shot-Maker, the Box League Grinder and the Club Captain. Beat one to unlock the next. Progress is saved in your browser.
 

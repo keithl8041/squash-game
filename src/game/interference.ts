@@ -9,7 +9,11 @@ export const INTERFERENCE = {
   /** Players this close are touching. */
   contact: PLAYER.radius * 2 + 0.06,
   /** The striker must be held up this long before play stops (brushing past is fine). */
-  holdTime: 0.12,
+  holdTime: 0.25,
+  /** Within this much of reach of where they'd play the ball, the striker can still play it: play on. */
+  playable: 0.3,
+  /** Still getting through toward the ball at this share of running speed: not held up, play on. */
+  progress: 0.6,
   /** Opponent within this of the line from the ball to the front wall blocks the shot: stroke. */
   strokeLane: PLAYER.radius + 0.35,
   /** Slack on "could have got there" (s). */
@@ -52,17 +56,26 @@ export function forecast(ball: Ball, ref: Referee, striker: Player): Forecast | 
 }
 
 /**
- * Is the opponent in the striker's way? Touching, standing between the
- * striker and where they'd play the ball, while the striker is trying to get
- * there.
+ * Is the opponent really in the striker's way? Only if it costs them the
+ * shot: touching, standing between the striker and where they'd play the
+ * ball, while the striker is trying to get there and is actually being held
+ * up. If they can still play the ball (it's nearly in reach, or they're
+ * already shaping to hit), or they're still getting through, play on.
  */
-export function isBlocked(striker: Player, opp: Player, intent: PlayerIntent, target: { x: number; z: number }): boolean {
+export function isBlocked(striker: Player, opp: Player, intent: PlayerIntent, target: { x: number; z: number }, dt: number): boolean {
   if (Math.hypot(opp.x - striker.x, opp.z - striker.z) > INTERFERENCE.contact) return false;
+  // Already preparing a shot: they're playing it.
+  if (striker.anim?.phase === 'prep') return false;
   const tx = target.x - striker.x;
   const tz = target.z - striker.z;
   const tl = Math.hypot(tx, tz);
+  // Close enough to play it from here.
+  if (tl <= striker.reach() + INTERFERENCE.playable) return false;
   const il = Math.hypot(intent.mx, intent.mz);
-  if (tl < 0.3 || il < 0.3) return false;
+  if (il < 0.3) return false;
+  // Still making headway toward the ball (actual movement, pushing included): not held up.
+  const headway = ((striker.x - striker.px) * tx + (striker.z - striker.pz) * tz) / tl / dt;
+  if (headway >= INTERFERENCE.progress * PLAYER.maxSpeed * striker.speedMul) return false;
   // Heading for the ball...
   if ((intent.mx * tx + intent.mz * tz) / (il * tl) < 0.5) return false;
   // ...and the opponent is in front, on the way there.
