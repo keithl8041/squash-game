@@ -1,16 +1,21 @@
 import { roundRect, text } from '../engine/draw';
 import { VIEW_H, VIEW_W } from '../engine/view';
 import { BALL_TYPES } from '../game/ballTypes';
-import { isRoomCode, newRoomCode, type ServerMsg } from '../net/protocol';
+import { isRoomCode, newRoomCode, type MatchConfig, type ServerMsg } from '../net/protocol';
 import { OnlineSession } from '../net/session';
-import { RoomSocket } from '../net/socket';
+import { LobbySocket, RoomSocket } from '../net/socket';
 import { drawBackdrop } from '../render/courtRenderer';
 import { drawBallBadge } from '../render/hud';
 import { MatchScene } from './match';
 import { BACK_KEYS, CONFIRM_KEYS, DOWN_KEYS, PLAYER_COLORS, UP_KEYS, type App, type Scene } from './scene';
 import { SetupScene } from './setup';
 
-type Stage = 'menu' | 'hosting' | 'typing' | 'joining';
+/**
+ * menu: quick match / private room / join · balls: pick a ball for a quick
+ * match · queued: waiting for an opponent · hosting / typing / joining:
+ * private rooms.
+ */
+type Stage = 'menu' | 'balls' | 'queued' | 'hosting' | 'typing' | 'joining';
 
 export const ONLINE_ERRORS: Record<string, string> = {
   noroom: 'No room with that code. Check it with your opponent.',
@@ -20,12 +25,24 @@ export const ONLINE_ERRORS: Record<string, string> = {
   left: 'Your opponent left.',
 };
 
-/** The online lobby: create a room (and share its code) or join one by code. */
+const MENU = [
+  { label: 'QUICK MATCH', sub: 'Play whoever else is waiting on the same ball' },
+  { label: 'CREATE A PRIVATE ROOM', sub: 'Get a code to send a friend' },
+  { label: 'JOIN A PRIVATE ROOM', sub: 'Type the 4-letter code your friend gives you' },
+];
+
+/** Quick matches: one game, point-a-rally. */
+const QUICK: Omit<MatchConfig, 'seed' | 'ball'> = { gamesToWin: 1, scoring: 'par' };
+
+/** The online lobby: quick match by ball (with live counts), or a private room by code. */
 export class OnlineScene implements Scene {
   private stage: Stage = 'menu';
   private choice = 0;
+  private ball: number;
   private code = '';
-  private socket: RoomSocket | null = null;
+  private room: RoomSocket | null = null;
+  private lobby: LobbySocket | null = null;
+  private counts: { waiting: number[]; playing: number[] } | null = null;
   private error = '';
 
   constructor(
@@ -33,29 +50,45 @@ export class OnlineScene implements Scene {
     error = '',
   ) {
     this.error = error;
+    this.ball = app.settings.ballIndex;
+    // Connect to the lobby straight away, so the menu shows who's about.
+    this.lobby = new LobbySocket();
   }
 
   update(): void {
     const inp = this.app.input;
     if (inp.wasPressed(...BACK_KEYS)) {
       this.app.sound.play('ui_back');
-      if (this.stage === 'menu') this.app.go(new SetupScene(this.app));
-      else this.reset();
+      this.back();
       return;
     }
+    const up = inp.wasPressed(...UP_KEYS);
+    const down = inp.wasPressed(...DOWN_KEYS);
+    const confirm = inp.wasPressed(...CONFIRM_KEYS);
     if (this.stage === 'menu') {
-      if (inp.wasPressed(...UP_KEYS, ...DOWN_KEYS)) {
-        this.choice = 1 - this.choice;
+      if (up || down) {
+        this.choice = (this.choice + (down ? 1 : MENU.length - 1)) % MENU.length;
         this.app.sound.play('ui_move');
       }
-      if (inp.wasPressed(...CONFIRM_KEYS)) {
+      if (confirm) {
         this.app.sound.play('ui_select');
         this.error = '';
-        if (this.choice === 0) this.host();
+        if (this.choice === 0) this.stage = 'balls';
+        else if (this.choice === 1) this.host();
         else {
           this.stage = 'typing';
           this.code = '';
         }
+      }
+    } else if (this.stage === 'balls') {
+      if (up || down) {
+        this.ball = (this.ball + (down ? 1 : BALL_TYPES.length - 1)) % BALL_TYPES.length;
+        this.app.sound.play('ui_move');
+      }
+      if (confirm && this.lobby) {
+        this.app.sound.play('ui_select');
+        this.lobby.send({ t: 'queue', ball: this.ball });
+        this.stage = 'queued';
       }
     } else if (this.stage === 'typing') {
       for (let c = 65; c <= 90; c++) {
@@ -63,41 +96,68 @@ export class OnlineScene implements Scene {
         if (inp.wasPressed(`Key${letter}`) && this.code.length < 4) this.code += letter;
       }
       if (inp.wasPressed('Backspace')) this.code = this.code.slice(0, -1);
-      if (this.code.length === 4 && inp.wasPressed(...CONFIRM_KEYS)) {
-        if (isRoomCode(this.code)) this.join();
+      if (this.code.length === 4 && confirm) {
+        if (isRoomCode(this.code)) this.join(this.code, 'guest');
         else this.error = ONLINE_ERRORS.noroom;
       }
     }
-    if (this.socket) this.poll(this.socket);
+    this.pollLobby();
+    if (this.room) this.pollRoom(this.room);
+  }
+
+  /** ESC: one step back (cancelling a queue or a room), and from the menu to setup. */
+  private back(): void {
+    if (this.stage === 'menu') {
+      this.lobby?.close();
+      this.app.go(new SetupScene(this.app));
+      return;
+    }
+    if (this.stage === 'queued') {
+      this.lobby?.send({ t: 'cancel' });
+      this.stage = 'balls';
+      return;
+    }
+    this.room?.close();
+    this.room = null;
+    this.stage = 'menu';
   }
 
   private host(): void {
     const o = this.app.options;
     this.code = newRoomCode();
-    this.socket = new RoomSocket(this.code, 'host', { ball: this.app.settings.ballIndex, gamesToWin: o.gamesToWin, scoring: o.scoring });
+    this.room = new RoomSocket(this.code, 'host', { ball: this.app.settings.ballIndex, gamesToWin: o.gamesToWin, scoring: o.scoring });
     this.stage = 'hosting';
   }
 
-  private join(): void {
-    this.socket = new RoomSocket(this.code, 'guest');
+  private join(code: string, role: 'guest' | 'auto'): void {
+    this.code = code;
+    this.room = new RoomSocket(code, role, role === 'auto' ? { ball: this.ball, ...QUICK } : undefined);
     this.stage = 'joining';
   }
 
-  private reset(): void {
-    this.socket?.close();
-    this.socket = null;
-    this.stage = 'menu';
-  }
-
-  private poll(socket: RoomSocket): void {
-    for (const m of socket.take()) this.onMessage(socket, m);
-    if (this.socket === socket && socket.state === 'closed') {
+  private pollLobby(): void {
+    if (!this.lobby) return;
+    for (const m of this.lobby.take()) {
+      if (m.t === 'counts') this.counts = m;
+      else if (m.t === 'matched' && this.stage === 'queued') this.join(m.code, 'auto');
+    }
+    if (this.lobby.state === 'closed' && (this.stage === 'balls' || this.stage === 'queued')) {
       this.error = ONLINE_ERRORS.closed;
-      this.reset();
+      this.stage = 'menu';
+      this.lobby = null;
     }
   }
 
-  private onMessage(socket: RoomSocket, m: ServerMsg): void {
+  private pollRoom(socket: RoomSocket): void {
+    for (const m of socket.take()) this.onRoomMessage(socket, m);
+    if (this.room === socket && socket.state === 'closed') {
+      this.error = ONLINE_ERRORS.closed;
+      this.room = null;
+      this.stage = 'menu';
+    }
+  }
+
+  private onRoomMessage(socket: RoomSocket, m: ServerMsg): void {
     if (m.t === 'error') {
       if (m.reason === 'taken' && this.stage === 'hosting') {
         socket.close();
@@ -105,13 +165,14 @@ export class OnlineScene implements Scene {
         return;
       }
       this.error = ONLINE_ERRORS[m.reason];
-      this.socket = null;
+      this.room = null;
       socket.close();
       this.stage = m.reason === 'noroom' ? 'typing' : 'menu';
     } else if (m.t === 'start') {
       const names: [string, string] = m.you === 0 ? ['YOU', 'OPPONENT'] : ['OPPONENT', 'YOU'];
       const session = new OnlineSession(m, (msg) => socket.send(msg), names, PLAYER_COLORS);
-      this.socket = null;
+      this.room = null;
+      this.lobby?.close();
       this.app.settings.mode = 'online';
       this.app.go(new MatchScene(this.app, { session, socket }));
     }
@@ -121,29 +182,68 @@ export class OnlineScene implements Scene {
     drawBackdrop(ctx, VIEW_W, VIEW_H);
     text(ctx, 'PLAY ONLINE', VIEW_W / 2, 70, { size: 40, weight: '900' });
     const cx = VIEW_W / 2;
-    if (this.stage === 'menu') {
-      const ball = BALL_TYPES[this.app.settings.ballIndex];
-      ['CREATE A ROOM', 'JOIN A ROOM'].forEach((label, i) => {
-        const y = 220 + i * 100;
-        const sel = i === this.choice;
-        roundRect(ctx, cx - 300, y - 36, 600, 72, 12, sel ? 'rgba(91,228,155,0.14)' : 'rgba(255,255,255,0.05)', sel ? '#5be49b' : undefined);
-        text(ctx, label, cx, y - 6, { size: 26 });
-        const sub = i === 0 ? `You pick the ball: ${ball.name} (change it on the setup screen)` : 'Type the 4-letter code your opponent gives you';
-        text(ctx, sub, cx, y + 20, { size: 14, color: '#b8c0d6', weight: '500' });
-      });
-      drawBallBadge(ctx, ball, cx - 270, 214, 12);
-    } else if (this.stage === 'hosting') {
+    if (this.stage === 'menu') this.drawMenu(ctx);
+    else if (this.stage === 'balls' || this.stage === 'queued') this.drawBalls(ctx);
+    else if (this.stage === 'hosting') {
       text(ctx, 'Your room code', cx, 200, { size: 20, color: '#b8c0d6', weight: '600' });
       this.drawCode(ctx, this.code, 280);
-      const dots = '.'.repeat(1 + (Math.floor(Date.now() / 400) % 3));
-      text(ctx, `Send it to your opponent. Waiting for them to join${dots}`, cx, 380, { size: 18, color: '#dfe4f2', weight: '600' });
+      text(ctx, `Send it to your friend. Waiting for them to join${this.dots()}`, cx, 380, { size: 18, color: '#dfe4f2', weight: '600' });
     } else {
-      text(ctx, this.stage === 'joining' ? 'Joining…' : 'Type the room code', cx, 200, { size: 20, color: '#b8c0d6', weight: '600' });
+      text(ctx, this.stage === 'joining' ? `Joining${this.dots()}` : 'Type the room code', cx, 200, { size: 20, color: '#b8c0d6', weight: '600' });
       this.drawCode(ctx, this.code.padEnd(4, '·'), 280);
       if (this.stage === 'typing') text(ctx, 'letters to type  ·  BACKSPACE to fix  ·  ENTER to join', cx, 380, { size: 16, color: '#dfe4f2', weight: '600' });
     }
-    if (this.error) text(ctx, this.error, cx, 460, { size: 17, color: '#ff8a7a', weight: '700' });
-    text(ctx, 'Online uses your Player 1 keys (or your gamepad)  ·  ESC back', cx, 690, { size: 14, color: '#9aa4bf', weight: '500' });
+    if (this.error) text(ctx, this.error, cx, 600, { size: 17, color: '#ff8a7a', weight: '700' });
+    text(ctx, 'Online uses your Player 1 keys (or your gamepad)  ·  ↑↓ choose  ·  ENTER pick  ·  ESC back', cx, 690, { size: 14, color: '#9aa4bf', weight: '500' });
+  }
+
+  private drawMenu(ctx: CanvasRenderingContext2D): void {
+    const cx = VIEW_W / 2;
+    MENU.forEach((m, i) => {
+      const y = 190 + i * 96;
+      const sel = i === this.choice;
+      roundRect(ctx, cx - 320, y - 36, 640, 72, 12, sel ? 'rgba(91,228,155,0.14)' : 'rgba(255,255,255,0.05)', sel ? '#5be49b' : undefined);
+      text(ctx, m.label, cx, y - 6, { size: 24 });
+      let sub = m.sub;
+      if (i === 0 && this.counts) {
+        const playing = this.counts.playing.reduce((a, b) => a + b, 0);
+        const waiting = this.counts.waiting.reduce((a, b) => a + b, 0);
+        sub = `${playing} playing  ·  ${waiting} waiting`;
+      }
+      if (i === 1) sub = `${m.sub}. You pick: ${BALL_TYPES[this.app.settings.ballIndex].name}, settings as on the settings screen`;
+      text(ctx, sub, cx, y + 20, { size: 14, color: '#b8c0d6', weight: '500' });
+    });
+  }
+
+  /** Quick match: each ball with how many are playing and waiting; the chosen one highlighted. */
+  private drawBalls(ctx: CanvasRenderingContext2D): void {
+    const cx = VIEW_W / 2;
+    const queued = this.stage === 'queued';
+    text(ctx, queued ? `Looking for an opponent on ${BALL_TYPES[this.ball].name}${this.dots()}` : 'QUICK MATCH: pick a ball', cx, 140, {
+      size: 20,
+      color: queued ? '#ffd23a' : '#dfe4f2',
+      weight: '700',
+    });
+    BALL_TYPES.forEach((b, i) => {
+      const y = 210 + i * 84;
+      const sel = i === this.ball;
+      roundRect(ctx, cx - 320, y - 32, 640, 64, 12, sel ? 'rgba(91,228,155,0.14)' : 'rgba(255,255,255,0.05)', sel ? '#5be49b' : undefined);
+      drawBallBadge(ctx, b, cx - 280, y, 14);
+      text(ctx, b.name.toUpperCase(), cx - 250, y, { size: 20, align: 'left' });
+      const playing = this.counts?.playing[i] ?? 0;
+      const waiting = this.counts?.waiting[i] ?? 0;
+      const label = this.counts ? `${playing} playing  ·  ${waiting} waiting` : 'connecting…';
+      text(ctx, label, cx + 296, y, { size: 16, align: 'right', color: waiting > 0 ? '#5be49b' : '#b8c0d6', weight: '600' });
+    });
+    text(ctx, queued ? 'ESC to stop looking' : 'One game, point-a-rally. Nobody about? Make a private room and send a friend the code.', cx, 560, {
+      size: 14,
+      color: '#9aa4bf',
+      weight: '500',
+    });
+  }
+
+  private dots(): string {
+    return '.'.repeat(1 + (Math.floor(Date.now() / 400) % 3));
   }
 
   private drawCode(ctx: CanvasRenderingContext2D, code: string, y: number): void {

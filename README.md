@@ -22,9 +22,11 @@ npm run deploy           # builds (plain red tin), then deploys the "back-to-the
 
 The club-branded tin is for local play only (`npm run dev` / `npm run build`); deploys always use the plain one.
 
-The first deploy creates the Worker and prints its `*.workers.dev` link. Durable Objects (SQLite-backed) work on the free plan. Or deploy on every push to `main` with the GitHub Action in `.github/workflows/deploy.yml`: add repository secrets `CLOUDFLARE_API_TOKEN` (a token with *Workers Scripts: Edit*) and `CLOUDFLARE_ACCOUNT_ID`.
+The first deploy creates the Worker and prints its link, `https://back-to-the-t.<your-subdomain>.workers.dev`. No domain needed: Cloudflare gives every account a free `workers.dev` subdomain, and a custom domain can be added later in the dashboard. Durable Objects (SQLite-backed) work on the free plan. Or deploy on every push to `main` with the GitHub Action in `.github/workflows/deploy.yml`: add repository secrets `CLOUDFLARE_API_TOKEN` (a token with *Workers Scripts: Edit*) and `CLOUDFLARE_ACCOUNT_ID`.
 
-**Trying online play locally:** `npm run dev:worker` builds the game and runs the Worker with its rooms at http://localhost:8787. Open it in two browser windows. Or keep `npm run dev:worker` running and use `npm run dev` as usual: the Vite dev server forwards `/api` to it.
+**Trying online play locally:** `npm run dev:worker` builds the game and runs the Worker, rooms and lobby with Cloudflare's own runtime at http://localhost:8787. Open it in two browser windows. Or keep `npm run dev:worker` running and use `npm run dev` as usual: the Vite dev server forwards `/api` to it.
+
+**Live tests** (two CPU players over real WebSockets against a running server, local or deployed): `LIVE_URL=http://127.0.0.1:8787 npx vitest run tests/live.test.ts`. They're skipped in the normal `npm test`.
 
 The site works offline once loaded, and can be added to a phone or desktop home screen.
 
@@ -102,7 +104,11 @@ Brushing past each other is fine. The call only comes if you're held up while he
 
 **Tutorial:** the first time you press Enter on the title, a one-minute tutorial runs: move, back to the T, a hard shot, a soft shot, then hit and recover. Press `T` on the title to play it again, or Esc then Q to skip it.
 
-**Online:** pick *Play Online* on the setup screen. *Create a room* gives you a four-letter code to send your opponent; they choose *Join a room* and type it. Whoever creates the room picks the ball and the match settings. You play with your Player 1 keys or your gamepad, whichever side you're on. Your own player responds instantly: your browser plays the match a moment ahead of the server and corrects itself from the server many times a second, so the server's referee decides every point. Online, replays are off during the match and pausing doesn't stop play.
+**Online:** pick *Play Online* on the setup screen.
+- **Quick match:** pick a ball. Each one shows how many people are playing and waiting on it, live. You're paired with the next person who picks the same ball. One game, point-a-rally.
+- **Private room:** *Create a private room* gives you a four-letter code to send a friend; they choose *Join a private room* and type it. Whoever creates the room picks the ball and the match settings.
+
+ You play with your Player 1 keys or your gamepad, whichever side you're on. Your own player responds instantly: your browser plays the match a moment ahead of the server and corrects itself from the server many times a second, so the server's referee decides every point. Online, replays are off during the match and pausing doesn't stop play.
 
 **Settings** (`O` on the title or setup screen, or Back on a pad from the title): volume; the landing ring by ball, always or off; assist by ball or off, so a good player can turn the help off even on blue; one game, best of 3 or best of 5; and point-a-rally to 11 or traditional **English scoring** to 9, where only the server scores and at 8-all the game goes to 10. Saved in your browser.
 

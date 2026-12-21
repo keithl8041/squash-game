@@ -12,7 +12,15 @@ binding = "ASSETS"
 name = "ROOMS"
 class_name = "GameRoom"
 
+[[durable_objects.bindings]]
+name = "LOBBY"
+class_name = "GameLobby"
+
 # SQLite-backed Durable Objects work on the free plan.
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["GameRoom"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["GameLobby"]

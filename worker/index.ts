@@ -1,14 +1,37 @@
+import { Lobby, type LobbyConn } from '../src/net/lobby';
 import { isRoomCode, type MatchConfig } from '../src/net/protocol';
 import { MatchRoom, type Conn } from '../src/net/room';
 
 interface Env {
   ROOMS: DurableObjectNamespace;
+  LOBBY: DurableObjectNamespace;
   ASSETS: Fetcher;
+}
+
+/** There's one quick-match lobby for everyone. */
+const lobbyOf = (env: Env) => env.LOBBY.get(env.LOBBY.idFromName('main'));
+
+/** Accepts a server-side WebSocket and wraps it as a connection that never throws on send. */
+function accept(): { client: WebSocket; server: WebSocket; conn: Conn } {
+  const pair = new WebSocketPair();
+  const [client, server] = [pair[0], pair[1]];
+  server.accept();
+  const conn: Conn = {
+    send: (data) => {
+      try {
+        server.send(data);
+      } catch {
+        // Socket already closed.
+      }
+    },
+  };
+  return { client, server, conn };
 }
 
 /**
  * The whole site: `/api/rooms/ABCD` (a WebSocket) goes to that room's
- * Durable Object; everything else is the game's static files.
+ * Durable Object, `/api/lobby` to the quick-match lobby; everything else is
+ * the game's static files.
  */
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -18,6 +41,10 @@ export default {
       if (!isRoomCode(room[1])) return new Response('Unknown room code', { status: 404 });
       if (request.headers.get('Upgrade') !== 'websocket') return new Response('Expected a WebSocket', { status: 426 });
       return env.ROOMS.get(env.ROOMS.idFromName(room[1])).fetch(request);
+    }
+    if (url.pathname === '/api/lobby') {
+      if (request.headers.get('Upgrade') !== 'websocket') return new Response('Expected a WebSocket', { status: 426 });
+      return lobbyOf(env).fetch(request);
     }
     return env.ASSETS.fetch(request);
   },
@@ -39,29 +66,27 @@ function hostSettings(q: URLSearchParams): Omit<MatchConfig, 'seed'> {
 export class GameRoom {
   private room: MatchRoom | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
+  private code = '';
+  /** This room's match has been reported to the lobby as started (and not yet ended). */
+  private reported = false;
 
-  constructor(_state: DurableObjectState, _env: Env) {}
+  constructor(
+    _state: DurableObjectState,
+    private env: Env,
+  ) {}
 
   async fetch(request: Request): Promise<Response> {
-    const q = new URL(request.url).searchParams;
-    const role = q.get('role') === 'host' ? 'host' : 'guest';
-    // A host starts a fresh room when the last match is over (or none yet).
-    if (role === 'host' && (!this.room || this.room.over)) this.room = new MatchRoom(() => Date.now());
+    const url = new URL(request.url);
+    const q = url.searchParams;
+    this.code = url.pathname.slice(-4);
+    const role = q.get('role') === 'host' ? 'host' : q.get('role') === 'auto' ? 'auto' : 'guest';
+    // A host (or the first of a quick-match pair) starts a fresh room when the last match is over, or there's none yet.
+    const fresh = !this.room || this.room.over;
+    if (role !== 'guest' && fresh) this.room = new MatchRoom(() => Date.now());
     const room = this.room && !this.room.over ? this.room : new MatchRoom(() => Date.now());
 
-    const pair = new WebSocketPair();
-    const [client, server] = [pair[0], pair[1]];
-    server.accept();
-    const conn: Conn = {
-      send: (data) => {
-        try {
-          server.send(data);
-        } catch {
-          // Socket already closed.
-        }
-      },
-    };
-    if (!room.join(conn, role, role === 'host' ? hostSettings(q) : undefined)) {
+    const { client, server, conn } = accept();
+    if (!room.join(conn, role, role === 'guest' ? undefined : hostSettings(q))) {
       server.close(1000, 'refused');
       return new Response(null, { status: 101, webSocket: client });
     }
@@ -72,6 +97,10 @@ export class GameRoom {
     };
     server.addEventListener('close', gone);
     server.addEventListener('error', gone);
+    if (room.started && !this.reported) {
+      this.reported = true;
+      this.report({ code: this.code, event: 'start', ball: room.ball ?? 0 });
+    }
     if (room.started && !this.timer) {
       this.timer = setInterval(() => {
         room.tick();
@@ -82,9 +111,50 @@ export class GameRoom {
   }
 
   private stopIfOver(room: MatchRoom): void {
-    if (room.over && this.timer) {
+    if (!room.over) return;
+    if (this.timer) {
       clearInterval(this.timer);
       this.timer = null;
     }
+    if (this.reported) {
+      this.reported = false;
+      this.report({ code: this.code, event: 'end' });
+    }
+  }
+
+  /** Tell the lobby a match started or ended, for its "playing" counts. Best effort. */
+  private report(body: { code: string; event: 'start' | 'end'; ball?: number }): void {
+    lobbyOf(this.env)
+      .fetch(new Request('https://lobby/report', { method: 'POST', body: JSON.stringify(body) }))
+      .catch(() => {});
+  }
+}
+
+/** The quick-match lobby (one for everyone): queues per ball and live counts. */
+export class GameLobby {
+  private lobby = new Lobby();
+
+  constructor(_state: DurableObjectState, _env: Env) {}
+
+  async fetch(request: Request): Promise<Response> {
+    const url = new URL(request.url);
+    if (url.pathname === '/report' && request.method === 'POST') {
+      try {
+        const r = (await request.json()) as { code: string; event: 'start' | 'end'; ball?: number };
+        if (r.event === 'start') this.lobby.roomStarted(r.code, r.ball ?? 0);
+        else this.lobby.roomEnded(r.code);
+      } catch {
+        return new Response('bad report', { status: 400 });
+      }
+      return new Response(null, { status: 204 });
+    }
+    const { client, server, conn } = accept();
+    const lobbyConn: LobbyConn = conn;
+    this.lobby.connect(lobbyConn);
+    server.addEventListener('message', (e) => this.lobby.message(lobbyConn, typeof e.data === 'string' ? e.data : ''));
+    const gone = () => this.lobby.leave(lobbyConn);
+    server.addEventListener('close', gone);
+    server.addEventListener('error', gone);
+    return new Response(null, { status: 101, webSocket: client });
   }
 }

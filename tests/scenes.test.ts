@@ -14,6 +14,7 @@ import { MatchRoom, type Conn } from '../src/net/room';
 import { OnlineSession } from '../src/net/session';
 import type { RoomConnection } from '../src/net/socket';
 import { SettingsScene } from '../src/scenes/settings';
+import { OnlineScene } from '../src/scenes/online';
 import { TitleScene } from '../src/scenes/title';
 import type { App, GameMode, Scene } from '../src/scenes/scene';
 
@@ -213,5 +214,76 @@ describe('match scene, every mode, headless', () => {
     runScene(a, 600);
     expect(a.scene).toBeInstanceOf(GameOverScene);
     a.scene!.render(stubContext(), 0);
+  });
+
+  it('online lobby: menu, quick match with counts, queue, matched, into the match', () => {
+    // A stand-in browser WebSocket: records what's sent, lets the test push server messages.
+    const sockets: FakeWs[] = [];
+    class FakeWs {
+      static OPEN = 1;
+      readyState = 1;
+      sent: unknown[] = [];
+      private on: Record<string, ((e: unknown) => void)[]> = {};
+      constructor(readonly url: string) {
+        sockets.push(this);
+      }
+      addEventListener(type: string, cb: (e: unknown) => void) {
+        (this.on[type] ??= []).push(cb);
+      }
+      send(d: string) {
+        this.sent.push(JSON.parse(d));
+      }
+      close() {}
+      push(m: unknown) {
+        for (const cb of this.on.message ?? []) cb({ data: JSON.stringify(m) });
+      }
+    }
+    const g = globalThis as unknown as Record<string, unknown>;
+    const saved = { WebSocket: g.WebSocket, location: g.location };
+    g.WebSocket = FakeWs;
+    g.location = { protocol: 'http:', host: 'localhost:8787' };
+    try {
+      const a = app('online');
+      const scene = new OnlineScene(a);
+      const ctx = stubContext();
+      const frame = (key?: string) => {
+        if (key) a.tap(key);
+        scene.update();
+        a.input.endStep();
+        scene.render(ctx);
+      };
+      const lobby = sockets[0];
+      expect(lobby.url).toBe('ws://localhost:8787/api/lobby');
+      lobby.push({ t: 'counts', waiting: [0, 0, 0, 0], playing: [0, 0, 0, 0] });
+      frame();
+      frame('Enter'); // Quick match
+      frame('ArrowDown');
+      frame('Enter'); // queue for the next ball
+      expect(lobby.sent.at(-1)).toMatchObject({ t: 'queue' });
+      lobby.push({ t: 'counts', waiting: [0, 0, 1, 0], playing: [0, 0, 0, 0] });
+      frame();
+      lobby.push({ t: 'matched', code: 'BCDF', ball: (lobby.sent.at(-1) as { ball: number }).ball });
+      frame();
+      const room = sockets[1];
+      expect(room.url).toContain('/api/rooms/BCDF?role=auto');
+      room.push({ t: 'joined', you: 1 });
+      room.push({ t: 'start', you: 1, config: { seed: 5, ball: 2, gamesToWin: 1, scoring: 'par' }, tick: 0 });
+      frame();
+      expect(a.scene).toBeInstanceOf(MatchScene);
+      (a.scene as MatchScene).render(ctx, 0.5);
+      // ESC from the menu goes back to setup; private-room screens draw too.
+      const b = app('online');
+      const s2 = new OnlineScene(b);
+      for (const k of ['ArrowDown', 'Enter']) {
+        b.tap(k);
+        s2.update();
+        b.input.endStep();
+        s2.render(ctx);
+      }
+      expect(sockets.at(-1)!.url).toContain('role=host');
+    } finally {
+      g.WebSocket = saved.WebSocket;
+      g.location = saved.location;
+    }
   });
 });

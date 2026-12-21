@@ -46,9 +46,18 @@ export class MatchRoom {
     return this.sim !== null;
   }
 
-  /** The host creates the room with its settings; a guest joins it. */
-  join(conn: Conn, role: 'host' | 'guest', settings?: Omit<MatchConfig, 'seed'>): boolean {
+  /** The ball level being played (once the host has set the room up). */
+  get ball(): number | null {
+    return this.config?.ball ?? null;
+  }
+
+  /**
+   * The host creates the room with its settings; a guest joins it. 'auto'
+   * (quick match, both players sent the same code): the first in hosts.
+   */
+  join(conn: Conn, role: 'host' | 'guest' | 'auto', settings?: Omit<MatchConfig, 'seed'>): boolean {
     const send = (m: ServerMsg) => conn.send(JSON.stringify(m));
+    if (role === 'auto') role = this.seats[0] ? 'guest' : 'host';
     if (role === 'host') {
       if (this.seats[0] || this.seats[1]) return this.refuse(send, 'taken');
       this.config = { seed: this.seed(), ball: settings?.ball ?? 0, gamesToWin: settings?.gamesToWin ?? 1, scoring: settings?.scoring ?? 'par' };
