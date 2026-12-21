@@ -25,9 +25,23 @@ export interface Pose {
   lean: number;
   /** Shoulder turn (rad); + turns the chest toward the right wall. */
   torsoYaw: number;
-  /** Foot positions [x, lift, z]. */
+  /** Hip turn (rad); defaults to half the shoulder turn. The gap between them is the coil. */
+  hipYaw?: number;
+  /** Side bend of the spine (rad); + bends toward the right (racket) side. */
+  side?: number;
+  /** Foot positions [x, lift, z] (the ankle; lift raises the whole foot). */
   footL: V3;
   footR: V3;
+  /** Which way each foot points (rad, 0 = toes to the front wall, + = toes turned right). Defaults to turned out from the hips. */
+  toeL?: number;
+  toeR?: number;
+  /** Heel off the floor (m), pivoting on the toes: a back foot in a lunge. */
+  heelL?: number;
+  heelR?: number;
+  /** Racket elbow swung out from its natural line (rad): + raises it away from the body. */
+  elbow?: number;
+  /** Where the head looks (body space); defaults to straight ahead at the front wall. */
+  look?: V3;
   /** Racket hand target. */
   hand: V3;
   /** Point the racket aims at (sets shaft direction). */
@@ -140,24 +154,79 @@ export const SHOT_POSES: Record<ShotKind, ShotPoses> = {
 
 // ------------------------------------------------------------------ blending
 
+const add = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const mul = (a: V3, k: number): V3 => [a[0] * k, a[1] * k, a[2] * k];
+const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const len3 = (a: V3) => Math.sqrt(dot(a, a));
+const norm = (a: V3): V3 => {
+  const l = len3(a);
+  return l > 1e-6 ? mul(a, 1 / l) : [0, 0, -1];
+};
+const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+
 const lerp3 = (a: V3, b: V3, t: number): V3 => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
 const easeOut = (t: number) => 1 - (1 - t) * (1 - t);
 const easeIn = (t: number) => t * t;
 const smooth = (t: number) => t * t * (3 - 2 * t);
 
-/** Blend two poses; legs and upper body can use different weights. */
+/** Where the racket shoulder roughly is (body space), for swinging the hand round it in arcs. */
+const SHOULDER_PIVOT: V3 = [0.19, 1.38, 0];
+const FREE_PIVOT: V3 = [-0.19, 1.38, 0];
+
+/** Spherical interpolation of unit vectors (falls back to a straight lerp when nearly parallel). */
+function slerp(a: V3, b: V3, t: number): V3 {
+  const na = norm(a);
+  const nb = norm(b);
+  const c = clamp(dot(na, nb), -1, 1);
+  const th = Math.acos(c);
+  if (th < 1e-3) return norm(lerp3(na, nb, t));
+  const s = Math.sin(th);
+  return add(mul(na, Math.sin((1 - t) * th) / s), mul(nb, Math.sin(t * th) / s));
+}
+
+/** A hand target moved round its shoulder: direction slerped, distance lerped. Real arms swing in arcs. */
+function arc(pivot: V3, a: V3, b: V3, t: number): V3 {
+  const da = sub(a, pivot);
+  const db = sub(b, pivot);
+  return add(pivot, mul(slerp(da, db, t), lerp(len3(da), len3(db), t)));
+}
+
+const opt = (v: number | undefined, d: number) => v ?? d;
+const hipYawOf = (p: Pose) => p.hipYaw ?? p.torsoYaw * 0.5;
+
+/** Blend two poses; legs and upper body can use different weights. Hands travel in arcs, the racket turns. */
 export function lerpPose(a: Pose, b: Pose, upper: number, legs = upper): Pose {
+  const hand = arc(SHOULDER_PIVOT, a.hand, b.hand, upper);
+  const dir = slerp(sub(a.aim, a.hand), sub(b.aim, b.hand), upper);
   return {
     crouch: lerp(a.crouch, b.crouch, legs),
     lean: lerp(a.lean, b.lean, upper),
     torsoYaw: lerp(a.torsoYaw, b.torsoYaw, upper),
+    hipYaw: lerp(hipYawOf(a), hipYawOf(b), (upper + legs) / 2),
+    side: lerp(opt(a.side, 0), opt(b.side, 0), upper),
     footL: lerp3(a.footL, b.footL, legs),
     footR: lerp3(a.footR, b.footR, legs),
-    hand: lerp3(a.hand, b.hand, upper),
-    aim: lerp3(a.aim, b.aim, upper),
-    face: lerp3(a.face, b.face, upper),
-    free: lerp3(a.free, b.free, upper),
+    toeL: lerp(toeOf(a, 'L'), toeOf(b, 'L'), legs),
+    toeR: lerp(toeOf(a, 'R'), toeOf(b, 'R'), legs),
+    heelL: lerp(opt(a.heelL, 0), opt(b.heelL, 0), legs),
+    heelR: lerp(opt(a.heelR, 0), opt(b.heelR, 0), legs),
+    hand,
+    aim: add(hand, mul(dir, 0.6)),
+    face: slerp(a.face, b.face, upper),
+    free: arc(FREE_PIVOT, a.free, b.free, upper),
+    elbow: lerp(opt(a.elbow, 0), opt(b.elbow, 0), upper),
+    look: a.look || b.look ? lerp3(a.look ?? DEFAULT_LOOK, b.look ?? DEFAULT_LOOK, upper) : undefined,
   };
+}
+
+/** Straight ahead at the front wall, at eye height. */
+const DEFAULT_LOOK: V3 = [0, 1.55, -6];
+
+/** A foot's direction: the pose's, or turned out a little from the hips. */
+function toeOf(p: Pose, f: 'L' | 'R'): number {
+  const given = f === 'L' ? p.toeL : p.toeR;
+  return given ?? hipYawOf(p) + (f === 'L' ? -0.3 : 0.3);
 }
 
 const flipX = (v: V3): V3 => [-v[0], v[1], v[2]];
@@ -167,12 +236,19 @@ export function mirrorPose(p: Pose): Pose {
   return {
     ...p,
     torsoYaw: -p.torsoYaw,
+    hipYaw: -hipYawOf(p),
+    side: -opt(p.side, 0),
     footL: flipX(p.footR),
     footR: flipX(p.footL),
+    toeL: -toeOf(p, 'R'),
+    toeR: -toeOf(p, 'L'),
+    heelL: p.heelR,
+    heelR: p.heelL,
     hand: flipX(p.hand),
     aim: flipX(p.aim),
     face: flipX(p.face),
     free: flipX(p.free),
+    look: p.look ? flipX(p.look) : undefined,
   };
 }
 
@@ -243,6 +319,8 @@ export interface RigInput {
   anim: ShotAnim | null;
   /** Time into a dive, or null. */
   dive?: number | null;
+  /** Left-handed: everything mirrored, racket in the left hand. */
+  lefty?: boolean;
 }
 
 export function evalPose(inp: RigInput): Pose {
@@ -308,16 +386,6 @@ function shotPose(inp: RigInput): Pose {
 
 // ------------------------------------------------------------------ skeleton
 
-const add = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
-const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const mul = (a: V3, k: number): V3 => [a[0] * k, a[1] * k, a[2] * k];
-const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const len3 = (a: V3) => Math.sqrt(dot(a, a));
-const norm = (a: V3): V3 => {
-  const l = len3(a);
-  return l > 1e-6 ? mul(a, 1 / l) : [0, 0, -1];
-};
-const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
 /** Two-bone IK: returns [joint, end] given root, target, bone lengths and a pole point. */
 function ik(root: V3, target: V3, l1: number, l2: number, pole: V3): [V3, V3] {
@@ -334,6 +402,8 @@ function ik(root: V3, target: V3, l1: number, l2: number, pole: V3): [V3, V3] {
 
 export interface Skeleton {
   pelvis: V3;
+  /** Mid-back: the spine bends here (lean, side bend). */
+  waist: V3;
   chest: V3;
   head: V3;
   /** Unit forward of the head (for hair / face). */
@@ -341,6 +411,9 @@ export interface Skeleton {
   hipL: V3; hipR: V3;
   kneeL: V3; kneeR: V3;
   footL: V3; footR: V3;
+  /** Toe and heel of each shoe (on the floor unless lifted). */
+  toeL: V3; toeR: V3;
+  heelL: V3; heelR: V3;
   shL: V3; shR: V3;
   elbowL: V3; elbowR: V3;
   handL: V3; handR: V3;
@@ -363,13 +436,10 @@ export function buildSkeleton(p: Pose): Skeleton {
   const ty = p.torsoYaw;
   const fwdC: V3 = [Math.sin(ty), 0, -Math.cos(ty)];
   const rightC: V3 = [Math.cos(ty), 0, Math.sin(ty)];
-  // Hips turn about half as far as the shoulders.
-  const hy = ty * 0.5;
-  const fwdH: V3 = [Math.sin(hy), 0, -Math.cos(hy)];
+  // The hips turn on their own (less than the shoulders, so the trunk coils).
+  const hy = hipYawOf(p);
   const rightH: V3 = [Math.cos(hy), 0, Math.sin(hy)];
-  // The head stays on the ball and the front wall, whatever the shoulders do.
-  const gy = ty * 0.2;
-  const fwdG: V3 = [Math.sin(gy), 0, -Math.cos(gy)];
+  const side = opt(p.side, 0);
 
   // Drop the pelvis if a planted foot couldn't otherwise reach the floor.
   const footTarget = (f: V3): V3 => [f[0], ANKLE_Y + f[1], f[2]];
@@ -381,21 +451,51 @@ export function buildSkeleton(p: Pose): Skeleton {
   }
   const pelvis: V3 = [0, pelvisY, 0];
 
-  const spine = 0.5;
+  // Two-part spine: lean and side bend shared between the lower and upper back.
+  const seg = 0.25;
   const sl = Math.sin(p.lean);
   const cl = Math.cos(p.lean);
-  const chest = add(pelvis, [fwdC[0] * sl * spine, cl * spine, fwdC[2] * sl * spine]);
-  const head = add(chest, add(mul(fwdC, 0.04 + sl * 0.27), [0, cl * 0.27, 0]));
+  const ss = Math.sin(side);
+  const spineDir = (k: number): V3 => norm([fwdC[0] * sl * k + rightC[0] * ss * k, cl, fwdC[2] * sl * k + rightC[2] * ss * k]);
+  const waist = add(pelvis, mul(spineDir(0.7), seg));
+  const chest = add(waist, mul(spineDir(1.3), seg));
+
+  // The head sits on the neck and turns to look where it's told (the ball, the front wall).
+  const neckUp = spineDir(1);
+  const head = add(chest, add(mul(fwdC, 0.04 + sl * 0.27), mul(neckUp, 0.27 * cl + 0.02)));
+  const look = p.look ?? DEFAULT_LOOK;
+  const toLook = sub(look, head);
+  const lookYaw = clamp(Math.atan2(toLook[0], -toLook[2]), ty - 1.3, ty + 1.3);
+  const fwdG: V3 = [Math.sin(lookYaw), 0, -Math.cos(lookYaw)];
 
   const hipL = add(pelvis, mul(rightH, -0.1));
   const hipR = add(pelvis, mul(rightH, 0.1));
-  const [kneeL, footL] = ik(hipL, footTarget(p.footL), LEG_UPPER, LEG_LOWER, add(hipL, add(mul(fwdH, 1), [-0.15, -0.4, 0])));
-  const [kneeR, footR] = ik(hipR, footTarget(p.footR), LEG_UPPER, LEG_LOWER, add(hipR, add(mul(fwdH, 1), [0.15, -0.4, 0])));
+  // Knees track over the toes: the knee pole points the way the foot does.
+  const toeDir = (a: number): V3 => [Math.sin(a), 0, -Math.cos(a)];
+  const tL = toeOf(p, 'L');
+  const tR = toeOf(p, 'R');
+  const heelLiftL = opt(p.heelL, 0);
+  const heelLiftR = opt(p.heelR, 0);
+  const [kneeL, footL] = ik(hipL, footTarget(p.footL), LEG_UPPER, LEG_LOWER, add(hipL, add(toeDir(tL), [0, -0.3, 0])));
+  const [kneeR, footR] = ik(hipR, footTarget(p.footR), LEG_UPPER, LEG_LOWER, add(hipR, add(toeDir(tR), [0, -0.3, 0])));
+  // Shoe: toe ahead of the ankle, heel behind; a lifted heel pivots on the toe.
+  const shoe = (ankle: V3, a: number, heelLift: number): [V3, V3] => {
+    const d = toeDir(a);
+    const floor = ankle[1] - ANKLE_Y;
+    const toe: V3 = [ankle[0] + d[0] * 0.13, floor + 0.02, ankle[2] + d[2] * 0.13];
+    const heel: V3 = [ankle[0] - d[0] * 0.07, floor + 0.03 + heelLift, ankle[2] - d[2] * 0.07];
+    return [toe, heel];
+  };
+  const [toeL, heelL] = shoe(footL, tL, heelLiftL);
+  const [toeR, heelR] = shoe(footR, tR, heelLiftR);
 
   const shY: V3 = [0, -0.03, 0];
   const shL = add(add(chest, mul(rightC, -0.19)), shY);
   const shR = add(add(chest, mul(rightC, 0.19)), shY);
-  const [elbowR, handR] = ik(shR, p.hand, ARM_UPPER, ARM_LOWER, add(shR, add(mul(rightC, 0.35), [0, -0.45, 0.3])));
+  // Elbow pole: down and back from the shoulder, swung out by `elbow`.
+  const elbowSwing = opt(p.elbow, 0);
+  const poleR = add(shR, add(mul(rightC, 0.35 + 0.4 * Math.sin(elbowSwing)), [0, -0.45 * Math.cos(elbowSwing) + 0.3 * Math.sin(elbowSwing), 0.3]));
+  const [elbowR, handR] = ik(shR, p.hand, ARM_UPPER, ARM_LOWER, poleR);
   const [elbowL, handL] = ik(shL, p.free, ARM_UPPER, ARM_LOWER, add(shL, add(mul(rightC, -0.35), [0, -0.45, 0.3])));
 
   const racketDir = norm(sub(p.aim, handR));
@@ -404,10 +504,23 @@ export function buildSkeleton(p: Pose): Skeleton {
   const racketSide = norm(cross(racketDir, n));
 
   return {
-    pelvis, chest, head, headFwd: fwdG,
-    hipL, hipR, kneeL, kneeR, footL, footR,
+    pelvis, waist, chest, head, headFwd: fwdG,
+    hipL, hipR, kneeL, kneeR, footL, footR, toeL, toeR, heelL, heelR,
     shL, shR, elbowL, elbowR, handL, handR,
     racketDir, racketHead, racketSide,
+  };
+}
+
+/** A left-hander: the right-hander's skeleton mirrored across the body (racket in the left hand). */
+export function mirrorSkeleton(k: Skeleton): Skeleton {
+  const f = (v: V3): V3 => [-v[0], v[1], v[2]];
+  return {
+    pelvis: f(k.pelvis), waist: f(k.waist), chest: f(k.chest), head: f(k.head), headFwd: f(k.headFwd),
+    hipL: f(k.hipR), hipR: f(k.hipL), kneeL: f(k.kneeR), kneeR: f(k.kneeL), footL: f(k.footR), footR: f(k.footL),
+    toeL: f(k.toeR), toeR: f(k.toeL), heelL: f(k.heelR), heelR: f(k.heelL),
+    // The racket arm stays "R" (it's the racket arm, now on the left).
+    shL: f(k.shL), shR: f(k.shR), elbowL: f(k.elbowL), elbowR: f(k.elbowR), handL: f(k.handL), handR: f(k.handR),
+    racketDir: f(k.racketDir), racketHead: f(k.racketHead), racketSide: f(k.racketSide),
   };
 }
 
@@ -426,8 +539,20 @@ interface DrawItem {
   draw: () => void;
 }
 
+/** The skeleton for these inputs. A left-hander is a right-hander in a mirrored world, mirrored back. */
+export function skeletonFor(inp: RigInput): Skeleton {
+  if (!inp.lefty) return buildSkeleton(evalPose(inp));
+  const mirrored: RigInput = {
+    ...inp,
+    facing: -inp.facing,
+    vx: inp.vx === undefined ? undefined : -inp.vx,
+    anim: inp.anim ? { ...inp.anim, side: (inp.anim.side === 1 ? -1 : 1) as 1 | -1 } : null,
+  };
+  return mirrorSkeleton(buildSkeleton(evalPose(mirrored)));
+}
+
 export function drawRig(ctx: CanvasRenderingContext2D, cam: Camera, inp: RigInput, colors: RigColors): void {
-  const sk = buildSkeleton(evalPose(inp));
+  const sk = skeletonFor(inp);
   const cosF = Math.cos(inp.facing);
   const sinF = Math.sin(inp.facing);
   const W = (v: V3): V3 => [inp.x + cosF * v[0] - sinF * v[2], v[1], inp.z + sinF * v[0] + cosF * v[2]];
@@ -450,17 +575,19 @@ export function drawRig(ctx: CanvasRenderingContext2D, cam: Camera, inp: RigInpu
     });
   };
 
-  // Legs
-  for (const [hip, knee, foot] of [[sk.hipL, sk.kneeL, sk.footL], [sk.hipR, sk.kneeR, sk.footR]] as [V3, V3, V3][]) {
+  // Legs, and shoes pointing the way the feet do (heel to toe).
+  const legs: [V3, V3, V3, V3, V3][] = [[sk.hipL, sk.kneeL, sk.footL, sk.toeL, sk.heelL], [sk.hipR, sk.kneeR, sk.footR, sk.toeR, sk.heelR]];
+  for (const [hip, knee, foot, toe, heel] of legs) {
     seg(hip, knee, 0.15, shorts);
     seg(knee, foot, 0.11, skin);
-    // Shoe sits on the floor below the ankle; a planted foot gets a contact shadow.
-    const pf = P([foot[0], foot[1] - 0.04, foot[2]]);
-    if (foot[1] < ANKLE_Y + 0.03) {
-      const ps = P([foot[0], 0, foot[2]]);
-      items.push({ depth: 1e9, draw: () => ellipse(ctx, ps.x, ps.y, 0.11 * ps.scale, 0.04 * ps.scale, 'rgba(30,18,8,0.35)') });
+    if (toe[1] < 0.06) {
+      // A foot on the floor gets a contact shadow under it.
+      const ps = P([(toe[0] + heel[0]) / 2, 0, (toe[2] + heel[2]) / 2]);
+      items.push({ depth: 1e9, draw: () => ellipse(ctx, ps.x, ps.y, 0.12 * ps.scale, 0.045 * ps.scale, 'rgba(30,18,8,0.35)') });
     }
-    items.push({ depth: pf.depth - 0.01, draw: () => ellipse(ctx, pf.x, pf.y, 0.08 * pf.scale, 0.045 * pf.scale, shoes) });
+    const pt = P(toe);
+    const ph = P(heel);
+    items.push({ depth: Math.min(pt.depth, ph.depth) - 0.01, draw: () => line(ctx, ph, pt, shoes, Math.max(2, 0.075 * (pt.scale + ph.scale) / 2)) });
   }
 
   // Torso as a quad between hips and shoulders, so it reads its turn.
@@ -471,7 +598,10 @@ export function drawRig(ctx: CanvasRenderingContext2D, cam: Camera, inp: RigInpu
     };
     const [hl, hr] = wide(sk.hipL, sk.hipR, 1.45);
     const [sl, sr] = wide(sk.shL, sk.shR, 1.15);
-    const pts = [P(hl), P(hr), P(sr), P(sl)];
+    // Through the waist too, so the trunk shows its bend.
+    const wl = add(sk.waist, mul(sub(hl, sk.pelvis), 0.92));
+    const wr = add(sk.waist, mul(sub(hr, sk.pelvis), 0.92));
+    const pts = [P(hl), P(hr), P(wr), P(sr), P(sl), P(wl)];
     const depth = P(mul(add(sk.pelvis, sk.chest), 0.5)).depth;
     items.push({
       depth,

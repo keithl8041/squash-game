@@ -43,7 +43,7 @@ For each, the checklist covers:
 
 Plus where the exaggeration goes: a deeper shoulder turn and a fuller follow-through, but no extra limb length or speed that would look rubbery.
 
-### ANI-002 — Skeleton v2
+### ANI-002 — Skeleton v2 (done; see the note at the end)
 - **Spine:** two segments (lumbar and thoracic) with lean, twist and **side bend**. The hips and shoulders turn independently, so the "X-factor" separation shows.
 - **Shoulder girdle:** the shoulder can lift and reach forward.
 - **Racket arm by joint angles:**
@@ -116,6 +116,10 @@ Plus where the exaggeration goes: a deeper shoulder turn and a fuller follow-thr
 Do 1–4 first, since that's where most of the realism comes from; then 5, then 6. Each phase is its own commit.
 
 The automated checks catch broken poses, but **not whether it looks right**. Each phase ends with screenshots in Chrome (with the extension connected), plus a pass in the Pose Lab (`L` on the title screen) for Keith to judge.
+
+## Notes from building it
+- **ANI-002:** the racket arm kept its target form (hand position, racket aim, face direction) instead of becoming fully joint-angle driven. Arcs round the shoulder, slerped racket and face directions, an elbow swing and the left-handed mirror give most of the benefit, and poses stay easy to author and check in the renders. The wrist cock and the wrist lag and release are done in ANI-003, with a test on the forearm-to-shaft angle.
+- **Review tool:** `RENDER=1 npx vitest run tests/render.test.ts` draws every shot at five moments, from behind, the side and above, into `renders/` (a small software canvas in `tests/tools/raster.ts`). It's used for every phase alongside Chrome.
 
 ## Risks
 - **Draw cost:** more joints and more line segments to draw each frame. It should stay well within budget at 60 fps, and I'll check it.

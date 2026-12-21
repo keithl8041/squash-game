@@ -63,6 +63,13 @@ export class SetupScene implements Scene {
         s.rung = (s.rung + dir + open) % open;
       } else s.ballIndex = (s.ballIndex + dir + BALL_TYPES.length) % BALL_TYPES.length;
     }
+    // H: left- or right-handed, for the player whose card is selected.
+    const card = rows[this.row];
+    if ((card === 'input1' || card === 'input2') && inp.wasPressed('KeyH')) {
+      const p = card === 'input1' ? 0 : 1;
+      s.lefty = p === 0 ? [!s.lefty[0], s.lefty[1]] : [s.lefty[0], !s.lefty[1]];
+      this.app.sound.play('ui_move');
+    }
     if (inp.wasPressed(...UP_KEYS, ...DOWN_KEYS) || dir !== 0) this.app.sound.play('ui_move');
     if (inp.wasPressed(...CONFIRM_KEYS)) {
       this.app.sound.play('ui_select');
@@ -205,6 +212,7 @@ export class SetupScene implements Scene {
     const sel = this.selected(player === 0 ? 'input1' : 'input2');
     roundRect(ctx, x, y, 390, 250, 12, sel ? 'rgba(91,228,155,0.1)' : 'rgba(255,255,255,0.05)', sel ? '#5be49b' : undefined);
     text(ctx, `PLAYER ${player + 1}`, x + 24, y + 30, { size: 18, align: 'left', color: PLAYER_COLORS[player] });
+    text(ctx, s.lefty[player] ? 'LEFT-HANDED' : 'right-handed', x + 24, y + 48, { size: 11, align: 'left', color: s.lefty[player] ? '#ffd23a' : '#9aa4bf', weight: '600' });
     text(ctx, `◀ ${DEVICE_LABEL[device]} ▶`, x + 366, y + 30, { size: 15, align: 'right', color: sel ? '#ffffff' : '#dfe4f2' });
     const pad = device === 'pad';
     const rows: [string, string][] = pad
@@ -234,7 +242,7 @@ export class SetupScene implements Scene {
           ? 'Plug in a second gamepad and press a button'
           : 'Plug in a gamepad and press a button'
       : sel
-        ? '←→ to switch keyboard or gamepad'
+        ? '←→ keyboard or gamepad  ·  H left/right-handed'
         : 'Keyboard only (select this card to change)';
     text(ctx, note, x + 195, y + 234, { size: 13, color: connected ? '#5be49b' : pad ? '#ffd23a' : '#9aa4bf', weight: '600' });
   }

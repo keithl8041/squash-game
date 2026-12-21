@@ -147,6 +147,8 @@ export class Player {
   slideVx = 0;
   slideVz = 0;
   stats: PlayerStats = { onT: 0, chances: 0, shots: 0 };
+  /** Plays left-handed. Looks only: the sim is the same either way. */
+  lefty = false;
 
   constructor(
     public readonly id: number,

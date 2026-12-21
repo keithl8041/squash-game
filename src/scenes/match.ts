@@ -62,6 +62,8 @@ function setUp(app: App, rng: SeededRng): Setup {
   const o = app.options;
   const match = new Match(o.gamesToWin, o.scoring);
   const sim = new MatchSim(ballType, names, PLAYER_COLORS, [1, s.mode === '2p' || solo ? 1 : skill.aimError], rng, match);
+  sim.players[0].lefty = s.lefty[0];
+  sim.players[1].lefty = s.mode === '2p' && s.lefty[1];
   const humansOff = (controllers: [Controller, Controller]) => {
     // Assist off: no help for the human players (a CPU keeps its tuning).
     if (o.assist === 'off') controllers.forEach((c, i) => c.kind === 'human' && (sim.players[i].assist = 0));
@@ -83,6 +85,8 @@ function setUp(app: App, rng: SeededRng): Setup {
   // `?demo`: the CPU plays player 1 too (for watching on a phone).
   const demo = typeof location !== 'undefined' && new URLSearchParams(location.search).has('demo');
   const p1 = demo ? new CpuControl(sim, 0, BALL_TYPES[3].cpu, rng, undefined, 'P1') : human(app, 0, 'P1', false);
+  // About one CPU in eight plays left-handed.
+  sim.players[1].lefty = rng() < 0.125;
   return { sim, controllers: humansOff([p1, new CpuControl(sim, 1, skill, rng, rung?.style)]) };
 }
 
@@ -110,6 +114,8 @@ function onlineSetup(app: App, link: OnlineLink): Setup {
   const controllers: [Controller, Controller] = you === 0
     ? [human(app, 0, 'YOU', false), new RemoteControl()]
     : [new RemoteControl(), human(app, 0, 'YOU', false)];
+  // Your own handedness; the opponent's isn't sent, so they show right-handed.
+  link.session.sim.players[you].lefty = app.settings.lefty[0];
   return { sim: link.session.sim, controllers };
 }
 

@@ -88,7 +88,7 @@ export function drawPlayer(ctx: CanvasRenderingContext2D, cam: Camera, v: Player
     ellipse(ctx, feet.x, feet.y, 0.5 * s, 0.5 * s * FLOOR_SQUASH, undefined, `rgba(120,255,170,${glow})`, 3);
   }
 
-  drawRig(ctx, cam, { x, z, facing: p.facing, speed: Math.hypot(p.vx + p.slideVx, p.vz + p.slideVz), vx: p.vx + p.slideVx, vz: p.vz + p.slideVz, runPhase: p.runPhase, anim: p.anim, dive: p.dive?.t ?? null }, { shirt: p.color });
+  drawRig(ctx, cam, { x, z, facing: p.facing, speed: Math.hypot(p.vx + p.slideVx, p.vz + p.slideVz), vx: p.vx + p.slideVx, vz: p.vz + p.slideVz, runPhase: p.runPhase, anim: p.anim, dive: p.dive?.t ?? null, lefty: p.lefty }, { shirt: p.color });
 
   const head = labelAnchor(cam, x, z);
   text(ctx, v.label, head.x, head.y, { size: Math.max(12, 0.16 * s), color: p.color, shadow: true });

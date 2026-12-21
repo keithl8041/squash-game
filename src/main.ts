@@ -35,7 +35,7 @@ let scene: Scene;
 const app: App = {
   input,
   sound,
-  settings: { mode: '1p', ballIndex: 0, rung: Math.min(loadProgress().beaten, LADDER.length - 1), drill: 0, devices: ['arrows', 'wasd'] },
+  settings: { mode: '1p', ballIndex: 0, rung: Math.min(loadProgress().beaten, LADDER.length - 1), drill: 0, devices: ['arrows', 'wasd'], lefty: [false, false] },
   options: loadOptions(),
   go(next) {
     scene = next;

@@ -50,7 +50,7 @@ function app(mode: GameMode, extra: Partial<App['settings']> = {}, options: Part
       listeners.keyup?.({ code });
     },
     sound,
-    settings: { mode, ballIndex: 1, rung: 0, drill: 0, devices: ['arrows', 'wasd'], ...extra },
+    settings: { mode, ballIndex: 1, rung: 0, drill: 0, devices: ['arrows', 'wasd'], lefty: [false, false], ...extra },
     options: { ...DEFAULT_OPTIONS, ...options },
     scene: null,
     go(next) {

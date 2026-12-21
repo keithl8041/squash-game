@@ -17,6 +17,8 @@ export interface Settings {
   devices: [InputDevice, InputDevice];
   /** Picked on the setup screen; until then player 1 follows the last input used (`followLastUsed`). */
   devicesChosen?: boolean;
+  /** Each player's handedness (H on their setup card). */
+  lefty: [boolean, boolean];
 }
 
 export interface Scene {

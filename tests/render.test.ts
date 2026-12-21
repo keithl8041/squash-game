@@ -34,10 +34,11 @@ const MOMENTS: { label: string; anim: (kind: ShotKind, side: 1 | -1) => ShotAnim
   { label: 'end', anim: (kind, side) => ({ kind, side, phase: 'swing', t: SWING_TIMELINE.follow, contactY: 0.9 }) },
 ];
 
-const ROWS: { kind: ShotKind; side: 1 | -1 }[] = [
+const ROWS: { kind: ShotKind; side: 1 | -1; lefty?: boolean }[] = [
   ...RALLY_SHOTS.map((kind) => ({ kind, side: 1 as const })),
   { kind: 'drive', side: -1 },
   { kind: 'drop', side: -1 },
+  { kind: 'drive', side: 1, lefty: true },
   ...SERVES.map((kind) => ({ kind, side: 1 as const })),
 ];
 
@@ -63,7 +64,7 @@ function sheet(view: View, rows = ROWS): RasterContext {
         ctx.fillStyle = '#556079';
         ctx.fillRect(i * cw + 8, cy, cw - 16, 2);
       }
-      const inp: RigInput = { x: 0, z: 0, facing: 0, speed: 0, runPhase: 0, anim: m.anim(row.kind, row.side) };
+      const inp: RigInput = { x: 0, z: 0, facing: 0, speed: 0, runPhase: 0, anim: m.anim(row.kind, row.side), lefty: row.lefty };
       drawRig(ctx, orthoCam(view, cx, cy, 90), inp, { shirt: '#3d8bff' });
     });
   });

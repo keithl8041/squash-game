@@ -280,7 +280,7 @@ In `Ball.step`, a floor touch within 1.2 cm of a side wall, or a side-wall touch
 Full plan: [ANIMATION_PLAN.md](ANIMATION_PLAN.md). Realistic shapes, slightly exaggerated timing, right- and left-handed players; gameplay unchanged.
 
 - **ANI-001** Research and stroke reference sheet (`ART_BRIEF.md` section 7) `done`
-- **ANI-002** Skeleton v2: two-segment spine, shoulder girdle, arm by joint angles with forearm rotation and wrist cock, feet with direction, handedness `todo`
+- **ANI-002** Skeleton v2 `done`: two-part spine (lean and side bend through the waist), hips turning on their own, feet with a direction plus toe and heel (heel lift), knees tracking over the toes, elbow swing, head that looks at a target, left-handers (`skeletonFor` mirrors; H on the setup card; 1 CPU in 8). Hands move round the shoulder in arcs and the racket and face slerp. The racket arm stays target-driven (hand, aim, face) rather than full joint angles: wrist cock and lag come with the ANI-003 clips, with a wrist-angle test.
 - **ANI-003** Strokes as multi-key timelines with a kinetic chain (each part slightly after the one before, wrist lag and release) `todo`
 - **ANI-004** Swings that meet the ball: start the forward swing early from predicted contact, IK onto the ball, lunge foot toward it `todo`
 - **ANI-005** Footwork v2: planted feet, split-step, shuffle, crossover, backpedal, lunge, push-back `todo`

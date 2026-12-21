@@ -18,7 +18,8 @@ export interface SimSnapshot {
 /** MatchSim's own changing fields (its parts are snapshotted separately). */
 const SIM_FIELDS = ['state', 'stateTimer', 'matchOver', 'lastStriker', 'pendingServe', 'blockT', 'practice', 'warmth', 'queued'] as const;
 
-const PLAYER_SKIP = ['id', 'name', 'color'];
+// Handedness is how each side draws its players, not match state.
+const PLAYER_SKIP = ['id', 'name', 'color', 'lefty'];
 
 const plain = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 
