@@ -1,8 +1,9 @@
 import type { Camera } from '../engine/camera';
 import { ellipse, line, text } from '../engine/draw';
-import { lerp } from '../engine/math';
+import { clamp, lerp } from '../engine/math';
 import type { ContactGuess } from './contact';
-import { drawRig, labelAnchor, type RigInput, type V3 } from './rig';
+import { Stepper } from './footwork';
+import { drawRig, labelAnchor, stanceFeet, type RigInput, type V3 } from './rig';
 import type { Ball } from '../game/ball';
 import type { BallType } from '../game/ballTypes';
 import { T_POS, distToT } from '../game/court';
@@ -21,6 +22,10 @@ export interface PlayerView {
 
 /** The last timed preparation per player, so the swing that follows carries on from it. */
 const lastPrep = new WeakMap<Player, { anim: object; at: V3 }>();
+/** Each player's planted feet, and when (and where) they were last drawn. */
+const steppers = new WeakMap<Player, { stepper: Stepper; time: number; x: number; z: number }>();
+/** Moved further than this between frames: placed (a new serve), not walked. */
+const TELEPORT = 0.8;
 
 function playerPos(p: Player, alpha: number) {
   return { x: lerp(p.px, p.x, alpha), z: lerp(p.pz, p.z, alpha) };
@@ -85,7 +90,7 @@ export function drawTArrow(ctx: CanvasRenderingContext2D, cam: Camera, p: Player
  * predicted, the swing is timed to meet it; the swing that follows carries on
  * from that timing and contact point.
  */
-export function rigInputFor(p: Player, contact: ContactGuess | null, x = p.x, z = p.z): RigInput {
+export function rigInputFor(p: Player, contact: ContactGuess | null, x = p.x, z = p.z, time?: number): RigInput {
   let toContact: number | undefined;
   let contactAt: V3 | undefined;
   let timed = false;
@@ -102,7 +107,25 @@ export function rigInputFor(p: Player, contact: ContactGuess | null, x = p.x, z 
   } else lastPrep.delete(p);
   const vx = p.vx + p.slideVx;
   const vz = p.vz + p.slideVz;
-  return { x, z, facing: p.facing, speed: Math.hypot(vx, vz), vx, vz, runPhase: p.runPhase, anim: p.anim, dive: p.dive?.t ?? null, lefty: p.lefty, toContact, contactAt, timed };
+  const inp: RigInput = { x, z, facing: p.facing, speed: Math.hypot(vx, vz), vx, vz, runPhase: p.runPhase, anim: p.anim, dive: p.dive?.t ?? null, lefty: p.lefty, toContact, contactAt, timed };
+  if (time === undefined || p.dive) {
+    steppers.delete(p);
+    return inp;
+  }
+  // Planted feet: step toward where the stance wants them.
+  let st = steppers.get(p);
+  if (!st || Math.hypot(x - st.x, z - st.z) > TELEPORT || time < st.time) {
+    st = { stepper: new Stepper(), time, x, z };
+    steppers.set(p, st);
+  }
+  const dt = clamp(time - st.time, 0, 0.05);
+  st.time = time;
+  st.x = x;
+  st.z = z;
+  // The split step off the T: a hop as the opponent hits.
+  if (p.burstT >= 0 && p.burstT < 0.05) st.stepper.splitStep();
+  const feet = st.stepper.update(dt, { x, z, facing: p.facing, vx, vz }, stanceFeet(inp));
+  return { ...inp, feet: { L: feet.L, R: feet.R }, hop: feet.hop };
 }
 
 export function drawPlayer(ctx: CanvasRenderingContext2D, cam: Camera, v: PlayerView, alpha: number, time: number, fade: boolean): void {
@@ -119,7 +142,7 @@ export function drawPlayer(ctx: CanvasRenderingContext2D, cam: Camera, v: Player
     ellipse(ctx, feet.x, feet.y, 0.5 * s, 0.5 * s * FLOOR_SQUASH, undefined, `rgba(120,255,170,${glow})`, 3);
   }
 
-  drawRig(ctx, cam, rigInputFor(p, v.contact ?? null, x, z), { shirt: p.color });
+  drawRig(ctx, cam, rigInputFor(p, v.contact ?? null, x, z, time), { shirt: p.color });
 
   const head = labelAnchor(cam, x, z);
   text(ctx, v.label, head.x, head.y, { size: Math.max(12, 0.16 * s), color: p.color, shadow: true });

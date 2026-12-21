@@ -130,7 +130,7 @@ function hitStrips(count: number, ball = 2): RasterContext {
     const events = stepWith(sim, cpus, DT);
     history.push(sim.players.map((p) => ({
       // Copied: the player's shot state changes every step.
-      inp: structuredClone(rigInputFor(p, p.anim?.phase === 'prep' && !p.dive ? predictContact(sim.ball, sim.referee, p) : null)),
+      inp: structuredClone(rigInputFor(p, p.anim?.phase === 'prep' && !p.dive ? predictContact(sim.ball, sim.referee, p) : null, p.x, p.z, t)),
       ball: [sim.ball.x, sim.ball.y, sim.ball.z],
       color: p.color,
     })));

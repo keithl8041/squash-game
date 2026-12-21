@@ -264,9 +264,44 @@ export interface RigInput {
   timed?: boolean;
   /** Internal: contactAt in body space (worked out once, mirrored for left-handers). */
   contactLocal?: V3;
+  /** Planted feet from the stepper (body space, y = lift), replacing the pose's own. */
+  feet?: { L: V3; R: V3 };
+  /** Whole-body hop (m): the split step. */
+  hop?: number;
 }
 
 export function evalPose(inp: RigInput): Pose {
+  const pose = evalPoseRaw(inp);
+  return inp.feet && inp.dive == null ? { ...pose, footL: inp.feet.L, footR: inp.feet.R } : pose;
+}
+
+/** Where the stance wants the feet (body space), from the pose without any run cycle. */
+export function stanceFeet(inp: RigInput): [V3, V3] {
+  const still: RigInput = { ...inp, speed: 0, vx: 0, vz: 0, feet: undefined };
+  if (!inp.lefty) {
+    const p = evalPoseRaw({ ...still, contactLocal: inp.contactAt ? toLocal(inp, inp.contactAt) : undefined });
+    return [p.footL, p.footR];
+  }
+  const local = inp.contactAt ? toLocal(inp, inp.contactAt) : undefined;
+  const p = evalPoseRaw(mirrorInput(still, local));
+  return [flip(p.footR), flip(p.footL)];
+}
+
+const flip = (v: V3): V3 => [-v[0], v[1], v[2]];
+
+/** A left-hander's input, as the right-hander it's drawn from (mirrored back afterwards). */
+function mirrorInput(inp: RigInput, local: V3 | undefined): RigInput {
+  return {
+    ...inp,
+    facing: -inp.facing,
+    vx: inp.vx === undefined ? undefined : -inp.vx,
+    anim: inp.anim ? { ...inp.anim, side: (inp.anim.side === 1 ? -1 : 1) as 1 | -1 } : null,
+    contactLocal: local ? [-local[0], local[1], local[2]] : undefined,
+    feet: inp.feet ? { L: flip(inp.feet.R), R: flip(inp.feet.L) } : undefined,
+  };
+}
+
+function evalPoseRaw(inp: RigInput): Pose {
   const shot = shotPose(inp);
   if (inp.dive == null) return shot;
   const t = inp.dive;
@@ -582,21 +617,15 @@ export function skeletonFor(inp: RigInput): Skeleton {
   if (inp.pose) return inp.lefty ? mirrorSkeleton(buildSkeleton(inp.pose)) : buildSkeleton(inp.pose);
   const local = inp.contactAt ? toLocal(inp, inp.contactAt) : undefined;
   if (!inp.lefty) return buildSkeleton(evalPose({ ...inp, contactLocal: local }));
-  const mirrored: RigInput = {
-    ...inp,
-    contactLocal: local ? [-local[0], local[1], local[2]] : undefined,
-    facing: -inp.facing,
-    vx: inp.vx === undefined ? undefined : -inp.vx,
-    anim: inp.anim ? { ...inp.anim, side: (inp.anim.side === 1 ? -1 : 1) as 1 | -1 } : null,
-  };
-  return mirrorSkeleton(buildSkeleton(evalPose(mirrored)));
+  return mirrorSkeleton(buildSkeleton(evalPose(mirrorInput(inp, local))));
 }
 
 export function drawRig(ctx: CanvasRenderingContext2D, cam: Camera, inp: RigInput, colors: RigColors): void {
   const sk = skeletonFor(inp);
   const cosF = Math.cos(inp.facing);
   const sinF = Math.sin(inp.facing);
-  const W = (v: V3): V3 => [inp.x + cosF * v[0] - sinF * v[2], v[1], inp.z + sinF * v[0] + cosF * v[2]];
+  const hop = inp.hop ?? 0;
+  const W = (v: V3): V3 => [inp.x + cosF * v[0] - sinF * v[2], v[1] + hop, inp.z + sinF * v[0] + cosF * v[2]];
   const P = (v: V3) => {
     const w = W(v);
     return cam.project(w[0], w[1], w[2]);

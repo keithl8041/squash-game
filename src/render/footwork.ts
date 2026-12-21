@@ -1,0 +1,155 @@
+import { clamp, lerp } from '../engine/math';
+import type { V3 } from './rig';
+
+/**
+ * Planted-foot stepping. Each foot stays put on the floor (in world space)
+ * until it falls too far from where the stance wants it, then steps there in
+ * an arc, aimed a little ahead of the body so a moving player keeps up. One
+ * foot steps at a time. Shuffles, backpedals, the step into a lunge and the
+ * push back out of it all come from the stance the pose asks for; the split
+ * step is a small hop landing slightly wider.
+ */
+
+/**
+ * A foot steps once it's this far (m) from where it belongs: small
+ * adjustments at rest; at a run it stays planted until it's well behind the
+ * hips (with no flight phase, a planted foot can only be about 0.45 m from
+ * the hips before the leg runs out).
+ */
+const STEP_AT = 0.13;
+const STEP_AT_RUN = 0.38;
+/** Step duration (s): unhurried at rest, quick at a sprint. */
+const STEP_SLOW = 0.22;
+const STEP_FAST = 0.16;
+/** Lift at the top of a step (m). */
+const LIFT_SLOW = 0.05;
+const LIFT_FAST = 0.13;
+/** How far ahead a step lands, as a fraction of the distance the body travels during it (about 0.4 m at 4 m/s). */
+const LEAD = 0.65;
+/** At speed, the next step may start once the one in the air is this far through (steps overlap). */
+const OVERLAP_RUN = 0.6;
+/** Split step: hop height (m) and length (s); the stance lands this much wider. */
+const HOP_HEIGHT = 0.07;
+const HOP_TIME = 0.2;
+const HOP_WIDEN = 0.06;
+const FULL_SPEED = 4.8;
+
+interface FootState {
+  /** Planted position (world x, z), or the step's start. */
+  x: number;
+  z: number;
+  /** Step in progress: target and progress 0..1. */
+  to: [number, number] | null;
+  u: number;
+  dur: number;
+  lift: number;
+}
+
+export interface Feet {
+  /** Foot positions in body space, y = lift off the floor. */
+  L: V3;
+  R: V3;
+  /** Whole-body hop (m), for the split step. */
+  hop: number;
+}
+
+export interface BodyFrame {
+  x: number;
+  z: number;
+  facing: number;
+  vx: number;
+  vz: number;
+}
+
+const toWorld = (b: BodyFrame, l: V3): [number, number] => {
+  const c = Math.cos(b.facing);
+  const s = Math.sin(b.facing);
+  return [b.x + c * l[0] - s * l[2], b.z + s * l[0] + c * l[2]];
+};
+
+const toLocal = (b: BodyFrame, x: number, z: number, y: number): V3 => {
+  const dx = x - b.x;
+  const dz = z - b.z;
+  const c = Math.cos(b.facing);
+  const s = Math.sin(b.facing);
+  return [c * dx + s * dz, y, -s * dx + c * dz];
+};
+
+export class Stepper {
+  private feet: [FootState, FootState] | null = null;
+  private hopT = -1;
+  /** Which foot stepped last (so they alternate). */
+  private last: 0 | 1 = 1;
+
+  /** Start a split-step hop. */
+  splitStep(): void {
+    if (this.hopT < 0) this.hopT = 0;
+  }
+
+  /**
+   * Advance by dt. `want` is where the stance puts each foot (body space,
+   * from the pose without any run cycle). Returns the feet to draw.
+   */
+  update(dt: number, body: BodyFrame, want: [V3, V3]): Feet {
+    const speed = Math.hypot(body.vx, body.vz);
+    const k = clamp(speed / FULL_SPEED, 0, 1);
+    const hopping = this.hopT >= 0;
+    const widen = hopping ? HOP_WIDEN * Math.sin(Math.PI * clamp(this.hopT / HOP_TIME, 0, 1)) : 0;
+    const targets = want.map((w, i) => toWorld(body, [w[0] + (i === 0 ? -widen : widen), 0, w[2]])) as [[number, number], [number, number]];
+    if (!this.feet) {
+      this.feet = targets.map(([x, z]) => ({ x, z, to: null, u: 0, dur: STEP_SLOW, lift: 0 })) as [FootState, FootState];
+    }
+    const feet = this.feet;
+
+    // Steps in progress.
+    for (const f of feet) {
+      if (!f.to) continue;
+      f.u += dt / f.dur;
+      if (f.u >= 1) {
+        f.x = f.to[0];
+        f.z = f.to[1];
+        f.to = null;
+        f.u = 0;
+      }
+    }
+
+    // Split step: both feet come off the floor together and land on the (wider) stance.
+    let hop = 0;
+    if (hopping) {
+      this.hopT += dt;
+      const u = clamp(this.hopT / HOP_TIME, 0, 1);
+      hop = HOP_HEIGHT * Math.sin(Math.PI * u);
+      if (u >= 1) {
+        this.hopT = -1;
+        feet.forEach((f, i) => {
+          f.x = targets[i][0];
+          f.z = targets[i][1];
+          f.to = null;
+        });
+      }
+    } else {
+      // Mostly one step at a time; at speed the next may start as the last one comes down.
+      const busy = feet.map((f) => (f.to ? f.u : 1));
+      const free = (i: number) => !feet[i].to && busy[1 - i] >= lerp(1, OVERLAP_RUN, k);
+      const err = feet.map((f, i) => (f.to ? 0 : Math.hypot(f.x - targets[i][0], f.z - targets[i][1])));
+      const limit = lerp(STEP_AT, STEP_AT_RUN, k);
+      const pick = err[0] > err[1] + 0.02 ? 0 : err[1] > err[0] + 0.02 ? 1 : this.last === 0 ? 1 : 0;
+      if (free(pick) && err[pick] > limit) {
+        const f = feet[pick];
+        f.dur = lerp(STEP_SLOW, STEP_FAST, k);
+        f.lift = lerp(LIFT_SLOW, LIFT_FAST, k) * clamp(err[pick] / 0.3, 0.4, 1);
+        // Land ahead of where the stance is now, by about how far the body travels during the step.
+        f.to = [targets[pick][0] + body.vx * f.dur * LEAD, targets[pick][1] + body.vz * f.dur * LEAD];
+        f.u = 0;
+        this.last = pick as 0 | 1;
+      }
+    }
+
+    const out = feet.map((f) => {
+      if (!f.to) return toLocal(body, f.x, f.z, 0);
+      const e = f.u * f.u * (3 - 2 * f.u);
+      return toLocal(body, lerp(f.x, f.to[0], e), lerp(f.z, f.to[1], e), f.lift * Math.sin(Math.PI * f.u));
+    });
+    return { L: out[0], R: out[1], hop };
+  }
+}
