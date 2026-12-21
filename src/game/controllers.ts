@@ -1,7 +1,7 @@
 import type { Input } from '../engine/input';
 import type { Rng } from '../engine/math';
 import type { CpuSkill } from './ballTypes';
-import { NO_INTENT, bindingsFor, readIntent, type Bindings, type PlayerIntent } from './controls';
+import { NO_INTENT, readIntent, type Bindings, type PlayerIntent } from './controls';
 import { CpuController } from './cpu';
 import type { CpuStyle } from './ladder';
 import type { MatchSim, SimEvent } from './sim';
@@ -21,24 +21,23 @@ export interface Controller {
   bindings?(): Bindings;
 }
 
-/** Keyboard and gamepad. */
+/** Keyboard or gamepad, whichever this player chose. */
 export class HumanControl implements Controller {
   readonly kind = 'human';
 
   constructor(
     private input: Input,
-    private player: 0 | 1,
-    /** Two humans share the pads (see `bindingsFor`). */
-    private twoPlayer: boolean,
+    /** This player's keys and pad (read each step, so a pad plugged in mid-match works). */
+    private keys: () => Bindings,
     readonly label: string,
   ) {}
 
   bindings(): Bindings {
-    return bindingsFor(this.player, this.input, this.twoPlayer);
+    return this.keys();
   }
 
   think(): PlayerIntent {
-    return readIntent(this.input, this.bindings());
+    return readIntent(this.input, this.keys());
   }
 
   onEvent(): void {}

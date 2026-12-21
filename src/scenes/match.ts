@@ -23,7 +23,7 @@ import { DrillMode } from './drillMode';
 import { MatchAudio } from './matchAudio';
 import type { MatchMode, ModeHost } from './matchMode';
 import { BACK_KEYS, CONFIRM_KEYS, PLAYER_COLORS, type App, type Scene } from './scene';
-import { NO_INTENT } from '../game/controls';
+import { NO_INTENT, bindingsOf, padSlots } from '../game/controls';
 import { ONLINE_ERRORS, OnlineScene } from './online';
 import { SetupScene } from './setup';
 import { TutorialMode } from './tutorialMode';
@@ -41,6 +41,13 @@ interface Setup {
 }
 
 /** Builds the sim and decides who controls each player, from the setup screen's choices. */
+/** A human player on the device they chose (`player` picks the device; the pad slot follows the choices). */
+function human(app: App, player: 0 | 1, label: string, twoPlayer: boolean): HumanControl {
+  const devices = app.settings.devices;
+  const slot = twoPlayer ? padSlots(devices)[player] : 0;
+  return new HumanControl(app.input, () => bindingsOf(devices[player], slot), label);
+}
+
 function setUp(app: App, rng: SeededRng): Setup {
   const s = app.settings;
   const rung = s.mode === 'ladder' ? LADDER[s.rung] : null;
@@ -58,20 +65,20 @@ function setUp(app: App, rng: SeededRng): Setup {
   };
 
   if (s.mode === 'tutorial') {
-    const human = new HumanControl(app.input, 0, false, 'P1');
-    const tutorial = new TutorialRunner(sim, () => human.bindings());
-    return { sim, controllers: humansOff([human, new IdleControl()]), tutorial };
+    const p1 = human(app, 0, 'P1', false);
+    const tutorial = new TutorialRunner(sim, () => p1.bindings());
+    return { sim, controllers: humansOff([p1, new IdleControl()]), tutorial };
   }
   if (s.mode === 'drills') {
     const drill = new DrillRunner(DRILLS[s.drill], sim, Date.now() & 0xffff);
-    return { sim, controllers: humansOff([new HumanControl(app.input, 0, false, 'P1'), new IdleControl()]), drill };
+    return { sim, controllers: humansOff([human(app, 0, 'P1', false), new IdleControl()]), drill };
   }
   if (s.mode === '2p') {
-    return { sim, controllers: humansOff([new HumanControl(app.input, 0, true, 'P1'), new HumanControl(app.input, 1, true, 'P2')]) };
+    return { sim, controllers: humansOff([human(app, 0, 'P1', true), human(app, 1, 'P2', true)]) };
   }
   // `?demo`: the CPU plays player 1 too (for watching on a phone).
   const demo = typeof location !== 'undefined' && new URLSearchParams(location.search).has('demo');
-  const p1 = demo ? new CpuControl(sim, 0, BALL_TYPES[3].cpu, rng, undefined, 'P1') : new HumanControl(app.input, 0, false, 'P1');
+  const p1 = demo ? new CpuControl(sim, 0, BALL_TYPES[3].cpu, rng, undefined, 'P1') : human(app, 0, 'P1', false);
   return { sim, controllers: humansOff([p1, new CpuControl(sim, 1, skill, rng, rung?.style)]) };
 }
 
@@ -88,8 +95,8 @@ const LEFT_DELAY = 2.5;
 function onlineSetup(app: App, link: OnlineLink): Setup {
   const you = link.session.you;
   const controllers: [Controller, Controller] = you === 0
-    ? [new HumanControl(app.input, 0, false, 'YOU'), new RemoteControl()]
-    : [new RemoteControl(), new HumanControl(app.input, 0, false, 'YOU')];
+    ? [human(app, 0, 'YOU', false), new RemoteControl()]
+    : [new RemoteControl(), human(app, 0, 'YOU', false)];
   return { sim: link.session.sim, controllers };
 }
 

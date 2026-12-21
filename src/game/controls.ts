@@ -36,15 +36,43 @@ export const BINDINGS: readonly [Bindings, Bindings] = [
   { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', hard: ['Digit1', 'KeyF'], soft: ['Digit2', 'KeyG'], pad: 1 },
 ];
 
+/** What a player plays with: one of the two keyboard sets, or a gamepad. */
+export type InputDevice = 'arrows' | 'wasd' | 'pad';
+
+export const INPUT_DEVICES: readonly InputDevice[] = ['arrows', 'wasd', 'pad'];
+
+export const DEVICE_LABEL: Record<InputDevice, string> = {
+  arrows: 'Keyboard: arrows',
+  wasd: 'Keyboard: WASD',
+  pad: 'Gamepad',
+};
+
 /**
- * A player's bindings with their gamepad slot for the current setup. Against
- * the CPU the pad is player 1's. In a 2-player game with one pad, the pad goes
- * to player 2 and player 1 keeps the arrow keys; with two pads, one each.
+ * The keys and pad for a player on `device`. Only that device controls them:
+ * a keyboard player ignores pads, a pad player ignores the keyboard.
+ * `padSlot`: which gamepad (the first or second connected), for pad players.
  */
-export function bindingsFor(player: 0 | 1, input: Input, twoPlayer: boolean): Bindings {
-  const pads = input.padCount();
-  const pad = !twoPlayer ? (player === 0 ? 0 : -1) : pads >= 2 ? player : player === 1 ? 0 : -1;
-  return { ...BINDINGS[player], pad };
+export function bindingsOf(device: InputDevice, padSlot = 0): Bindings {
+  if (device === 'pad') return { up: '', down: '', left: '', right: '', hard: [], soft: [], pad: padSlot };
+  return { ...BINDINGS[device === 'arrows' ? 0 : 1], pad: -1 };
+}
+
+/** Gamepads go to the players who chose one, in order: the first pad to the first such player. */
+export function padSlots(devices: readonly [InputDevice, InputDevice]): [number, number] {
+  let n = 0;
+  return devices.map((d) => (d === 'pad' ? n++ : -1)) as [number, number];
+}
+
+/** The next device for a player, skipping a keyboard set the other player already has. */
+export function nextDevice(devices: readonly [InputDevice, InputDevice], player: 0 | 1, dir: 1 | -1, twoPlayer: boolean): InputDevice {
+  const n = INPUT_DEVICES.length;
+  let i = INPUT_DEVICES.indexOf(devices[player]);
+  for (let k = 0; k < n; k++) {
+    i = (i + dir + n) % n;
+    const d = INPUT_DEVICES[i];
+    if (!twoPlayer || d === 'pad' || d !== devices[1 - player]) return d;
+  }
+  return devices[player];
 }
 
 export function readIntent(input: Input, b: Bindings): PlayerIntent {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Input, type PadState } from '../src/engine/input';
-import { BINDINGS, bindingsFor, readIntent } from '../src/game/controls';
+import { BINDINGS, bindingsOf, nextDevice, padSlots, readIntent } from '../src/game/controls';
 
 const target = { addEventListener() {} };
 function pad(pressed: number[] = [], axes: number[] = [0, 0]): PadState {
@@ -77,19 +77,29 @@ describe('gamepads', () => {
     expect(readIntent(input, BINDINGS[0]).mz).toBe(0);
   });
 
-  it('one pad in a 2-player game goes to player 2, player 1 keeps the arrow keys', () => {
+  it('a pad player ignores the keyboard, a keyboard player ignores pads', () => {
     const input = new Input(target);
     input.pollPads([pad([2])]);
-    expect(readIntent(input, bindingsFor(1, input, true)).hard).toBe(true);
-    expect(readIntent(input, bindingsFor(0, input, true)).hard).toBe(false);
-    // Against the CPU the one pad is player 1's.
-    expect(readIntent(input, bindingsFor(0, input, false)).hard).toBe(true);
+    expect(readIntent(input, bindingsOf('pad', 0)).hard).toBe(true);
+    expect(readIntent(input, bindingsOf('arrows')).hard).toBe(false);
   });
 
-  it('two pads in a 2-player game: one each', () => {
+  it('pads go to the players who chose one, in order', () => {
+    expect(padSlots(['pad', 'wasd'])).toEqual([0, -1]);
+    expect(padSlots(['arrows', 'pad'])).toEqual([-1, 0]);
+    expect(padSlots(['pad', 'pad'])).toEqual([0, 1]);
     const input = new Input(target);
     input.pollPads([pad([2]), pad([3])]);
-    expect(readIntent(input, bindingsFor(0, input, true)).hard).toBe(true);
-    expect(readIntent(input, bindingsFor(1, input, true)).soft).toBe(true);
+    const [a, b] = padSlots(['pad', 'pad']);
+    expect(readIntent(input, bindingsOf('pad', a)).hard).toBe(true);
+    expect(readIntent(input, bindingsOf('pad', b)).soft).toBe(true);
+  });
+
+  it("two players can't pick the same keyboard keys", () => {
+    expect(nextDevice(['arrows', 'wasd'], 1, -1, true)).toBe('pad');
+    expect(nextDevice(['arrows', 'pad'], 1, 1, true)).toBe('wasd');
+    expect(nextDevice(['arrows', 'pad'], 1, -1, true)).toBe('wasd');
+    // On your own, any device.
+    expect(nextDevice(['arrows', 'wasd'], 0, 1, false)).toBe('wasd');
   });
 });

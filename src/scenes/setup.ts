@@ -1,7 +1,7 @@
 import { roundRect, text } from '../engine/draw';
 import { VIEW_H, VIEW_W } from '../engine/view';
 import { BALL_TYPES } from '../game/ballTypes';
-import { bindingsFor, diveLabel, keyLabel, keysLabel, type Bindings } from '../game/controls';
+import { DEVICE_LABEL, bindingsOf, diveLabel, keyLabel, keysLabel, nextDevice, padSlots } from '../game/controls';
 import { DRILLS, DRILL_CONFIG, formatScore, loadBests } from '../game/drills';
 import { LADDER, isUnlocked, loadProgress, type LadderProgress } from '../game/ladder';
 import { drawBackdrop } from '../render/courtRenderer';
@@ -12,12 +12,13 @@ import { BACK_KEYS, CONFIRM_KEYS, DOWN_KEYS, LEFT_KEYS, PLAYER_COLORS, RIGHT_KEY
 import { SettingsScene } from './settings';
 import { TitleScene } from './title';
 
-type Row = 'mode' | 'ball' | 'drill';
+/** `input1` / `input2`: what player 1 / 2 plays with (shown in their controls card). */
+type Row = 'mode' | 'ball' | 'drill' | 'input1' | 'input2';
 const MODES: readonly GameMode[] = ['1p', 'ladder', '2p', 'online', 'drills'];
 const MODE_LABEL: Record<GameMode, string> = {
   '1p': '1 PLAYER vs CPU',
   ladder: 'CLUB LADDER',
-  '2p': '2 PLAYERS (same keyboard)',
+  '2p': '2 PLAYERS (same computer)',
   online: 'PLAY ONLINE',
   drills: 'COACHING DRILLS',
   tutorial: 'TUTORIAL',
@@ -28,17 +29,23 @@ export class SetupScene implements Scene {
   private row = 0;
   private bests = loadBests();
   private progress: LadderProgress = loadProgress();
+  private pads: number;
 
   constructor(private app: App) {
     const s = app.settings;
     // Back from the tutorial (finished or quit from the pause screen).
     if (s.mode === 'tutorial') s.mode = '1p';
     if (!isUnlocked(this.progress, s.rung)) s.rung = Math.min(this.progress.beaten, LADDER.length - 1);
+    this.pads = app.input.padCount();
   }
 
   update(): void {
     const inp = this.app.input;
     const s = this.app.settings;
+    // A pad just plugged in, and nobody's using one: give it to player 1 (they can switch back).
+    const pads = inp.padCount();
+    if (pads > this.pads && !s.devices.includes('pad')) s.devices = ['pad', s.devices[1]];
+    this.pads = pads;
     const rows = this.rows();
     if (inp.wasPressed(...UP_KEYS)) this.row = (this.row + rows.length - 1) % rows.length;
     if (inp.wasPressed(...DOWN_KEYS)) this.row = (this.row + 1) % rows.length;
@@ -49,6 +56,11 @@ export class SetupScene implements Scene {
         s.mode = MODES[(MODES.indexOf(s.mode) + dir + MODES.length) % MODES.length];
         this.row = 0;
       } else if (row === 'drill') s.drill = (s.drill + dir + DRILLS.length) % DRILLS.length;
+      else if (row === 'input1' || row === 'input2') {
+        const p = row === 'input1' ? 0 : 1;
+        const d = nextDevice(s.devices, p, dir as 1 | -1, s.mode === '2p');
+        s.devices = p === 0 ? [d, s.devices[1]] : [s.devices[0], d];
+      }
       else if (s.mode === 'ladder') {
         // Only unlocked rungs can be picked.
         const open = Math.min(this.progress.beaten, LADDER.length - 1) + 1;
@@ -68,7 +80,13 @@ export class SetupScene implements Scene {
   }
 
   private rows(): readonly Row[] {
-    return this.app.settings.mode === 'drills' ? ['mode', 'drill', 'ball'] : ['mode', 'ball'];
+    const mode = this.app.settings.mode;
+    if (mode === 'drills') return ['mode', 'drill', 'ball', 'input1'];
+    return mode === '2p' ? ['mode', 'ball', 'input1', 'input2'] : ['mode', 'ball', 'input1'];
+  }
+
+  private selected(row: Row): boolean {
+    return this.rows()[this.row] === row;
   }
 
   render(ctx: CanvasRenderingContext2D): void {
@@ -79,6 +97,7 @@ export class SetupScene implements Scene {
     const rows = this.rows();
     const rowY = rows.map((r) => ROW_Y[rows.indexOf(r)]);
     for (let i = 0; i < rows.length; i++) {
+      if (rows[i] === 'input1' || rows[i] === 'input2') continue;
       const sel = i === this.row;
       roundRect(ctx, 240, rowY[i] - 36, 800, 72, 12, sel ? 'rgba(91,228,155,0.14)' : 'rgba(255,255,255,0.05)', sel ? '#5be49b' : undefined);
     }
@@ -108,10 +127,9 @@ export class SetupScene implements Scene {
       }
     }
 
-    const two = s.mode === '2p';
-    this.controlsCard(ctx, 240, 300, 'PLAYER 1', bindingsFor(0, this.app.input, two), PLAYER_COLORS[0]);
+    this.controlsCard(ctx, 240, 300, 0);
     if (s.mode === '2p') {
-      this.controlsCard(ctx, 650, 300, 'PLAYER 2', bindingsFor(1, this.app.input, true), PLAYER_COLORS[1]);
+      this.controlsCard(ctx, 650, 300, 1);
     } else if (s.mode === 'ladder') {
       this.ladderCard(ctx, 650, 300);
     } else if (s.mode === 'online') {
@@ -153,8 +171,12 @@ export class SetupScene implements Scene {
     const max = d.id === 'ghost' ? 0 : DRILL_CONFIG.reps * 2;
     text(ctx, 'BEST', 1000, 420, { size: 14, align: 'right', color: '#9aa4bf' });
     text(ctx, best === undefined ? '—' : formatScore(d, best, max), 1000, 456, { size: 26, align: 'right', color: '#5be49b', weight: '800' });
-    const b = bindingsFor(0, this.app.input, false);
-    text(ctx, `Player 1 keys:  ${[b.up, b.left, b.down, b.right].map(keyLabel).join(' ')} move  ·  ${keysLabel(b.hard)} hard  ·  ${keysLabel(b.soft)} soft`, 640, 566, { size: 14, color: '#b8c0d6', weight: '500' });
+    const sel = this.selected('input1');
+    const dev = s.devices[0];
+    roundRect(ctx, 260, 548, 760, 34, 8, sel ? 'rgba(91,228,155,0.14)' : 'rgba(255,255,255,0.04)', sel ? '#5be49b' : undefined);
+    const b = bindingsOf(dev);
+    const how = dev === 'pad' ? 'stick moves  ·  X hard  ·  Y soft' : `${[b.up, b.left, b.down, b.right].map(keyLabel).join(' ')} move  ·  ${keysLabel(b.hard)} hard  ·  ${keysLabel(b.soft)} soft`;
+    text(ctx, `INPUT  ◀ ${DEVICE_LABEL[dev]} ▶   ${how}`, 640, 566, { size: 14, color: '#dfe4f2', weight: '600' });
     text(ctx, '↑↓ choose  ·  ←→ change  ·  ENTER start  ·  O settings  ·  ESC back', VIEW_W / 2, 690, { size: 14, color: '#9aa4bf', weight: '500' });
   }
 
@@ -177,32 +199,47 @@ export class SetupScene implements Scene {
     }
   }
 
-  private controlsCard(ctx: CanvasRenderingContext2D, x: number, y: number, title: string, b: Bindings, color: string): void {
-    roundRect(ctx, x, y, 390, 250, 12, 'rgba(255,255,255,0.05)');
-    text(ctx, title, x + 195, y + 30, { size: 20, color });
-    const move = [b.up, b.left, b.down, b.right].map(keyLabel).join(' ');
-    const rows: [string, string][] = [
-      ['Move', move],
-      ['Hard (drive / boast)', keysLabel(b.hard)],
-      ['Soft (drop / lob)', keysLabel(b.soft)],
-      ['Dive (both)', diveLabel(b)],
-    ];
+  /** A player's input (←→ to change it when the card is selected) and what each control is. */
+  private controlsCard(ctx: CanvasRenderingContext2D, x: number, y: number, player: 0 | 1): void {
+    const s = this.app.settings;
+    const two = s.mode === '2p';
+    const device = s.devices[player];
+    const slot = two ? padSlots(s.devices)[player] : 0;
+    const b = bindingsOf(device, slot);
+    const sel = this.selected(player === 0 ? 'input1' : 'input2');
+    roundRect(ctx, x, y, 390, 250, 12, sel ? 'rgba(91,228,155,0.1)' : 'rgba(255,255,255,0.05)', sel ? '#5be49b' : undefined);
+    text(ctx, `PLAYER ${player + 1}`, x + 24, y + 30, { size: 18, align: 'left', color: PLAYER_COLORS[player] });
+    text(ctx, `◀ ${DEVICE_LABEL[device]} ▶`, x + 366, y + 30, { size: 15, align: 'right', color: sel ? '#ffffff' : '#dfe4f2' });
+    const pad = device === 'pad';
+    const rows: [string, string][] = pad
+      ? [
+          ['Move', 'stick / d-pad'],
+          ['Hard (drive / boast)', 'X  (or A, RB)'],
+          ['Soft (drop / lob)', 'Y  (or B, LB)'],
+          ['Dive (both)', 'X+Y'],
+        ]
+      : [
+          ['Move', [b.up, b.left, b.down, b.right].map(keyLabel).join(' ')],
+          ['Hard (drive / boast)', keysLabel(b.hard)],
+          ['Soft (drop / lob)', keysLabel(b.soft)],
+          ['Dive (both)', diveLabel(b)],
+        ];
     rows.forEach(([label, key], i) => {
       const ry = y + 72 + i * 42;
       text(ctx, label, x + 24, ry, { size: 16, align: 'left', color: '#b8c0d6', weight: '500' });
-      roundRect(ctx, x + 250, ry - 18, 116, 36, 8, 'rgba(255,255,255,0.1)');
-      text(ctx, key, x + 308, ry, { size: 18 });
+      roundRect(ctx, x + 226, ry - 18, 140, 36, 8, 'rgba(255,255,255,0.1)');
+      text(ctx, key, x + 296, ry, { size: pad ? 15 : 18 });
     });
-    const pad = b.pad >= 0 && this.app.input.padConnected(b.pad);
+    const connected = pad && this.app.input.padConnected(slot);
     const note = pad
-      ? 'Gamepad connected:  X/□ hard  ·  Y/△ soft  ·  stick moves'
-      : this.app.input.padCount() > 0
-        ? 'Keyboard only: the gamepad is for the other player'
-        : 'Gamepad? Plug one in and press a button.';
-    text(ctx, note, x + 195, y + 234, {
-      size: 13,
-      color: pad ? '#5be49b' : '#9aa4bf',
-      weight: '600',
-    });
+      ? connected
+        ? 'Gamepad connected'
+        : two && slot === 1
+          ? 'Plug in a second gamepad and press a button'
+          : 'Plug in a gamepad and press a button'
+      : sel
+        ? '←→ to switch keyboard or gamepad'
+        : 'Keyboard only (select this card to change)';
+    text(ctx, note, x + 195, y + 234, { size: 13, color: connected ? '#5be49b' : pad ? '#ffd23a' : '#9aa4bf', weight: '600' });
   }
 }

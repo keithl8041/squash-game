@@ -1,5 +1,6 @@
 import type { SoundEngine } from '../audio/engine';
 import type { Input } from '../engine/input';
+import type { InputDevice } from '../game/controls';
 import type { Options } from '../game/options';
 
 /** 'tutorial' isn't on the setup screen: the title starts it. */
@@ -12,6 +13,8 @@ export interface Settings {
   rung: number;
   /** Coaching drill (index into DRILLS). */
   drill: number;
+  /** What each player plays with. Single-player modes and online use player 1's. */
+  devices: [InputDevice, InputDevice];
 }
 
 export interface Scene {

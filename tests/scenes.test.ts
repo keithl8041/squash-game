@@ -16,6 +16,7 @@ import type { RoomConnection } from '../src/net/socket';
 import { SettingsScene } from '../src/scenes/settings';
 import { OnlineScene } from '../src/scenes/online';
 import { TitleScene } from '../src/scenes/title';
+import { SetupScene } from '../src/scenes/setup';
 import type { App, GameMode, Scene } from '../src/scenes/scene';
 
 /** A 2D context that accepts every call: enough to run the draw code headlessly. */
@@ -48,7 +49,7 @@ function app(mode: GameMode, extra: Partial<App['settings']> = {}, options: Part
       listeners.keyup?.({ code });
     },
     sound,
-    settings: { mode, ballIndex: 1, rung: 0, drill: 0, ...extra },
+    settings: { mode, ballIndex: 1, rung: 0, drill: 0, devices: ['arrows', 'wasd'], ...extra },
     options: { ...DEFAULT_OPTIONS, ...options },
     scene: null,
     go(next) {
@@ -144,6 +145,34 @@ describe('match scene, every mode, headless', () => {
     const s = new MatchScene(a);
     expect(s.sim.players[0].assist).toBe(0);
     expect(s.sim.players[1].assist).toBeGreaterThan(0);
+  });
+
+  it('setup: each player picks keyboard or gamepad, and the match uses it', () => {
+    const a = app('2p');
+    const setup = new SetupScene(a);
+    const ctx = stubContext();
+    const press = (key: string) => {
+      a.tap(key);
+      setup.update();
+      a.input.endStep();
+      setup.render(ctx);
+    };
+    // Down to player 1's input, then right: WASD is player 2's, so it skips to the gamepad.
+    press('ArrowDown');
+    press('ArrowDown');
+    press('ArrowRight');
+    expect(a.settings.devices).toEqual(['pad', 'wasd']);
+    const s = new MatchScene(a);
+    expect(s.controllers[0].bindings?.()).toMatchObject({ pad: 0, hard: [] });
+    expect(s.controllers[1].bindings?.()).toMatchObject({ pad: -1, hard: ['Digit1', 'KeyF'] });
+  });
+
+  it('setup: plugging a pad in gives it to player 1 if nobody has one', () => {
+    const a = app('1p');
+    const setup = new SetupScene(a);
+    a.input.pollPads([{ buttons: [{ pressed: false }], axes: [0, 0] }]);
+    setup.update();
+    expect(a.settings.devices[0]).toBe('pad');
   });
 
   it('a best-of-3 English match runs to the results screen', () => {

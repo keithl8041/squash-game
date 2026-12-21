@@ -1,6 +1,7 @@
 import { roundRect, text } from '../engine/draw';
 import { VIEW_H, VIEW_W } from '../engine/view';
 import { BALL_TYPES } from '../game/ballTypes';
+import { DEVICE_LABEL } from '../game/controls';
 import { isRoomCode, newRoomCode, type MatchConfig, type ServerMsg } from '../net/protocol';
 import { OnlineSession } from '../net/session';
 import { LobbySocket, RoomSocket } from '../net/socket';
@@ -194,7 +195,7 @@ export class OnlineScene implements Scene {
       if (this.stage === 'typing') text(ctx, 'letters to type  ·  BACKSPACE to fix  ·  ENTER to join', cx, 380, { size: 16, color: '#dfe4f2', weight: '600' });
     }
     if (this.error) text(ctx, this.error, cx, 600, { size: 17, color: '#ff8a7a', weight: '700' });
-    text(ctx, 'Online uses your Player 1 keys (or your gamepad)  ·  ↑↓ choose  ·  ENTER pick  ·  ESC back', cx, 690, { size: 14, color: '#9aa4bf', weight: '500' });
+    text(ctx, `You play with: ${DEVICE_LABEL[this.app.settings.devices[0]]} (Player 1's input on the setup screen)  ·  ↑↓ choose  ·  ENTER pick  ·  ESC back`, cx, 690, { size: 14, color: '#9aa4bf', weight: '500' });
   }
 
   private drawMenu(ctx: CanvasRenderingContext2D): void {
