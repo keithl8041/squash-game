@@ -29,23 +29,17 @@ export class SetupScene implements Scene {
   private row = 0;
   private bests = loadBests();
   private progress: LadderProgress = loadProgress();
-  private pads: number;
 
   constructor(private app: App) {
     const s = app.settings;
     // Back from the tutorial (finished or quit from the pause screen).
     if (s.mode === 'tutorial') s.mode = '1p';
     if (!isUnlocked(this.progress, s.rung)) s.rung = Math.min(this.progress.beaten, LADDER.length - 1);
-    this.pads = app.input.padCount();
   }
 
   update(): void {
     const inp = this.app.input;
     const s = this.app.settings;
-    // A pad just plugged in, and nobody's using one: give it to player 1 (they can switch back).
-    const pads = inp.padCount();
-    if (pads > this.pads && !s.devices.includes('pad')) s.devices = ['pad', s.devices[1]];
-    this.pads = pads;
     const rows = this.rows();
     if (inp.wasPressed(...UP_KEYS)) this.row = (this.row + rows.length - 1) % rows.length;
     if (inp.wasPressed(...DOWN_KEYS)) this.row = (this.row + 1) % rows.length;
@@ -60,6 +54,8 @@ export class SetupScene implements Scene {
         const p = row === 'input1' ? 0 : 1;
         const d = nextDevice(s.devices, p, dir as 1 | -1, s.mode === '2p');
         s.devices = p === 0 ? [d, s.devices[1]] : [s.devices[0], d];
+        // A deliberate choice: stop following the last input used.
+        s.devicesChosen = true;
       }
       else if (s.mode === 'ladder') {
         // Only unlocked rungs can be picked.

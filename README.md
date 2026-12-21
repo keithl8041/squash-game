@@ -39,7 +39,7 @@ The site works offline once loaded, and can be added to a phone or desktop home 
 | Soft shot | `>` | `2` (or `G`) |
 | Dive | `<`+`>` | `1`+`2` (or `F`+`G`) |
 
-**Keyboard or gamepad:** on the setup screen, each player's card has an input choice: **arrows**, **WASD** or **gamepad** (move down to the card, then ←→). Only the chosen input controls that player, so a pad and a keyboard never fight over the same player. Two players can't pick the same keys; if both pick a gamepad, the first pad connected is Player 1's. Plugging a pad in while nobody has one gives it to Player 1. Online, single-player, the ladder, drills and the tutorial use Player 1's choice.
+**Keyboard or gamepad:** on the setup screen, each player's card has an input choice: **arrows**, **WASD** or **gamepad** (move down to the card, then ←→). Only the chosen input controls that player, so a pad and a keyboard never fight over the same player. Two players can't pick the same keys; if both pick a gamepad, the first pad connected is Player 1's. Until you pick an input on the setup screen, Player 1 follows whatever you last used: press a pad button anywhere (even on the title) and you're on the gamepad; press your keys and you're back on the keyboard. Online, single-player, the ladder, drills and the tutorial use Player 1's choice.
 
 | | Gamepad |
 |---|---|

@@ -43,9 +43,11 @@ interface Setup {
 /** Builds the sim and decides who controls each player, from the setup screen's choices. */
 /** A human player on the device they chose (`player` picks the device; the pad slot follows the choices). */
 function human(app: App, player: 0 | 1, label: string, twoPlayer: boolean): HumanControl {
-  const devices = app.settings.devices;
-  const slot = twoPlayer ? padSlots(devices)[player] : 0;
-  return new HumanControl(app.input, () => bindingsOf(devices[player], slot), label);
+  // Read the choice every step: player 1 can switch to the pad they've just picked up.
+  return new HumanControl(app.input, () => {
+    const devices = app.settings.devices;
+    return bindingsOf(devices[player], twoPlayer ? padSlots(devices)[player] : 0);
+  }, label);
 }
 
 function setUp(app: App, rng: SeededRng): Setup {

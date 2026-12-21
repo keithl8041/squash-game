@@ -3,6 +3,7 @@ import { Input } from './engine/input';
 import { startLoop } from './engine/loop';
 import { VIEW_H, VIEW_W } from './engine/view';
 import type { App, Scene } from './scenes/scene';
+import { followLastUsed } from './game/controls';
 import { LADDER, loadProgress } from './game/ladder';
 import { loadOptions } from './game/options';
 import { TitleScene } from './scenes/title';
@@ -51,6 +52,7 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
 startLoop(
   (dt) => {
     input.pollPads();
+    if (!app.settings.devicesChosen) app.settings.devices = followLastUsed(app.settings.devices, input);
     if (input.wasPressed('KeyM')) sound.toggleMute();
     scene.update(dt);
     input.endStep();

@@ -69,6 +69,12 @@ export class Input {
     return codes.some((c) => this.pressed.has(c));
   }
 
+  /** Was any key or button whose code passes `test` pressed this step? */
+  pressedAny(test: (code: string) => boolean): boolean {
+    for (const c of this.pressed) if (test(c)) return true;
+    return false;
+  }
+
   /** How many gamepads are connected (up to 2 are used). */
   padCount(): number {
     return this.sticks.filter((s) => s !== null).length;

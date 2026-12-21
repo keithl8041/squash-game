@@ -57,6 +57,20 @@ export function bindingsOf(device: InputDevice, padSlot = 0): Bindings {
   return { ...BINDINGS[device === 'arrows' ? 0 : 1], pad: -1 };
 }
 
+/**
+ * Until a player picks an input on the setup screen, player 1 follows what
+ * they last used: a pad button means the gamepad, one of their keys means
+ * the keyboard. Returns the devices to use (unchanged if nothing applies).
+ */
+export function followLastUsed(devices: [InputDevice, InputDevice], input: Input): [InputDevice, InputDevice] {
+  const padUsed = input.pressedAny((c) => c.startsWith('Pad') && c !== 'PadBack');
+  if (padUsed && devices[0] !== 'pad') return ['pad', devices[1] === 'pad' ? 'wasd' : devices[1]];
+  const arrows = BINDINGS[0];
+  const keysUsed = input.pressedAny((c) => [arrows.up, arrows.down, arrows.left, arrows.right, ...arrows.hard, ...arrows.soft].includes(c));
+  if (keysUsed && devices[0] === 'pad') return ['arrows', devices[1] === 'arrows' ? 'wasd' : devices[1]];
+  return devices;
+}
+
 /** Gamepads go to the players who chose one, in order: the first pad to the first such player. */
 export function padSlots(devices: readonly [InputDevice, InputDevice]): [number, number] {
   let n = 0;

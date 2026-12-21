@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Input, type PadState } from '../src/engine/input';
-import { BINDINGS, bindingsOf, nextDevice, padSlots, readIntent } from '../src/game/controls';
+import { BINDINGS, bindingsOf, followLastUsed, nextDevice, padSlots, readIntent } from '../src/game/controls';
 
 const target = { addEventListener() {} };
 function pad(pressed: number[] = [], axes: number[] = [0, 0]): PadState {
@@ -101,5 +101,22 @@ describe('gamepads', () => {
     expect(nextDevice(['arrows', 'pad'], 1, -1, true)).toBe('wasd');
     // On your own, any device.
     expect(nextDevice(['arrows', 'wasd'], 0, 1, false)).toBe('wasd');
+  });
+
+  it('until chosen, player 1 follows the last input used', () => {
+    const keys: Record<string, (e: unknown) => void> = {};
+    const input = new Input({ addEventListener: (t: string, cb: (e: unknown) => void) => (keys[t] = cb) } as unknown as Pick<Window, 'addEventListener'>);
+    // A pad button: the gamepad.
+    input.pollPads([pad([0])]);
+    let d = followLastUsed(['arrows', 'wasd'], input);
+    expect(d).toEqual(['pad', 'wasd']);
+    input.endStep();
+    // An arrow key: back to the keyboard.
+    keys.keydown({ code: 'ArrowUp', repeat: false, preventDefault() {} });
+    d = followLastUsed(d, input);
+    expect(d).toEqual(['arrows', 'wasd']);
+    input.endStep();
+    // Nothing pressed: no change.
+    expect(followLastUsed(d, input)).toBe(d);
   });
 });

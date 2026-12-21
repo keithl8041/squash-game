@@ -17,6 +17,7 @@ import { SettingsScene } from '../src/scenes/settings';
 import { OnlineScene } from '../src/scenes/online';
 import { TitleScene } from '../src/scenes/title';
 import { SetupScene } from '../src/scenes/setup';
+import { followLastUsed } from '../src/game/controls';
 import type { App, GameMode, Scene } from '../src/scenes/scene';
 
 /** A 2D context that accepts every call: enough to run the draw code headlessly. */
@@ -167,12 +168,15 @@ describe('match scene, every mode, headless', () => {
     expect(s.controllers[1].bindings?.()).toMatchObject({ pad: -1, hard: ['Digit1', 'KeyF'] });
   });
 
-  it('setup: plugging a pad in gives it to player 1 if nobody has one', () => {
-    const a = app('1p');
-    const setup = new SetupScene(a);
-    a.input.pollPads([{ buttons: [{ pressed: false }], axes: [0, 0] }]);
-    setup.update();
+  it('tutorial with a gamepad: player 1 follows the pad they just used, even mid-match', () => {
+    const a = app('tutorial');
+    const scene = new MatchScene(a);
+    expect(scene.controllers[0].bindings?.()).toMatchObject({ pad: -1 });
+    // A pad button (as main.ts does each step before the scene updates).
+    a.input.pollPads([{ buttons: [{ pressed: true }], axes: [0, 0] }]);
+    a.settings.devices = followLastUsed(a.settings.devices, a.input);
     expect(a.settings.devices[0]).toBe('pad');
+    expect(scene.controllers[0].bindings?.()).toMatchObject({ pad: 0, hard: [] });
   });
 
   it('a best-of-3 English match runs to the results screen', () => {
