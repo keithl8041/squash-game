@@ -256,6 +256,14 @@ export interface RigInput {
   lefty?: boolean;
   /** Draw this pose as is (pose review tools), instead of working it out from the rest. */
   pose?: Pose;
+  /** Preparing: seconds until the racket should meet the ball (predicted), so the swing starts on time. */
+  toContact?: number;
+  /** Where the ball is met (world), to bring the strings onto it and turn the feet toward it. */
+  contactAt?: V3;
+  /** The swing started from a timed preparation: play it in real time (no catching up). */
+  timed?: boolean;
+  /** Internal: contactAt in body space (worked out once, mirrored for left-handers). */
+  contactLocal?: V3;
 }
 
 export function evalPose(inp: RigInput): Pose {
@@ -292,16 +300,17 @@ function shotPose(inp: RigInput): Pose {
   if (!anim) return base;
 
   // Where we are in the stroke (s from contact), and how much of it shows over the base pose.
-  const { t, weight } = strokeTime(anim);
+  const { t, weight } = strokeTime(anim, inp);
   // Preparation shows the shot first committed (disguise); the swing, the real one.
   const clip = CLIPS[anim.phase === 'prep' ? (anim.shown ?? anim.kind) : anim.kind];
   let shot = clipPose(clip, t);
-  // Meet the ball at the height it was actually struck, most around contact.
-  if (anim.phase === 'swing') {
+  // Without a contact point, meet the ball at the height it was struck, most around contact.
+  if (anim.phase === 'swing' && !inp.contactLocal) {
     const dy = clamp(anim.contactY - 0.95, -0.6, 1.3) * 0.85;
     shot = atHeight(shot, dy * (1 - clamp(Math.abs(t) / 0.35, 0, 1) * 0.6));
   }
   if (anim.side < 0) shot = backhandPose(mirrorPose(shot), t, clip.top);
+  if (inp.contactLocal) shot = meetBall(shot, t, inp.contactLocal);
   // Keep the legs running if the player is still moving fast while preparing.
   const legs = weight * (1 - clamp((inp.speed - 1) / 2.5, 0, 1));
   return lerpPose(base, shot, weight, legs);
@@ -315,17 +324,102 @@ function shotPose(inp: RigInput): Pose {
  * moments of the swing phase; then the follow-through plays and the pose eases
  * back to ready.
  */
-function strokeTime(anim: ShotAnim): { t: number; weight: number } {
+function strokeTime(anim: ShotAnim, inp: RigInput): { t: number; weight: number } {
   const clip = CLIPS[anim.phase === 'prep' ? (anim.shown ?? anim.kind) : anim.kind];
   const start = clipStart(clip);
   if (anim.phase === 'prep') {
-    return { t: Math.min(clip.top, start + anim.t), weight: easeOut(clamp(anim.t / SWING_TIMELINE.prepIn, 0, 1)) };
+    const held = Math.min(clip.top, start + anim.t);
+    // With the ball's arrival predicted, the forward swing starts so the racket gets there on time.
+    const t = inp.toContact === undefined ? held : Math.min(0, Math.max(held, -inp.toContact));
+    return { t, weight: easeOut(clamp(anim.t / SWING_TIMELINE.prepIn, 0, 1)) };
   }
-  const squeeze = SWING_TIMELINE.contact;
-  const t = anim.t < squeeze ? lerp(clip.top, 0, anim.t / squeeze) : anim.t - squeeze;
+  // A timed swing has already reached contact: play on in real time. Otherwise (hit on the
+  // press, nothing to time) catch up quickly, from the slot rather than the top of the backswing.
+  const squeeze = inp.timed ? 0 : SWING_TIMELINE.contact;
+  const from = Math.max(clip.top, -0.1);
+  const t = anim.t < squeeze ? lerp(from, 0, anim.t / squeeze) : anim.t - squeeze;
   const end = clipEnd(clip);
   const weight = 1 - smooth(clamp((t - end) / Math.max(0.05, PLAYER.swingVisTime - squeeze - end), 0, 1));
   return { t: Math.min(t, end), weight };
+}
+
+/** A world point in this player's body space. */
+function toLocal(inp: RigInput, w: V3): V3 {
+  const dx = w[0] - inp.x;
+  const dz = w[2] - inp.z;
+  const c = Math.cos(inp.facing);
+  const s = Math.sin(inp.facing);
+  return [c * dx + s * dz, w[1], -s * dx + c * dz];
+}
+
+/** Racket head length from the hand (as drawn). */
+const RACKET_REACH = 0.48;
+/** The strings are pulled onto the ball over this long before contact, and let go over this long after. */
+const MEET_IN = 0.08;
+const MEET_OUT = 0.06;
+/** At most this far (m) sideways: a bad guess shouldn't throw the arm about. */
+const MEET_MAX = 0.45;
+/** The stroke turns toward the ball by at most this much (rad). */
+const TURN_MAX = 1.1;
+/** The whole swing plane moves to the ball's height over this window around contact. */
+const HEIGHT_IN = 0.3;
+const HEIGHT_OUT = 0.2;
+
+/**
+ * Around contact, move the hand (and racket with it) so the strings reach the
+ * ball, and turn the stance so the lead foot steps toward it. The clip assumes
+ * the ball comes in at a standard spot; this fits the stroke to where it is.
+ */
+function meetBall(pose: Pose, t: number, ball: V3): Pose {
+  // Swing at the ball's height: shift the stroke up or down (most at contact).
+  const dir0 = norm(sub(pose.aim, pose.hand));
+  const head0 = add(pose.hand, mul(dir0, RACKET_REACH));
+  const dy = ball[1] - head0[1];
+  const wy = t < 0 ? 1 - clamp(-t / HEIGHT_IN, 0, 1) : 1 - clamp(t / HEIGHT_OUT, 0, 1);
+  let p = atHeight(pose, clamp(dy, -0.9, 1.1) * smooth(wy));
+
+  // Turn the whole stroke (body, arm, feet) toward the ball, so the contact
+  // point the clip expects lines up with where the ball is: a player turns
+  // to a ball that's behind or tight to the body, rather than reaching for it.
+  const want = Math.atan2(ball[0], -ball[2]);
+  const has = Math.atan2(head0[0], -head0[2]);
+  let gap = want - has;
+  if (gap > Math.PI) gap -= 2 * Math.PI;
+  if (gap < -Math.PI) gap += 2 * Math.PI;
+  const turn = clamp(gap, -TURN_MAX, TURN_MAX) * smooth(clamp((t + 0.3) / 0.25, 0, 1)) * (t > 0.1 ? 1 - clamp((t - 0.1) / 0.2, 0, 1) : 1);
+  p = turnPose(p, turn);
+
+  // Then the last bit: bring the strings onto the ball.
+  const dir = norm(sub(p.aim, p.hand));
+  const head = add(p.hand, mul(dir, RACKET_REACH));
+  let d = sub(ball, head);
+  const l = len3(d);
+  if (l > MEET_MAX) d = mul(d, MEET_MAX / l);
+  const w = t < 0 ? 1 - clamp(-t / MEET_IN, 0, 1) : 1 - clamp(t / MEET_OUT, 0, 1);
+  return { ...p, hand: add(p.hand, mul(d, w)), aim: add(p.aim, mul(d, w)), look: t < 0.05 ? ball : p.look };
+}
+
+/** Rotate a whole pose about the vertical through the body (+ turns toward the right). */
+function turnPose(p: Pose, a: number): Pose {
+  if (a === 0) return p;
+  const c = Math.cos(a);
+  const s = Math.sin(a);
+  // x' = x cos - z sin, z' = x sin + z cos (matches the yaw convention: forward = [sin, 0, -cos]).
+  const r = (v: V3): V3 => [v[0] * c - v[2] * s, v[1], v[0] * s + v[2] * c];
+  return {
+    ...p,
+    torsoYaw: p.torsoYaw + a,
+    hipYaw: hipYawOf(p) + a,
+    footL: r(p.footL),
+    footR: r(p.footR),
+    toeL: toeOf(p, 'L') + a,
+    toeR: toeOf(p, 'R') + a,
+    hand: r(p.hand),
+    aim: r(p.aim),
+    face: r(p.face),
+    free: r(p.free),
+    look: p.look ? r(p.look) : p.look,
+  };
 }
 
 // ------------------------------------------------------------------ skeleton
@@ -486,9 +580,11 @@ interface DrawItem {
 /** The skeleton for these inputs. A left-hander is a right-hander in a mirrored world, mirrored back. */
 export function skeletonFor(inp: RigInput): Skeleton {
   if (inp.pose) return inp.lefty ? mirrorSkeleton(buildSkeleton(inp.pose)) : buildSkeleton(inp.pose);
-  if (!inp.lefty) return buildSkeleton(evalPose(inp));
+  const local = inp.contactAt ? toLocal(inp, inp.contactAt) : undefined;
+  if (!inp.lefty) return buildSkeleton(evalPose({ ...inp, contactLocal: local }));
   const mirrored: RigInput = {
     ...inp,
+    contactLocal: local ? [-local[0], local[1], local[2]] : undefined,
     facing: -inp.facing,
     vx: inp.vx === undefined ? undefined : -inp.vx,
     anim: inp.anim ? { ...inp.anim, side: (inp.anim.side === 1 ? -1 : 1) as 1 | -1 } : null,

@@ -10,6 +10,8 @@ interface State {
   lineWidth: number;
   alpha: number;
   m: M;
+  /** Clip rectangle in device pixels (supersampled): [x0, y0, x1, y1]. */
+  clipBox: [number, number, number, number] | null;
 }
 
 const NAMED: Record<string, [number, number, number]> = { white: [255, 255, 255], black: [0, 0, 0], red: [255, 0, 0] };
@@ -45,7 +47,7 @@ export class RasterContext {
   readonly h: number;
   private ss: number;
   private px: Float32Array;
-  private st: State = { fill: '#000', stroke: '#000', lineWidth: 1, alpha: 1, m: [1, 0, 0, 1, 0, 0] };
+  private st: State = { fill: '#000', stroke: '#000', lineWidth: 1, alpha: 1, m: [1, 0, 0, 1, 0, 0], clipBox: null };
   private stack: State[] = [];
   private paths: [number, number][][] = [];
   private cur: [number, number][] | null = null;
@@ -96,7 +98,7 @@ export class RasterContext {
   }
 
   save(): void {
-    this.stack.push({ ...this.st, m: [...this.st.m] as M });
+    this.stack.push({ ...this.st, m: [...this.st.m] as M, clipBox: this.st.clipBox ? [...this.st.clipBox] : null });
   }
   restore(): void {
     const s = this.stack.pop();
@@ -128,7 +130,23 @@ export class RasterContext {
   fillText(): void {}
   strokeText(): void {}
   drawImage(): void {}
-  clip(): void {}
+  /** Clips to the current path's bounding box (enough for the rectangles the tools use). */
+  clip(): void {
+    let x0 = Infinity;
+    let y0 = Infinity;
+    let x1 = -Infinity;
+    let y1 = -Infinity;
+    for (const p of this.paths) {
+      for (const [x, y] of p) {
+        x0 = Math.min(x0, x);
+        y0 = Math.min(y0, y);
+        x1 = Math.max(x1, x);
+        y1 = Math.max(y1, y);
+      }
+    }
+    const c = this.st.clipBox;
+    this.st.clipBox = c ? [Math.max(c[0], x0), Math.max(c[1], y0), Math.min(c[2], x1), Math.min(c[3], y1)] : [x0, y0, x1, y1];
+  }
   rect(x: number, y: number, w: number, h: number): void {
     this.moveTo(x, y);
     this.lineTo(x + w, y);
@@ -230,8 +248,11 @@ export class RasterContext {
         maxY = Math.max(maxY, y0, y1);
       }
     }
-    const y0 = Math.max(0, Math.floor(minY));
-    const y1 = Math.min(H - 1, Math.ceil(maxY));
+    const cb = this.st.clipBox;
+    const y0 = Math.max(cb ? Math.ceil(cb[1]) : 0, Math.floor(minY));
+    const y1 = Math.min(cb ? Math.floor(cb[3]) - 1 : H - 1, Math.ceil(maxY));
+    const cx0 = cb ? Math.ceil(cb[0]) : 0;
+    const cx1 = cb ? Math.floor(cb[2]) - 1 : W - 1;
     for (let y = y0; y <= y1; y++) {
       const sy = y + 0.5;
       const xs: [number, number][] = [];
@@ -245,8 +266,8 @@ export class RasterContext {
       for (let i = 0; i < xs.length - 1; i++) {
         wind += xs[i][1];
         if (wind === 0) continue;
-        const xa = Math.max(0, Math.ceil(xs[i][0] - 0.5));
-        const xb = Math.min(W - 1, Math.floor(xs[i + 1][0] - 0.5));
+        const xa = Math.max(cx0, Math.ceil(xs[i][0] - 0.5));
+        const xb = Math.min(cx1, Math.floor(xs[i + 1][0] - 0.5));
         for (let x = xa; x <= xb; x++) {
           const k = (y * W + x) * 3;
           this.px[k] += (r - this.px[k]) * alpha;

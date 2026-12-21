@@ -1,7 +1,8 @@
 import type { Camera } from '../engine/camera';
 import { ellipse, line, text } from '../engine/draw';
 import { lerp } from '../engine/math';
-import { drawRig, labelAnchor } from './rig';
+import type { ContactGuess } from './contact';
+import { drawRig, labelAnchor, type RigInput, type V3 } from './rig';
 import type { Ball } from '../game/ball';
 import type { BallType } from '../game/ballTypes';
 import { T_POS, distToT } from '../game/court';
@@ -14,7 +15,12 @@ export interface PlayerView {
   p: Player;
   label: string;
   showTCue: boolean;
+  /** Preparing for a ball on its way: when and where it will be hit. */
+  contact?: ContactGuess | null;
 }
+
+/** The last timed preparation per player, so the swing that follows carries on from it. */
+const lastPrep = new WeakMap<Player, { anim: object; at: V3 }>();
 
 function playerPos(p: Player, alpha: number) {
   return { x: lerp(p.px, p.x, alpha), z: lerp(p.pz, p.z, alpha) };
@@ -74,6 +80,31 @@ export function drawTArrow(ctx: CanvasRenderingContext2D, cam: Camera, p: Player
   ctx.restore();
 }
 
+/**
+ * What the rig needs for a player this frame. While preparing with a hit
+ * predicted, the swing is timed to meet it; the swing that follows carries on
+ * from that timing and contact point.
+ */
+export function rigInputFor(p: Player, contact: ContactGuess | null, x = p.x, z = p.z): RigInput {
+  let toContact: number | undefined;
+  let contactAt: V3 | undefined;
+  let timed = false;
+  if (p.anim?.phase === 'prep' && contact) {
+    toContact = contact.t;
+    contactAt = [contact.x, contact.y, contact.z];
+    lastPrep.set(p, { anim: p.anim, at: contactAt });
+  } else if (p.anim?.phase === 'swing') {
+    const prev = lastPrep.get(p);
+    if (prev) {
+      timed = true;
+      contactAt = prev.at;
+    }
+  } else lastPrep.delete(p);
+  const vx = p.vx + p.slideVx;
+  const vz = p.vz + p.slideVz;
+  return { x, z, facing: p.facing, speed: Math.hypot(vx, vz), vx, vz, runPhase: p.runPhase, anim: p.anim, dive: p.dive?.t ?? null, lefty: p.lefty, toContact, contactAt, timed };
+}
+
 export function drawPlayer(ctx: CanvasRenderingContext2D, cam: Camera, v: PlayerView, alpha: number, time: number, fade: boolean): void {
   const p = v.p;
   const { x, z } = playerPos(p, alpha);
@@ -88,7 +119,7 @@ export function drawPlayer(ctx: CanvasRenderingContext2D, cam: Camera, v: Player
     ellipse(ctx, feet.x, feet.y, 0.5 * s, 0.5 * s * FLOOR_SQUASH, undefined, `rgba(120,255,170,${glow})`, 3);
   }
 
-  drawRig(ctx, cam, { x, z, facing: p.facing, speed: Math.hypot(p.vx + p.slideVx, p.vz + p.slideVz), vx: p.vx + p.slideVx, vz: p.vz + p.slideVz, runPhase: p.runPhase, anim: p.anim, dive: p.dive?.t ?? null, lefty: p.lefty }, { shirt: p.color });
+  drawRig(ctx, cam, rigInputFor(p, v.contact ?? null, x, z), { shirt: p.color });
 
   const head = labelAnchor(cam, x, z);
   text(ctx, v.label, head.x, head.y, { size: Math.max(12, 0.16 * s), color: p.color, shadow: true });

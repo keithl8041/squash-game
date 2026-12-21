@@ -10,6 +10,14 @@ import { SERVES, RALLY_SHOTS, type ShotKind } from '../src/game/shots';
 import { asCtx, RasterContext } from './tools/raster';
 import { CLIPS, backhandPose, clipPose, type Clip } from '../src/render/clips';
 import { mirrorPose } from '../src/render/rig';
+import { Camera as GameCamera } from '../src/engine/camera';
+import { mulberry32 } from '../src/engine/math';
+import { BALL_TYPES } from '../src/game/ballTypes';
+import { CpuControl, stepWith, type Controller } from '../src/game/controllers';
+import { predictContact } from '../src/render/contact';
+import { rigInputFor } from '../src/render/entityRenderer';
+import { drawCourt } from '../src/render/courtRenderer';
+import { DT, newSim } from './headless';
 
 const RENDER = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.RENDER;
 const OUT = 'renders';
@@ -103,7 +111,75 @@ function clipSheet(clips: [string, Clip][], backhand = false): RasterContext {
   return r;
 }
 
+/**
+ * Real hits from a CPU match, as the game draws them: frames from before to
+ * after each strike through the game camera, cropped round the hitter.
+ */
+function hitStrips(count: number, ball = 2): RasterContext {
+  const type = BALL_TYPES[ball];
+  const rng = mulberry32(23);
+  const sim = newSim(type, rng);
+  const cpus: [Controller, Controller] = [new CpuControl(sim, 0, type.cpu, rng), new CpuControl(sim, 1, type.cpu, rng)];
+  const cam = new GameCamera();
+  cam.fit(1280, 720, { top: 78, bottom: 14, side: 40 });
+  type Frame = { inp: RigInput; ball: [number, number, number]; color: string };
+  const history: Frame[][] = [];
+  const strips: { frames: Frame[][]; player: number; kind: string }[] = [];
+  let pending: { at: number; player: number; kind: string } | null = null;
+  for (let t = 0; t < 400 && strips.length < count; t += DT) {
+    const events = stepWith(sim, cpus, DT);
+    history.push(sim.players.map((p) => ({
+      // Copied: the player's shot state changes every step.
+      inp: structuredClone(rigInputFor(p, p.anim?.phase === 'prep' && !p.dive ? predictContact(sim.ball, sim.referee, p) : null)),
+      ball: [sim.ball.x, sim.ball.y, sim.ball.z],
+      color: p.color,
+    })));
+    for (const ev of events) if (ev.type === 'strike' && !pending && !ev.kind.endsWith('Serve')) pending = { at: history.length - 1, player: ev.player, kind: ev.kind };
+    if (pending && history.length - 1 - pending.at >= 30) {
+      strips.push({ frames: history.slice(pending.at - 36, pending.at + 31), player: pending.player, kind: pending.kind });
+      pending = null;
+    }
+  }
+  const offsets = [-36, -24, -15, -9, -5, -2, 0, 3, 8, 15, 22, 30];
+  const cw = 150;
+  const ch = 200;
+  const r = new RasterContext(cw * offsets.length, ch * strips.length, '#1b2236');
+  const ctx = asCtx(r);
+  strips.forEach((st, j) => {
+    offsets.forEach((o, i) => {
+      const f = st.frames[36 + o];
+      if (!f) return;
+      const me = f[st.player];
+      const at = cam.project(me.inp.x, 1, me.inp.z);
+      // About 75 px per metre, whatever the depth.
+      const zoom = 75 / at.scale;
+      ctx.save();
+      ctx.translate(i * cw, j * ch);
+      ctx.beginPath();
+      ctx.rect(0, 0, cw, ch);
+      ctx.clip();
+      ctx.fillStyle = o === 0 ? '#3a3524' : '#202a42';
+      ctx.fillRect(0, 0, cw, ch);
+      ctx.translate(cw / 2 - at.x * zoom, ch * 0.55 - at.y * zoom);
+      ctx.scale(zoom, zoom);
+      drawCourt(ctx, cam, { tColor: null, time: 0 });
+      for (const pl of f) drawRig(ctx, cam, pl.inp, { shirt: pl.color });
+      const b = cam.project(me.ball[0], me.ball[1], me.ball[2]);
+      ctx.fillStyle = '#ffd23a';
+      ctx.beginPath();
+      ctx.ellipse(b.x, b.y, 3, 3, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    });
+  });
+  return r;
+}
+
 describe.skipIf(!RENDER)('render', () => {
+  it('real hits from a match, through the game camera', () => {
+    save('hits', hitStrips(8));
+  });
+
   it('stroke clips: each clip through time, from behind, the side and above', () => {
     for (const [name, clip] of Object.entries(CLIPS)) save(`clip-${name}`, clipSheet([[name, clip]]));
     save('clip-drive-backhand', clipSheet([['drive', CLIPS.drive]], true));

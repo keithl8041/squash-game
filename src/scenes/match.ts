@@ -18,6 +18,7 @@ import type { OnlineSession } from '../net/session';
 import type { RoomConnection } from '../net/socket';
 import { drawBackGlass, drawBackdrop, drawCourt } from '../render/courtRenderer';
 import { Effects } from '../render/effects';
+import { predictContact } from '../render/contact';
 import { drawBall, drawLandingMarker, drawPlayer, drawShadows, drawTArrow, drawTrail } from '../render/entityRenderer';
 import { DrillMode } from './drillMode';
 import { MatchAudio } from './matchAudio';
@@ -340,7 +341,9 @@ export class MatchScene implements Scene, ModeHost {
         draw: () => {
           const c = this.controllers[p.id];
           const showTCue = cues && c.kind === 'human' && p.recovering && distToT(p.x, p.z) > 1.4;
-          drawPlayer(ctx, this.cam, { p, label: c.label, showTCue }, alpha, this.time, p.z > ballZ);
+          // Live play: predict the hit so the swing meets the ball on time.
+          const contact = cues && p.anim?.phase === 'prep' && !p.dive ? predictContact(this.sim.ball, this.sim.referee, p) : null;
+          drawPlayer(ctx, this.cam, { p, label: c.label, showTCue, contact }, alpha, this.time, p.z > ballZ);
         },
       })),
     ];
