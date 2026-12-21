@@ -107,6 +107,8 @@ Brushing past each other is fine. The call only comes if you're held up while he
 **Online:** pick *Play Online* on the setup screen.
 - **Quick match:** pick a ball. Each one shows how many people are playing and waiting on it, live. You're paired with the next person who picks the same ball. One game, point-a-rally.
 - **Private room:** *Create a private room* gives you a four-letter code to send a friend; they choose *Join a private room* and type it. Whoever creates the room picks the ball and the match settings.
+- **Quick chat** (any online match): `C` (or Back on a pad) opens it, `1`–`4` (or X / Y / A / B) sends *Nice shot!*, *Sorry!*, *Let?* or *Good game!*. The phrase pops up over your player on both screens. Fixed phrases only.
+- **Voice chat** (private rooms only, never with strangers): `V` turns your mic on and off; it starts off, and the browser asks for permission the first time. The top line shows your mic and theirs. The audio goes straight between the two browsers. Some networks block that, and then it says *voice couldn't connect*.
 
  You play with your Player 1 keys or your gamepad, whichever side you're on. Your own player responds instantly: your browser plays the match a moment ahead of the server and corrects itself from the server many times a second, so the server's referee decides every point. Online, replays are off during the match and pausing doesn't stop play.
 

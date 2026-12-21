@@ -25,6 +25,7 @@ import type { MatchMode, ModeHost } from './matchMode';
 import { BACK_KEYS, CONFIRM_KEYS, PLAYER_COLORS, type App, type Scene } from './scene';
 import { NO_INTENT, bindingsOf, padSlots } from '../game/controls';
 import { QUICK_CHAT } from '../net/protocol';
+import { VoiceChat } from '../net/voice';
 import { ONLINE_ERRORS, OnlineScene } from './online';
 import { SetupScene } from './setup';
 import { TutorialMode } from './tutorialMode';
@@ -130,6 +131,8 @@ export class MatchScene implements Scene, ModeHost {
   private leftFor = -1;
   /** Quick-chat menu: seconds left open (0 = closed). */
   private chatOpen = 0;
+  /** Voice chat, in private rooms only. */
+  private voice: VoiceChat | null = null;
 
   constructor(
     readonly app: App,
@@ -140,6 +143,8 @@ export class MatchScene implements Scene, ModeHost {
     this.controllers = controllers;
     this.audio = new MatchAudio(app.sound, sim.ballType);
     this.mode = drill ? new DrillMode(this, drill) : tutorial ? new TutorialMode(this, tutorial) : new VersusMode(this);
+    // Voice is for friends who shared a code; quick matches are with strangers.
+    if (link?.session.isPrivate) this.voice = new VoiceChat((d) => link.session.signal(d), link.session.you === 0);
     this.cam.fit(VIEW_W, VIEW_H, { top: 78, bottom: 14, side: 40 });
   }
 
@@ -243,6 +248,8 @@ export class MatchScene implements Scene, ModeHost {
       this.chatOpen = CHAT_OPEN;
       this.app.sound.play('ui_move');
     }
+    for (const d of session.rtc.splice(0)) void this.voice?.onSignal(d);
+    if (this.voice && this.voice.state !== 'off' && inp.wasPressed('KeyV')) void this.voice.toggleMic();
     for (const c of session.chats.splice(0)) {
       const p = this.sim.players[c.from];
       this.effects.float(p.x, 2.7, p.z, `"${QUICK_CHAT[c.id]}"`, p.color, 22, 2.2);
@@ -252,6 +259,7 @@ export class MatchScene implements Scene, ModeHost {
 
   /** Leave the match: back to setup, or online back to the lobby (with why). */
   private quit(reason?: 'left' | 'closed'): void {
+    this.voice?.close();
     if (this.link) {
       this.link.socket.close();
       this.app.go(new OnlineScene(this.app, reason ? ONLINE_ERRORS[reason] : ''));
@@ -357,7 +365,7 @@ export class MatchScene implements Scene, ModeHost {
   private drawOnline(ctx: CanvasRenderingContext2D): void {
     const s = this.link!.session;
     const ping = s.rtt === null ? '…' : `${Math.round(s.rtt)} ms`;
-    text(ctx, `ONLINE  ·  ping ${ping}  ·  C / Back: quick chat`, VIEW_W / 2, 74, { size: 11, color: '#9aa4bf', weight: '700' });
+    text(ctx, `ONLINE  ·  ping ${ping}  ·  C / Back: quick chat${this.voice ? `  ·  ${this.voiceLabel()}` : ''}`, VIEW_W / 2, 74, { size: 11, color: '#9aa4bf', weight: '700' });
     if (this.chatOpen > 0) {
       const w = 300;
       const x = 24;
@@ -372,6 +380,15 @@ export class MatchScene implements Scene, ModeHost {
       roundRect(ctx, VIEW_W / 2 - 220, VIEW_H / 2 - 40, 440, 80, 14, 'rgba(18,24,42,0.95)', '#ff8a7a');
       text(ctx, s.status === 'left' ? 'Your opponent left' : 'Connection lost', VIEW_W / 2, VIEW_H / 2, { size: 26, weight: '800', color: '#ff8a7a' });
     }
+  }
+
+  /** Voice status for the online line: your mic, theirs, or why it isn't working. */
+  private voiceLabel(): string {
+    const v = this.voice!;
+    if (v.state === 'off') return 'voice not supported in this browser';
+    if (v.state === 'failed') return "voice couldn't connect";
+    const mine = v.micBlocked ? 'mic blocked' : `V: mic ${v.micOn ? 'ON' : 'off'}`;
+    return `${mine}  ·  their mic ${v.theirMic ? 'on' : 'off'}`;
   }
 
   private drawPause(ctx: CanvasRenderingContext2D): void {
