@@ -305,6 +305,9 @@ Implemented as `src/game/sim.ts` (`MatchSim`). `tests/sim.test.ts` plays full CP
 - Tests: whole matches over a simulated network at 40 ms and 120 ms each way end with both clients on the server's score (`tests/online.test.ts`); the real match screen plays a whole online match through a room (`tests/scenes.test.ts`).
 **Not yet:** two people playing it over the internet (the deployed live tests pass, with CPU players), visual smoothing of the opponent's corrections, reconnecting after a drop, rematch in the same room.
 
+### MP-004 — Keep it on the free plan `done`
+Durable Objects bill incoming WebSocket messages (20 per request) and awake time. Inputs now go in batches of 4 ticks (30 messages a second per player, presses sent at once), with the client's lead raised by a batch to absorb it: about 900 requests per 5-minute match, so roughly 110 matches a day on the free plan (it was about 27). The lobby uses WebSocket hibernation, so people sitting on the online screen cost no awake time; queue places live on each socket and the matches in progress in storage, rebuilt on wake. Rooms stay awake only while a match runs (about 38 GB-s each). Past the free plan, Workers Paid is US$5 a month.
+
 ### MP-003 — Netcode strategy spike `done`
 Chose server-authoritative with client prediction and rewind (see MP-002) over lockstep (input delay hurts a reaction game, and browsers' maths can differ) and full rollback of both players (more complex for little gain with a server in the middle).
 

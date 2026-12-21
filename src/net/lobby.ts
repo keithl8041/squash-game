@@ -16,6 +16,24 @@ export interface LobbyConn {
   send(data: string): void;
 }
 
+/** A match in progress: its ball, and when the lobby heard it start (ms). */
+export interface PlayingEntry {
+  ball: number;
+  since: number;
+}
+
+/**
+ * For a host that can sleep between messages (Cloudflare hibernation): it
+ * keeps who's queued on each socket and the matches in storage, and gives
+ * them back with `restore`.
+ */
+export interface LobbyHooks {
+  /** This connection is now queued for `ball` (or not queued: null). */
+  queued?(conn: LobbyConn, ball: number | null): void;
+  /** The matches in progress changed. */
+  playing?(entries: [string, PlayingEntry][]): void;
+}
+
 /** A match the lobby hasn't heard end in this long is assumed over (a room that vanished). */
 const STALE_MS = 60 * 60 * 1000;
 
@@ -29,12 +47,22 @@ export class Lobby {
   private watchers = new Set<LobbyConn>();
   private queues: LobbyConn[][] = BALL_TYPES.map(() => []);
   /** Matches in progress, by room code. */
-  private playing = new Map<string, { ball: number; since: number }>();
+  private playing = new Map<string, PlayingEntry>();
 
   constructor(
     private now: () => number = Date.now,
     private code: () => string = () => newRoomCode(),
+    private hooks: LobbyHooks = {},
   ) {}
+
+  /** Rebuild after waking: the matches in progress, and every connection (queued ones in the order they queued). */
+  restore(playing: [string, PlayingEntry][], conns: { conn: LobbyConn; ball: number | null }[]): void {
+    this.playing = new Map(playing);
+    for (const { conn, ball } of conns) {
+      this.watchers.add(conn);
+      if (ball !== null && this.queues[ball]) this.queues[ball].push(conn);
+    }
+  }
 
   connect(conn: LobbyConn): void {
     this.watchers.add(conn);
@@ -59,6 +87,7 @@ export class Lobby {
       this.dequeue(conn);
       const q = this.queues[msg.ball];
       q.push(conn);
+      this.hooks.queued?.(conn, msg.ball);
       if (q.length >= 2) this.pair(q.shift()!, q.shift()!, msg.ball);
       this.broadcastCounts();
     }
@@ -67,23 +96,41 @@ export class Lobby {
   private pair(a: LobbyConn, b: LobbyConn, ball: number): void {
     let code = this.code();
     while (this.playing.has(code)) code = this.code();
-    for (const c of [a, b]) this.send(c, { t: 'matched', code, ball });
+    for (const c of [a, b]) {
+      this.hooks.queued?.(c, null);
+      this.send(c, { t: 'matched', code, ball });
+    }
   }
 
   /** A room's match began (both players in). */
   roomStarted(code: string, ball: number): void {
     this.playing.set(code, { ball, since: this.now() });
+    this.savePlaying();
     this.broadcastCounts();
   }
 
   /** A room's match ended, or a player left. */
   roomEnded(code: string): void {
-    if (this.playing.delete(code)) this.broadcastCounts();
+    if (this.playing.delete(code)) {
+      this.savePlaying();
+      this.broadcastCounts();
+    }
+  }
+
+  private savePlaying(): void {
+    this.hooks.playing?.([...this.playing]);
   }
 
   counts(): LobbyServerMsg & { t: 'counts' } {
     const cutoff = this.now() - STALE_MS;
-    for (const [code, m] of this.playing) if (m.since < cutoff) this.playing.delete(code);
+    let pruned = false;
+    for (const [code, m] of this.playing) {
+      if (m.since < cutoff) {
+        this.playing.delete(code);
+        pruned = true;
+      }
+    }
+    if (pruned) this.savePlaying();
     const playing = BALL_TYPES.map(() => 0);
     for (const m of this.playing.values()) playing[m.ball] += 2;
     return { t: 'counts', waiting: this.queues.map((q) => q.length), playing };
@@ -98,6 +145,7 @@ export class Lobby {
         removed = true;
       }
     }
+    if (removed) this.hooks.queued?.(conn, null);
     return removed;
   }
 

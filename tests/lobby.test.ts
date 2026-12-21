@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Lobby, type LobbyConn, type LobbyServerMsg } from '../src/net/lobby';
+import { Lobby, type LobbyConn, type LobbyServerMsg, type PlayingEntry } from '../src/net/lobby';
 import { MatchRoom, type Conn } from '../src/net/room';
 import type { ServerMsg } from '../src/net/protocol';
 
@@ -81,5 +81,26 @@ describe('quick-match lobby', () => {
     expect(room.ball).toBe(2);
     expect(sent[1][0]).toEqual({ t: 'joined', you: 0 });
     expect(sent[0][0]).toEqual({ t: 'joined', you: 1 });
+  });
+
+  it('survives hibernation: queue places and matches come back after a wake', () => {
+    // What the Durable Object keeps: each socket's queue place, and the matches in storage.
+    const place = new Map<LobbyConn, number | null>();
+    let saved: [string, PlayingEntry][] = [];
+    const hooks = { queued: (c: LobbyConn, b: number | null) => place.set(c, b), playing: (e: [string, PlayingEntry][]) => (saved = e) };
+    const before = new Lobby(() => 0, () => 'BCDF', hooks);
+    const [a, b, c] = [client(), client(), client()];
+    for (const x of [a, b, c]) before.connect(x.conn);
+    before.message(a.conn, JSON.stringify({ t: 'queue', ball: 1 }));
+    before.roomStarted('GHJK', 3);
+    expect(place.get(a.conn)).toBe(1);
+
+    // Asleep: memory gone. Awake: rebuilt from what was kept.
+    const after = new Lobby(() => 0, () => 'BCDF', hooks);
+    after.restore(saved, [a, b, c].map((x) => ({ conn: x.conn, ball: place.get(x.conn) ?? null })));
+    expect(after.counts()).toMatchObject({ waiting: [0, 1, 0, 0], playing: [0, 0, 0, 2] });
+    after.message(b.conn, JSON.stringify({ t: 'queue', ball: 1 }));
+    expect(a.got).toContainEqual({ t: 'matched', code: 'BCDF', ball: 1 });
+    expect(place.get(a.conn)).toBeNull();
   });
 });

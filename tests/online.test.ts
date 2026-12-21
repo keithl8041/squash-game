@@ -38,6 +38,8 @@ class Client {
   inbox: ServerMsg[] = [];
   conn: Conn;
   rallyEnds = 0;
+  /** Messages this client sent to the server (they're what Cloudflare bills). */
+  sent = 0;
   constructor(
     private net: Net,
     private room: MatchRoom,
@@ -45,7 +47,7 @@ class Client {
   ) {
     this.conn = { send: (data) => net.send(`${name}<`, () => this.receive(JSON.parse(data) as ServerMsg)) };
   }
-  private sendToServer = (m: ClientMsg) => this.net.send(`${this.name}>`, () => this.room.message(this.conn, JSON.stringify(m)));
+  private sendToServer = (m: ClientMsg) => (this.sent++, this.net.send(`${this.name}>`, () => this.room.message(this.conn, JSON.stringify(m))));
   private receive(m: ServerMsg): void {
     if (m.t === 'start') {
       this.session = new OnlineSession(m, this.sendToServer, ['A', 'B'], ['#00f', '#f00']);
@@ -110,6 +112,14 @@ describe('online play', () => {
       expect(c.session!.sim.matchOver).toBe(true);
       expect(c.rallyEnds).toBe(total);
     }
+  }, 60000);
+
+  it('sends inputs in batches: about 30 messages a second, not 120', () => {
+    const { a, room } = playOnline(40, 15);
+    const seconds = room.tickNo / 120;
+    const perSecond = a.sent / seconds;
+    expect(perSecond).toBeGreaterThan(20);
+    expect(perSecond).toBeLessThan(40);
   }, 60000);
 
   it('still works on a laggy connection (120 ms each way)', () => {

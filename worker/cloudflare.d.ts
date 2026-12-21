@@ -12,8 +12,17 @@ interface DurableObjectNamespace {
   get(id: DurableObjectId): DurableObjectStub;
 }
 
+interface DurableObjectStorage {
+  get<T>(key: string): Promise<T | undefined>;
+  put<T>(key: string, value: T): Promise<void>;
+}
+
 interface DurableObjectState {
   readonly id: DurableObjectId;
+  readonly storage: DurableObjectStorage;
+  /** Hibernation API: the runtime owns the socket and calls webSocketMessage / webSocketClose. */
+  acceptWebSocket(ws: WebSocket): void;
+  getWebSockets(): WebSocket[];
 }
 
 interface Fetcher {
@@ -29,6 +38,9 @@ declare class WebSocketPair {
 interface WebSocket {
   /** Server side: start handling this socket in the Worker. */
   accept(): void;
+  /** Hibernation: a little data kept with the socket while the object sleeps. */
+  serializeAttachment(value: unknown): void;
+  deserializeAttachment(): unknown;
 }
 
 interface ResponseInit {

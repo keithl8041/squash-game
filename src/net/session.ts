@@ -6,10 +6,16 @@ import { IDLE, TICK_RATE, decodeIntent, encodeIntent, serverDecides, withoutPres
 
 const DT = 1 / TICK_RATE;
 /** Ticks the client starts ahead of the server. */
-const START_LEAD = 6;
-/** Wanted margin: our inputs should reach the server this many ticks before it needs them. */
-const AHEAD_MIN = 2;
-const AHEAD_MAX = 10;
+const START_LEAD = 8;
+/**
+ * Inputs go to the server in batches of this many ticks (30 messages a
+ * second instead of 120: incoming WebSocket messages are what Cloudflare
+ * bills). A shot press is sent at once, so timing never waits for a batch.
+ */
+export const SEND_EVERY = 4;
+/** Wanted margin: our inputs should reach the server this many ticks before it needs them (a batch included). */
+const AHEAD_MIN = 2 + SEND_EVERY;
+const AHEAD_MAX = 10 + SEND_EVERY;
 /** Speed-up / slow-down used to drift toward that margin (barely noticeable). */
 const NUDGE = 0.05;
 const PING_EVERY = 1;
@@ -140,8 +146,11 @@ export class OnlineSession {
     this.rate = ahead < AHEAD_MIN ? 1 + NUDGE : ahead > AHEAD_MAX ? 1 - NUDGE : 1;
   }
 
-  private flush(): void {
+  /** Send what we have if a batch is full or it holds a press; `force` sends anything. */
+  private flush(force = false): void {
     if (this.unsent.length === 0) return;
+    const press = this.unsent.some((w) => (w[2] & 3) !== 0);
+    if (!force && !press && this.unsent.length < SEND_EVERY) return;
     this.send({ t: 'in', from: this.unsentFrom, i: this.unsent });
     this.unsentFrom += this.unsent.length;
     this.unsent = [];

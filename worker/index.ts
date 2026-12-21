@@ -1,4 +1,4 @@
-import { Lobby, type LobbyConn } from '../src/net/lobby';
+import { Lobby, type LobbyConn, type PlayingEntry } from '../src/net/lobby';
 import { isRoomCode, type MatchConfig } from '../src/net/protocol';
 import { MatchRoom, type Conn } from '../src/net/room';
 
@@ -130,31 +130,99 @@ export class GameRoom {
   }
 }
 
-/** The quick-match lobby (one for everyone): queues per ball and live counts. */
-export class GameLobby {
-  private lobby = new Lobby();
+/** What each lobby socket remembers while the lobby sleeps: the ball it's queued for, and since when. */
+interface LobbyAttachment {
+  ball: number | null;
+  at: number;
+}
 
-  constructor(_state: DurableObjectState, _env: Env) {}
+/**
+ * The quick-match lobby (one for everyone): queues per ball and live counts.
+ * It uses WebSocket hibernation, so people sitting on the online screen cost
+ * nothing between messages. Asleep, it forgets everything in memory, so each
+ * socket carries its queue place and the matches in progress are in storage;
+ * `wake()` rebuilds the Lobby from them.
+ */
+export class GameLobby {
+  private lobby: Lobby | null = null;
+  private conns = new Map<WebSocket, LobbyConn>();
+  private sockets = new Map<LobbyConn, WebSocket>();
+
+  constructor(
+    private state: DurableObjectState,
+    _env: Env,
+  ) {}
+
+  private connOf(ws: WebSocket): LobbyConn {
+    let c = this.conns.get(ws);
+    if (!c) {
+      c = {
+        send: (data) => {
+          try {
+            ws.send(data);
+          } catch {
+            // Socket already closed.
+          }
+        },
+      };
+      this.conns.set(ws, c);
+      this.sockets.set(c, ws);
+    }
+    return c;
+  }
+
+  private async wake(): Promise<Lobby> {
+    if (this.lobby) return this.lobby;
+    const lobby = new Lobby(Date.now, undefined, {
+      queued: (conn, ball) => this.sockets.get(conn)?.serializeAttachment({ ball, at: Date.now() } satisfies LobbyAttachment),
+      playing: (entries) => void this.state.storage.put('playing', entries),
+    });
+    const playing = (await this.state.storage.get<[string, PlayingEntry][]>('playing')) ?? [];
+    const conns = this.state
+      .getWebSockets()
+      .map((ws) => ({ ws, a: (ws.deserializeAttachment() as LobbyAttachment | null) ?? { ball: null, at: 0 } }))
+      .sort((x, y) => x.a.at - y.a.at)
+      .map(({ ws, a }) => ({ conn: this.connOf(ws), ball: a.ball }));
+    lobby.restore(playing, conns);
+    this.lobby = lobby;
+    return lobby;
+  }
 
   async fetch(request: Request): Promise<Response> {
+    const lobby = await this.wake();
     const url = new URL(request.url);
     if (url.pathname === '/report' && request.method === 'POST') {
       try {
         const r = (await request.json()) as { code: string; event: 'start' | 'end'; ball?: number };
-        if (r.event === 'start') this.lobby.roomStarted(r.code, r.ball ?? 0);
-        else this.lobby.roomEnded(r.code);
+        if (r.event === 'start') lobby.roomStarted(r.code, r.ball ?? 0);
+        else lobby.roomEnded(r.code);
       } catch {
         return new Response('bad report', { status: 400 });
       }
       return new Response(null, { status: 204 });
     }
-    const { client, server, conn } = accept();
-    const lobbyConn: LobbyConn = conn;
-    this.lobby.connect(lobbyConn);
-    server.addEventListener('message', (e) => this.lobby.message(lobbyConn, typeof e.data === 'string' ? e.data : ''));
-    const gone = () => this.lobby.leave(lobbyConn);
-    server.addEventListener('close', gone);
-    server.addEventListener('error', gone);
+    const pair = new WebSocketPair();
+    const [client, server] = [pair[0], pair[1]];
+    this.state.acceptWebSocket(server);
+    server.serializeAttachment({ ball: null, at: Date.now() } satisfies LobbyAttachment);
+    lobby.connect(this.connOf(server));
     return new Response(null, { status: 101, webSocket: client });
+  }
+
+  async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
+    const lobby = await this.wake();
+    lobby.message(this.connOf(ws), typeof message === 'string' ? message : '');
+  }
+
+  async webSocketClose(ws: WebSocket): Promise<void> {
+    const lobby = await this.wake();
+    const conn = this.connOf(ws);
+    lobby.leave(conn);
+    this.conns.delete(ws);
+    this.sockets.delete(conn);
+  }
+
+  async webSocketError(ws: WebSocket): Promise<void> {
+    await this.webSocketClose(ws);
   }
 }
