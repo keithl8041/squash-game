@@ -327,3 +327,28 @@ describe('match scene, every mode, headless', () => {
     }
   });
 });
+
+describe('title screen', () => {
+  it('two CPUs play a demo behind the title, match after match', () => {
+    const a = app('1p');
+    a.seed = 5;
+    const title = new TitleScene(a);
+    const ctx = stubContext();
+    const demo = (title as unknown as { demo: { sim: { match: { scores: number[] }; matchOver: boolean }; count: number } }).demo;
+    let strikes = 0;
+    let lastBall = '';
+    for (let t = 0; t < 600 && demo.count < 2; t += 1 / 120) {
+      title.update(1 / 120);
+      a.input.endStep();
+      if (Math.round(t * 120) % 12 === 0) title.render(ctx, 0.5);
+      const b = (demo.sim as unknown as { ball: { x: number; z: number } }).ball;
+      const key = `${b.x.toFixed(1)},${b.z.toFixed(1)}`;
+      if (key !== lastBall) strikes++;
+      lastBall = key;
+    }
+    // The ball moves, and the first match finished and a second began.
+    expect(strikes).toBeGreaterThan(100);
+    expect(demo.count).toBe(2);
+    expect(a.scene).toBeNull();
+  });
+});

@@ -22,6 +22,7 @@ import { VIEW_H, VIEW_W } from '../src/engine/view';
 import { DT, newSim } from './headless';
 import { Input } from '../src/engine/input';
 import { PoseLabScene } from '../src/scenes/poseLab';
+import { TitleScene } from '../src/scenes/title';
 import { DEFAULT_OPTIONS } from '../src/game/options';
 import type { App, Scene } from '../src/scenes/scene';
 import type { SoundEngine } from '../src/audio/engine';
@@ -183,6 +184,27 @@ function hitStrips(count: number, ball = 2): RasterContext {
 }
 
 /** The Pose Lab screen after these key presses, run for `seconds`. */
+/** The title screen with its demo match a little way in. */
+function titleShot(seconds: number): RasterContext {
+  const input = new Input({ addEventListener() {} } as unknown as Pick<Window, 'addEventListener'>);
+  const app = {
+    input,
+    sound: { play() {}, muted: false } as unknown as SoundEngine,
+    settings: { mode: '1p', ballIndex: 0, rung: 0, drill: 0, devices: ['arrows', 'wasd'], lefty: [false, false] },
+    options: { ...DEFAULT_OPTIONS },
+    seed: 9,
+    go(_: Scene) {},
+  } as App;
+  const title = new TitleScene(app);
+  for (let t = 0; t < seconds; t += 1 / 120) {
+    title.update(1 / 120);
+    input.endStep();
+  }
+  const r = new RasterContext(1280, 720);
+  title.render(asCtx(r), 0.5);
+  return r;
+}
+
 function poseLabShot(keys: string[], seconds: number): RasterContext {
   const listeners: Record<string, (e: unknown) => void> = {};
   const input = new Input({ addEventListener: (t: string, cb: (e: unknown) => void) => (listeners[t] = cb) } as unknown as Pick<Window, 'addEventListener'>);
@@ -283,6 +305,11 @@ describe.skipIf(!RENDER)('render', () => {
   it('court wear: a fresh session and after a few matches', () => {
     save('wear-seeded', wornCourt(0));
     save('wear-3-matches', wornCourt(3));
+  });
+
+  it('title screen demo', () => {
+    save('title-demo-a', titleShot(14));
+    save('title-demo-b', titleShot(31));
   });
 
   it('pose lab screens', () => {

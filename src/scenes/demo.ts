@@ -1,0 +1,86 @@
+import type { Camera } from '../engine/camera';
+import { mulberry32 } from '../engine/math';
+import { BALL_TYPES } from '../game/ballTypes';
+import { CpuControl, stepWith, type Controller } from '../game/controllers';
+import { PLAYER, type Player } from '../game/player';
+import { MatchSim } from '../game/sim';
+import { drawBackGlass, drawCourt } from '../render/courtRenderer';
+import { predictContact } from '../render/contact';
+import { drawBall, drawPlayer, drawShadows } from '../render/entityRenderer';
+import { CourtWear } from '../render/wear';
+import { PLAYER_COLORS } from './scene';
+
+/** Pause after a match before the next one starts (s). */
+const BETWEEN = 2.5;
+
+/**
+ * Two CPUs playing on the title screen: the yellow-ball and double-yellow
+ * players, so the rallies are long. Silent, no HUD, and a new match (new
+ * ball level, new seed) whenever one finishes.
+ */
+export class DemoMatch {
+  private sim!: MatchSim;
+  private cpus!: [Controller, Controller];
+  private wear: CourtWear;
+  private time = 0;
+  private over = 0;
+  private count = 0;
+  private sweated = new Set<Player>();
+
+  constructor(
+    private readonly cam: Camera,
+    private readonly seed = Date.now() & 0xffffffff,
+  ) {
+    this.wear = new CourtWear(cam);
+    this.start();
+  }
+
+  private start(): void {
+    const rng = mulberry32((this.seed + this.count * 7919) >>> 0);
+    const type = BALL_TYPES[2 + (this.count % 2)];
+    this.count++;
+    this.sim = new MatchSim(type, ['CPU', 'CPU'], PLAYER_COLORS, [type.cpu.aimError, type.cpu.aimError], rng);
+    this.cpus = [new CpuControl(this.sim, 0, type.cpu, rng), new CpuControl(this.sim, 1, type.cpu, rng)];
+    this.over = 0;
+  }
+
+  update(dt: number): void {
+    this.time += dt;
+    this.wear.update(dt);
+    for (const ev of stepWith(this.sim, this.cpus, dt)) if (ev.type === 'ball') this.wear.hit(ev.e);
+    for (const p of this.sim.players) {
+      if (!p.dive) this.sweated.delete(p);
+      else if (p.dive.t >= PLAYER.diveSlide * 0.6 && !this.sweated.has(p)) {
+        this.sweated.add(p);
+        this.wear.sweat(p.x + p.dive.dx * 0.35, p.z + p.dive.dz * 0.35, p.dive.dx, p.dive.dz);
+      }
+    }
+    if (this.sim.matchOver) {
+      this.over += dt;
+      if (this.over > BETWEEN) this.start();
+    }
+  }
+
+  render(ctx: CanvasRenderingContext2D, alpha: number): void {
+    const { ball, players, ballType } = this.sim;
+    drawCourt(ctx, this.cam, { tColor: null, time: this.time });
+    this.wear.drawWalls(ctx);
+    this.wear.drawFloor(ctx);
+    drawShadows(ctx, this.cam, players, ball, alpha);
+    const ballZ = ball.z;
+    const items: { z: number; draw: () => void }[] = [
+      { z: ball.z, draw: () => drawBall(ctx, this.cam, ball, ballType, alpha, false) },
+      ...players.map((p) => ({
+        z: p.z,
+        draw: () => {
+          const contact = p.anim?.phase === 'prep' && !p.dive ? predictContact(ball, this.sim.referee, p) : null;
+          drawPlayer(ctx, this.cam, { p, label: '', showTCue: false, contact }, alpha, this.time, p.z > ballZ);
+        },
+      })),
+    ];
+    items.sort((a, b) => a.z - b.z);
+    for (const it of items) it.draw();
+    drawBall(ctx, this.cam, ball, ballType, alpha, true);
+    drawBackGlass(ctx, this.cam);
+  }
+}

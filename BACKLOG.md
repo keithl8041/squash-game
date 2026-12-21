@@ -273,6 +273,9 @@ In `Ball.step`, a floor touch within 1.2 cm of a side wall, or a side-wall touch
 ### TUT-002 — First-run tutorial `done`
 `TutorialRunner` (`src/game/tutorial.ts`, DOM-free) on a practice sim, shown by `TutorialMode`. Six steps: run to a ring, back to the T, a hard shot, a soft shot, hit and recover within 2.5 s, then a closing card on clearing and directions. A wrong button or a miss gets a nudge and another feed. It starts on the first Enter on the title, or `T`; it's marked seen as soon as it starts, so skipping doesn't nag (blocked storage counts as seen). The instructions use the player's real keys, pad included. A scripted pupil gets through every step in `tests/tutorial.test.ts`. Not yet seen in a browser.
 
+### SHR-003 — Title-screen demo match `done`
+`src/scenes/demo.ts`: two silent CPUs play behind the title. The levels alternate between yellow and double yellow, so the rallies are long. A new match starts 2.5 s after one ends. They add to the court wear like any match. A test in `tests/scenes.test.ts` checks it plays a match through and starts the next; `RENDER=1` draws `renders/title-demo-*.png`. Not yet seen in a browser.
+
 ### SHR-002 — Court wear `done`
 Purely cosmetic, `src/render/wear.ts`. Every hard hit on the front (8 m/s+) or a side wall (6 m/s+) leaves a faint rubber imprint, darker the harder the hit, so the walls darken where the ball goes most. The marks last the whole session, carry from match to match, and the oldest go past 1,600. A session starts with about 140 faint marks above the tin and in the front corners, because it's a club court. The back wall is glass, so it gets none. A dive leaves a sweat patch where the body hits the floor, which dries off over about 50 s. The rubber is painted once into an offscreen layer, so a worn court costs one image per frame. Tests are in `tests/wear.test.ts`; `RENDER=1` draws `renders/wear-*.png`. Not yet seen in a browser.
 

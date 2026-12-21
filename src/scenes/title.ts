@@ -1,7 +1,8 @@
 import { Camera } from '../engine/camera';
 import { text } from '../engine/draw';
 import { VIEW_H, VIEW_W } from '../engine/view';
-import { drawBackdrop, drawCourt } from '../render/courtRenderer';
+import { drawBackdrop } from '../render/courtRenderer';
+import { DemoMatch } from './demo';
 import { CONFIRM_KEYS, type App, type Scene } from './scene';
 import { PoseLabScene } from './poseLab';
 import { markTutorialSeen, tutorialSeen } from '../game/tutorial';
@@ -12,13 +13,17 @@ import { SetupScene } from './setup';
 export class TitleScene implements Scene {
   private cam = new Camera();
   private time = 0;
+  /** Two CPUs playing behind the title. */
+  private demo: DemoMatch;
 
   constructor(private app: App) {
     this.cam.fit(VIEW_W, VIEW_H, { top: 40, bottom: 20, side: 40 });
+    this.demo = new DemoMatch(this.cam, app.seed);
   }
 
   update(dt: number): void {
     this.time += dt;
+    this.demo.update(dt);
     if (this.app.input.wasPressed(...CONFIRM_KEYS)) {
       this.app.sound.play('ui_select');
       // The very first time, a short tutorial before the setup screen.
@@ -36,10 +41,11 @@ export class TitleScene implements Scene {
     this.app.go(new MatchScene(this.app));
   }
 
-  render(ctx: CanvasRenderingContext2D): void {
+  render(ctx: CanvasRenderingContext2D, alpha = 1): void {
     drawBackdrop(ctx, VIEW_W, VIEW_H);
-    drawCourt(ctx, this.cam, { tColor: '#5be49b', time: this.time });
-    ctx.fillStyle = 'rgba(8,11,22,0.62)';
+    this.demo.render(ctx, alpha);
+    // Dimmed enough to read the title over the rally.
+    ctx.fillStyle = 'rgba(8,11,22,0.5)';
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
     text(ctx, 'BACK TO THE T', VIEW_W / 2, 250, { size: 84, weight: '900', shadow: true });
     text(ctx, 'arcade squash', VIEW_W / 2, 318, { size: 26, weight: '600', color: '#5be49b' });
