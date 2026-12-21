@@ -17,17 +17,19 @@ import type { V3 } from './rig';
  * the hips before the leg runs out).
  */
 const STEP_AT = 0.13;
-const STEP_AT_RUN = 0.38;
+const STEP_AT_RUN = 0.4;
+/** A planted foot this far (m, flat) from the hip must step now, whatever the other is doing: never drag a leg. */
+const MUST_STEP = 0.56;
 /** Step duration (s): unhurried at rest, quick at a sprint. */
 const STEP_SLOW = 0.22;
-const STEP_FAST = 0.16;
-/** Lift at the top of a step (m). */
-const LIFT_SLOW = 0.05;
-const LIFT_FAST = 0.13;
-/** How far ahead a step lands, as a fraction of the distance the body travels during it (about 0.4 m at 4 m/s). */
-const LEAD = 0.65;
-/** At speed, the next step may start once the one in the air is this far through (steps overlap). */
-const OVERLAP_RUN = 0.6;
+const STEP_FAST = 0.12;
+/** Lift at the top of a step (m): a running knee drives up. */
+const LIFT_SLOW = 0.06;
+const LIFT_FAST = 0.2;
+/** How far ahead a step lands, as a fraction of the distance the body travels during it (about 0.5 m at 4.3 m/s). */
+const LEAD = 0.97;
+/** At speed, the next step may start once the one in the air is this far through: both feet briefly off the floor, as in running. */
+const OVERLAP_RUN = 0.3;
 /** Split step: hop height (m) and length (s); the stance lands this much wider. */
 const HOP_HEIGHT = 0.07;
 const HOP_TIME = 0.2;
@@ -132,9 +134,12 @@ export class Stepper {
       const busy = feet.map((f) => (f.to ? f.u : 1));
       const free = (i: number) => !feet[i].to && busy[1 - i] >= lerp(1, OVERLAP_RUN, k);
       const err = feet.map((f, i) => (f.to ? 0 : Math.hypot(f.x - targets[i][0], f.z - targets[i][1])));
+      // How far each planted foot is from the body (flat): past MUST_STEP it can't wait its turn.
+      const reach = feet.map((f) => (f.to ? 0 : Math.hypot(f.x - body.x, f.z - body.z)));
       const limit = lerp(STEP_AT, STEP_AT_RUN, k);
-      const pick = err[0] > err[1] + 0.02 ? 0 : err[1] > err[0] + 0.02 ? 1 : this.last === 0 ? 1 : 0;
-      if (free(pick) && err[pick] > limit) {
+      const urgent = [0, 1].filter((i) => !feet[i].to && reach[i] > MUST_STEP);
+      const pick = urgent.length ? (urgent.length === 2 ? (reach[0] > reach[1] ? 0 : 1) : urgent[0]) : err[0] > err[1] + 0.02 ? 0 : err[1] > err[0] + 0.02 ? 1 : this.last === 0 ? 1 : 0;
+      if ((free(pick) && err[pick] > limit) || urgent.includes(pick)) {
         const f = feet[pick];
         f.dur = lerp(STEP_SLOW, STEP_FAST, k);
         f.lift = lerp(LIFT_SLOW, LIFT_FAST, k) * clamp(err[pick] / 0.3, 0.4, 1);

@@ -207,7 +207,52 @@ function poseLabShot(keys: string[], seconds: number): RasterContext {
   return r;
 }
 
+/** A player running, every few frames through the game camera: does it look like legs moving? */
+function runStrip(): RasterContext {
+  const type = BALL_TYPES[2];
+  const rng = mulberry32(29);
+  const sim = newSim(type, rng);
+  const cpus: [Controller, Controller] = [new CpuControl(sim, 0, type.cpu, rng), new CpuControl(sim, 1, type.cpu, rng)];
+  const cam = new GameCamera();
+  cam.fit(1280, 720, { top: 78, bottom: 14, side: 40 });
+  const frames: { inp: RigInput; color: string }[] = [];
+  let running = 0;
+  for (let t = 0; t < 120 && frames.length < 24; t += DT) {
+    stepWith(sim, cpus, DT);
+    const p = sim.players[1];
+    const inp = structuredClone(rigInputFor(p, null, p.x, p.z, t));
+    const fast = Math.hypot(p.vx, p.vz) > 3;
+    running = fast ? running + 1 : 0;
+    // Every 3rd frame (40 Hz) once it's been running a moment.
+    if (running > 10 && running % 3 === 0) frames.push({ inp, color: p.color });
+  }
+  const cw = 150;
+  const ch = 210;
+  const cols = 12;
+  const r = new RasterContext(cw * cols, ch * Math.ceil(frames.length / cols), '#1b2236');
+  const ctx = asCtx(r);
+  frames.forEach((f, i) => {
+    const at = cam.project(f.inp.x, 1, f.inp.z);
+    const zoom = 75 / at.scale;
+    ctx.save();
+    ctx.translate((i % cols) * cw, Math.floor(i / cols) * ch);
+    ctx.beginPath();
+    ctx.rect(0, 0, cw, ch);
+    ctx.clip();
+    ctx.translate(cw / 2 - at.x * zoom, ch * 0.55 - at.y * zoom);
+    ctx.scale(zoom, zoom);
+    drawCourt(ctx, cam, { tColor: null, time: 0 });
+    drawRig(ctx, cam, f.inp, { shirt: f.color });
+    ctx.restore();
+  });
+  return r;
+}
+
 describe.skipIf(!RENDER)('render', () => {
+  it('a running player, through the game camera', () => {
+    save('run', runStrip());
+  });
+
   it('pose lab screens', () => {
     save('lab-game', poseLabShot([], 0.55));
     save('lab-side-onion', poseLabShot(['KeyV', 'KeyV', 'KeyO'], 0.62));

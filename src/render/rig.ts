@@ -211,7 +211,8 @@ function runPose(phase: number, amt: number, stride: number, dl: number, dz: num
   const [aL, liftL] = footCycle(u, stride, 0.16 * amt);
   const [aR, liftR] = footCycle((u + 1) % 2, stride, 0.16 * amt);
   return {
-    crouch: 0.08,
+    // Running sinks a little: bent knees give a longer stride (and the stepper room to keep up).
+    crouch: 0.08 + 0.1 * amt,
     lean: 0.1 + 0.3 * amt,
     torsoYaw: s * 0.15 * amt,
     footL: [-0.13 + dl * aL, liftL, dz * aL],
@@ -518,10 +519,14 @@ export function buildSkeleton(p: Pose): Skeleton {
   const footTarget = (f: V3): V3 => [f[0], ANKLE_Y + f[1], f[2]];
   const legMax = (LEG_UPPER + LEG_LOWER) * 0.985;
   let pelvisY = 0.95 - p.crouch;
+  // Only a planted foot pulls the hips down (a foot in the air just bends its knee), and only so far.
+  const standing = pelvisY;
   for (const [f, k] of [[p.footL, -0.1], [p.footR, 0.1]] as [V3, number][]) {
+    if (f[1] > 0.02) continue;
     const h = Math.hypot(f[0] - rightH[0] * k, f[2] - rightH[2] * k);
     if (h < legMax) pelvisY = Math.min(pelvisY, ANKLE_Y + f[1] + Math.sqrt(legMax * legMax - h * h));
   }
+  pelvisY = Math.max(pelvisY, standing - 0.3);
   const pelvis: V3 = [0, pelvisY, 0];
 
   // Two-part spine: lean and side bend shared between the lower and upper back.

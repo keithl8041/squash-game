@@ -27,6 +27,10 @@ function watchFeet(seconds: number) {
   let runSteps = 0;
   let runTime = 0;
   let hops = 0;
+  let dragged = 0;
+  let drawnSlides = 0;
+  let footFrames = 0;
+  const prevDrawn: (number[][] | null)[] = [null, null];
   const prev: ({ L: number[]; R: number[]; liftL: number; liftR: number } | null)[] = [null, null];
   for (let t = 0; t < seconds; t += DT) {
     stepWith(sim, cpus, DT);
@@ -38,6 +42,17 @@ function watchFeet(seconds: number) {
       }
       if ((inp.hop ?? 0) > 0.03) hops++;
       const k = skeletonFor(inp);
+      // Where the legs actually put the feet, against where the stepper wanted them.
+      const drawn = [world(inp, k.footL), world(inp, k.footR)];
+      const wanted = [world(inp, inp.feet.L), world(inp, inp.feet.R)];
+      drawn.forEach((d, j) => {
+        footFrames++;
+        if (Math.hypot(d[0] - wanted[j][0], d[2] - wanted[j][2]) > 0.03) dragged++;
+        const pd = prevDrawn[i];
+        const lift = j === 0 ? inp.feet!.L[1] : inp.feet!.R[1];
+        if (pd && lift < 1e-4 && (inp.hop ?? 0) === 0 && Math.hypot(d[0] - pd[j][0], d[2] - pd[j][2]) > 0.003) drawnSlides++;
+      });
+      prevDrawn[i] = drawn;
       for (const [hip, foot] of [[k.hipL, k.footL], [k.hipR, k.footR]]) {
         const leg = Math.hypot(hip[0] - foot[0], hip[1] - foot[1], hip[2] - foot[2]);
         maxLeg = Math.max(maxLeg, leg);
@@ -62,7 +77,7 @@ function watchFeet(seconds: number) {
       prev[i] = { L, R, liftL: inp.feet.L[1], liftR: inp.feet.R[1] };
     });
   }
-  return { slides, planted, overstretch, maxLeg, steps, runSteps, runTime, hops, seconds };
+  return { slides, planted, overstretch, maxLeg, steps, runSteps, runTime, hops, seconds, dragged, drawnSlides, footFrames };
 }
 
 describe('footwork', () => {
@@ -77,14 +92,20 @@ describe('footwork', () => {
     expect(r.overstretch).toBe(0);
   });
 
+  it('the drawn feet are where the stepper put them: never dragged along at full stretch', () => {
+    console.log('dragged foot-frames', r.dragged, 'of', r.footFrames, '; drawn planted slides', r.drawnSlides);
+    expect(r.dragged / r.footFrames).toBeLessThan(0.02);
+    expect(r.drawnSlides / r.footFrames).toBeLessThan(0.02);
+  });
+
   it('players step at a running cadence when they run', () => {
-    // A sprinter takes about 4–5 steps a second. Squash running is full of turns and
-    // adjustments, and these bodies have no flight phase (a foot is always down), so a bit more.
+    // A sprinter takes about 4–5 steps a second. Squash running is short bursts full of turns
+    // and adjustments, and these legs can only reach so far, so quicker: about 6–9.
     const cadence = r.runSteps / r.runTime;
     console.log('running cadence', cadence.toFixed(2), 'steps/s over', r.runTime.toFixed(1), 's; all steps per player-second', (r.steps / (2 * r.seconds)).toFixed(2), '; max leg', r.maxLeg.toFixed(3));
     expect(r.runTime).toBeGreaterThan(5);
     expect(cadence).toBeGreaterThan(3);
-    expect(cadence).toBeLessThan(8.5);
+    expect(cadence).toBeLessThan(9.5);
   });
 
   it('split steps happen (a hop as the opponent hits)', () => {
