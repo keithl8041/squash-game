@@ -8,6 +8,8 @@ import { drawRig, SWING_TIMELINE, type RigInput } from '../src/render/rig';
 import type { ShotAnim } from '../src/game/player';
 import { SERVES, RALLY_SHOTS, type ShotKind } from '../src/game/shots';
 import { asCtx, RasterContext } from './tools/raster';
+import { CLIPS, backhandPose, clipPose, type Clip } from '../src/render/clips';
+import { mirrorPose } from '../src/render/rig';
 
 const RENDER = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.RENDER;
 const OUT = 'renders';
@@ -71,7 +73,43 @@ function sheet(view: View, rows = ROWS): RasterContext {
   return r;
 }
 
+/** A clip strip: the stroke at these times (s from contact), behind and side views stacked. */
+const CLIP_TIMES = [-0.45, -0.25, -0.15, -0.07, -0.03, 0, 0.03, 0.08, 0.17, 0.3];
+
+function clipSheet(clips: [string, Clip][], backhand = false): RasterContext {
+  const cw = 130;
+  const ch = 190;
+  const views: View[] = ['behind', 'side', 'top'];
+  const r = new RasterContext(cw * CLIP_TIMES.length, ch * views.length * clips.length, '#1b2236');
+  const ctx = asCtx(r);
+  clips.forEach(([, clip], c) => {
+    views.forEach((view, v) => {
+      const row = c * views.length + v;
+      CLIP_TIMES.forEach((t, i) => {
+        ctx.fillStyle = (i + row) % 2 ? '#202a42' : '#1d263c';
+        ctx.fillRect(i * cw, row * ch, cw, ch);
+        if (t === 0) {
+          ctx.fillStyle = 'rgba(255,210,58,0.18)';
+          ctx.fillRect(i * cw, row * ch, cw, ch);
+        }
+        const cx = i * cw + cw / 2;
+        const cy = view === 'top' ? row * ch + ch / 2 : row * ch + ch - 16;
+        const pose = backhand ? backhandPose(mirrorPose(clipPose(clip, t)), t, clip.top) : clipPose(clip, t);
+        const inp: RigInput = { x: 0, z: 0, facing: 0, speed: 0, runPhase: 0, anim: null, pose };
+        drawRig(ctx, orthoCam(view, cx, cy, 75), inp, { shirt: '#3d8bff' });
+      });
+    });
+  });
+  return r;
+}
+
 describe.skipIf(!RENDER)('render', () => {
+  it('stroke clips: each clip through time, from behind, the side and above', () => {
+    for (const [name, clip] of Object.entries(CLIPS)) save(`clip-${name}`, clipSheet([[name, clip]]));
+    save('clip-drive-backhand', clipSheet([['drive', CLIPS.drive]], true));
+    save('clip-drop-backhand', clipSheet([['drop', CLIPS.drop]], true));
+  });
+
   it('pose sheets: every shot, from behind, the side and above', () => {
     for (const view of ['behind', 'side', 'top'] as View[]) save(`poses-${view}`, sheet(view));
   });
