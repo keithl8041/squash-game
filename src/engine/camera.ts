@@ -16,14 +16,14 @@ const PLAY_BACK = 9.5;
  * down the court. World: x across court, y up, z away from the front wall.
  */
 export class Camera {
-  readonly pos = { x: COURT.width / 2, y: 7.5, z: 15 };
+  readonly pos = { x: COURT.width / 2, y: 6.8, z: 15.5 };
   private sinP: number;
   private cosP: number;
   focal = 600;
   cx = 640;
   cy = 300;
 
-  constructor(pitch = 0.42) {
+  constructor(pitch = 0.36) {
     this.sinP = Math.sin(pitch);
     this.cosP = Math.cos(pitch);
   }
