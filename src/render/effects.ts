@@ -57,7 +57,7 @@ export class Effects {
       const p = cam.project(m.e.x, m.e.y, m.e.z);
       const k = 1 - m.age / MARK_LIFE;
       const r = (0.05 + 0.12 * (1 - k)) * p.scale;
-      const flat = m.e.surface === 'floor' ? 0.38 : m.e.surface === 'left' || m.e.surface === 'right' ? 0.6 : 1;
+      const flat = m.e.surface === 'floor' ? 0.5 : m.e.surface === 'left' || m.e.surface === 'right' ? 0.6 : 1;
       const rx = m.e.surface === 'left' || m.e.surface === 'right' ? r * 0.45 : r;
       ellipse(ctx, p.x, p.y, rx, r * flat, undefined, `rgba(30,30,30,${0.5 * k})`, 2);
     }

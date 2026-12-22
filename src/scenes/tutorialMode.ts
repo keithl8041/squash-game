@@ -11,6 +11,7 @@ import { SetupScene } from './setup';
 
 /** The first-run tutorial: player 1 alone with an unseen feeder, one step at a time. */
 export class TutorialMode implements MatchMode {
+  readonly courtTop = 76;
   readonly hideHeldBall = true;
 
   constructor(

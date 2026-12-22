@@ -11,6 +11,7 @@ const END_DELAY = 1.2;
 
 /** A coaching drill: player 1 alone, an unseen feeder, scored by the DrillRunner. */
 export class DrillMode implements MatchMode {
+  readonly courtTop = 76;
   readonly hideHeldBall = true;
   private ended = 0;
 

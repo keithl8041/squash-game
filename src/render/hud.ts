@@ -51,16 +51,18 @@ function playerPanel(ctx: CanvasRenderingContext2D, p: Player, score: number, se
 export function drawHud(ctx: CanvasRenderingContext2D, players: Player[], match: Match, type: BallType, warmth = 1): void {
   playerPanel(ctx, players[0], match.scores[0], match.server === 0, 14, false);
   playerPanel(ctx, players[1], match.scores[1], match.server === 1, VIEW_W - 14, true);
-  roundRect(ctx, VIEW_W / 2 - 90, 10, 180, 52, 10, 'rgba(10,14,26,0.78)');
-  drawBallBadge(ctx, type, VIEW_W / 2 - 58, 36, 13);
-  text(ctx, type.name.toUpperCase(), VIEW_W / 2 + 14, 30, { size: 14 });
+  // The ball and the scoring go under the left-hand score: the middle of the screen is front wall.
+  const mid = 14 + 90;
+  roundRect(ctx, mid - 90, 68, 220, 48, 10, 'rgba(10,14,26,0.78)');
+  drawBallBadge(ctx, type, mid - 58, 92, 13);
+  text(ctx, type.name.toUpperCase(), mid - 32, 84, { size: 14, align: 'left' });
   const temp = warmth >= 1 ? '' : warmth < 0.5 ? '  ·  cold ball' : '  ·  warming up';
   const games = match.gamesToWin > 1 ? `games ${match.games[0]}-${match.games[1]}  ·  ` : '';
   const to = match.scoring === 'english' ? `to ${match.pointsToWin}, hand-in` : `first to ${match.pointsToWin}`;
-  text(ctx, `${games}${to}${temp}`, VIEW_W / 2 + 14, 48, { size: 11, color: '#9aa4bf', weight: '600' });
+  text(ctx, `${games}${to}${temp}`, mid - 32, 102, { size: 11, align: 'left', color: '#9aa4bf', weight: '600' });
   if (warmth < 1) {
-    roundRect(ctx, VIEW_W / 2 - 70, 56, 140, 3, 1.5, 'rgba(255,255,255,0.12)');
-    roundRect(ctx, VIEW_W / 2 - 70, 56, Math.max(3, 140 * warmth), 3, 1.5, warmth < 0.5 ? '#6cc5ff' : '#ff9a3c');
+    roundRect(ctx, mid - 80, 112, 200, 3, 1.5, 'rgba(255,255,255,0.12)');
+    roundRect(ctx, mid - 80, 112, Math.max(3, 200 * warmth), 3, 1.5, warmth < 0.5 ? '#6cc5ff' : '#ff9a3c');
   }
 }
 

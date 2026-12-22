@@ -34,6 +34,8 @@ export interface MatchMode {
   onEvent(ev: SimEvent): void;
   /** After each sim step. */
   afterStep(dt: number): void;
+  /** Where the front wall's out line sits on screen (px from the top): below whatever the HUD has in the middle. */
+  readonly courtTop: number;
   /** Players drawn on court. */
   readonly shown: readonly Player[];
   /** Don't draw the ball while it's held (ghosting has no ball). */

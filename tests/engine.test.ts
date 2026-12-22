@@ -16,12 +16,12 @@ describe('camera', () => {
     expect(back.y).toBeGreaterThan(front.y);
   });
 
-  it('fits the court inside the view', () => {
+  it('fits everything in play inside the view', () => {
     const corners = [
-      cam.project(0, 0, COURT.length),
-      cam.project(COURT.width, 0, COURT.length),
-      cam.project(0, COURT.wallHeight, 0),
-      cam.project(COURT.width, COURT.wallHeight, 0),
+      cam.project(0, 0, 9.5),
+      cam.project(COURT.width, 0, 9.5),
+      cam.project(0, COURT.frontOut, 0),
+      cam.project(COURT.width, COURT.frontOut, 0),
     ];
     for (const p of corners) {
       expect(p.x).toBeGreaterThanOrEqual(39);

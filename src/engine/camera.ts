@@ -8,19 +8,22 @@ export interface Projected {
   depth: number;
 }
 
+/** As far back as a player's feet ever get (m from the front wall). */
+const PLAY_BACK = 9.5;
+
 /**
- * Pinhole camera behind and above the back wall, looking at the front wall
- * and pitched down. World: x across court, y up, z away from the front wall.
+ * Pinhole camera in the umpire's chair: high behind the back wall, looking
+ * down the court. World: x across court, y up, z away from the front wall.
  */
 export class Camera {
-  readonly pos = { x: COURT.width / 2, y: 4.8, z: 14.5 };
+  readonly pos = { x: COURT.width / 2, y: 7.5, z: 15 };
   private sinP: number;
   private cosP: number;
   focal = 600;
   cx = 640;
   cy = 300;
 
-  constructor(pitch = 0.27) {
+  constructor(pitch = 0.42) {
     this.sinP = Math.sin(pitch);
     this.cosP = Math.cos(pitch);
   }
@@ -35,25 +38,20 @@ export class Camera {
     return { x: this.cx + dx * scale, y: this.cy - up * scale, scale, depth };
   }
 
-  /** Choose focal length and centre so the whole court fits the given box. */
+  /**
+   * Zoom in as far as play allows: the front wall's out line at `top`, the
+   * floor by the back glass at `bottom` (margins, px). The plaster above the
+   * out line and the last few centimetres of floor may run off the screen.
+   */
   fit(viewW: number, viewH: number, m: { top: number; bottom: number; side: number }): void {
-    const { width: W, length: L, wallHeight: H, backOut } = COURT;
-    const pts: [number, number, number][] = [
-      [0, 0, L], [W, 0, L], [0, H, 0], [W, H, 0], [0, backOut + 0.35, L], [W, backOut + 0.35, L],
-    ];
+    const { width: W, frontOut } = COURT;
     this.focal = 1;
     this.cx = 0;
     this.cy = 0;
-    let minU = Infinity, maxU = -Infinity, minV = Infinity, maxV = -Infinity;
-    for (const [x, y, z] of pts) {
-      const p = this.project(x, y, z);
-      minU = Math.min(minU, p.x);
-      maxU = Math.max(maxU, p.x);
-      minV = Math.min(minV, -p.y);
-      maxV = Math.max(maxV, -p.y);
-    }
-    this.focal = Math.min((viewW - 2 * m.side) / (maxU - minU), (viewH - m.top - m.bottom) / (maxV - minV));
-    this.cx = viewW / 2 - ((maxU + minU) / 2) * this.focal;
-    this.cy = m.top + maxV * this.focal;
+    const far = this.project(W / 2, frontOut + 0.05, 0);
+    const near = this.project(W, 0, PLAY_BACK);
+    this.focal = Math.min((viewW / 2 - m.side) / near.x, (viewH - m.top - m.bottom) / (near.y - far.y));
+    this.cx = viewW / 2;
+    this.cy = m.top - far.y * this.focal;
   }
 }

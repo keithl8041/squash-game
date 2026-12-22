@@ -10,7 +10,7 @@ import { T_POS, distToT } from '../game/court';
 import { PLAYER, type Player } from '../game/player';
 
 const BALL_VIS_RADIUS = 0.055;
-const FLOOR_SQUASH = 0.38;
+const FLOOR_SQUASH = 0.5;
 
 export interface PlayerView {
   p: Player;

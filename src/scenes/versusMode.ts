@@ -1,4 +1,4 @@
-import { text } from '../engine/draw';
+import { roundRect, text } from '../engine/draw';
 import { VIEW_H, VIEW_W } from '../engine/view';
 import { keyLabel, keysLabel } from '../game/controls';
 import type { Player } from '../game/player';
@@ -37,6 +37,7 @@ const CALL_TEXT: Record<RallyResult['call'], string> = {
 
 /** A scored match: 1 player vs CPU, the club ladder, or 2 players. */
 export class VersusMode implements MatchMode {
+  readonly courtTop = 24;
   readonly hideHeldBall = false;
   private banner: Banner | null = null;
   private stats = new MatchStats();
@@ -163,10 +164,13 @@ export class VersusMode implements MatchMode {
     const b = controllers[server.id].bindings?.();
     if (!b || server.anim) return;
     const a = 0.6 + 0.4 * Math.sin(time * 5);
+    const pad = b.pad >= 0 && app.input.padConnected(b.pad);
+    // On a plate: the wall behind is white.
+    roundRect(ctx, VIEW_W / 2 - 270, 74, 540, pad ? 82 : 60, 10, 'rgba(10,14,26,0.78)');
     text(ctx, `${server.name} to serve`, VIEW_W / 2, 92, { size: 18, color: server.color, shadow: true, alpha: a });
     const opts = `${keysLabel(b.soft)} lob (safe)   ·   ${keysLabel(b.hard)} hard (risky)   ·   ${keyLabel(b.down)} + either: corner (tricky)`;
     text(ctx, opts, VIEW_W / 2, 118, { size: 15, color: '#fff', shadow: true, weight: '600' });
-    if (b.pad >= 0 && app.input.padConnected(b.pad)) {
+    if (pad) {
       text(ctx, 'Gamepad:  Y/△ lob   ·   X/□ hard   ·   stick down + either: corner', VIEW_W / 2, 140, { size: 13, color: '#dfe4f2', shadow: true, weight: '600' });
     }
   }

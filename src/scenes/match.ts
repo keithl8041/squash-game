@@ -157,7 +157,7 @@ export class MatchScene implements Scene, ModeHost {
     this.mode = drill ? new DrillMode(this, drill) : tutorial ? new TutorialMode(this, tutorial) : new VersusMode(this);
     // Voice is for friends who shared a code; quick matches are with strangers.
     if (link?.session.isPrivate) this.voice = new VoiceChat((d) => link.session.signal(d), link.session.you === 0);
-    this.cam.fit(VIEW_W, VIEW_H, { top: 78, bottom: 14, side: 40 });
+    this.cam.fit(VIEW_W, VIEW_H, { top: this.mode.courtTop, bottom: 8, side: 40 });
   }
 
   get online(): boolean {
@@ -396,7 +396,10 @@ export class MatchScene implements Scene, ModeHost {
   private drawOnline(ctx: CanvasRenderingContext2D): void {
     const s = this.link!.session;
     const ping = s.rtt === null ? '…' : `${Math.round(s.rtt)} ms`;
-    text(ctx, `ONLINE  ·  ping ${ping}  ·  C / Back: quick chat${this.voice ? `  ·  ${this.voiceLabel()}` : ''}`, VIEW_W / 2, 74, { size: 11, color: '#9aa4bf', weight: '700' });
+    // Under the right-hand score, clear of the front wall.
+    const lines = [`ONLINE  ·  ping ${ping}  ·  C / Back: quick chat`, ...(this.voice ? [this.voiceLabel()] : [])];
+    roundRect(ctx, VIEW_W - 314, 68, 300, 10 + lines.length * 17, 8, 'rgba(10,14,26,0.78)');
+    lines.forEach((l, i) => text(ctx, l, VIEW_W - 28, 82 + i * 17, { size: 11, align: 'right', color: '#9aa4bf', weight: '700' }));
     if (this.chatOpen > 0) {
       const w = 300;
       const x = 24;
