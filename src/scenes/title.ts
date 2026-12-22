@@ -1,7 +1,6 @@
 import { Camera } from '../engine/camera';
 import { text } from '../engine/draw';
 import { VIEW_H, VIEW_W } from '../engine/view';
-import { drawBackdrop } from '../render/courtRenderer';
 import { DemoMatch } from './demo';
 import { CONFIRM_KEYS, type App, type Scene } from './scene';
 import { PoseLabScene } from './poseLab';
@@ -42,7 +41,6 @@ export class TitleScene implements Scene {
   }
 
   render(ctx: CanvasRenderingContext2D, alpha = 1): void {
-    drawBackdrop(ctx, VIEW_W, VIEW_H);
     this.demo.render(ctx, alpha);
     // Dimmed enough to read the title over the rally.
     ctx.fillStyle = 'rgba(8,11,22,0.5)';

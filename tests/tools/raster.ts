@@ -249,10 +249,10 @@ export class RasterContext {
       }
     }
     const cb = this.st.clipBox;
-    const y0 = Math.max(cb ? Math.ceil(cb[1]) : 0, Math.floor(minY));
-    const y1 = Math.min(cb ? Math.floor(cb[3]) - 1 : H - 1, Math.ceil(maxY));
-    const cx0 = cb ? Math.ceil(cb[0]) : 0;
-    const cx1 = cb ? Math.floor(cb[2]) - 1 : W - 1;
+    const y0 = Math.max(0, cb ? Math.ceil(cb[1]) : 0, Math.floor(minY));
+    const y1 = Math.min(H - 1, cb ? Math.floor(cb[3]) - 1 : H - 1, Math.ceil(maxY));
+    const cx0 = cb ? Math.max(0, Math.ceil(cb[0])) : 0;
+    const cx1 = cb ? Math.min(W - 1, Math.floor(cb[2]) - 1) : W - 1;
     for (let y = y0; y <= y1; y++) {
       const sy = y + 0.5;
       const xs: [number, number][] = [];

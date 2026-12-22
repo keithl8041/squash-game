@@ -17,6 +17,7 @@ import { MatchSim, type SimEvent } from '../game/sim';
 import type { OnlineSession } from '../net/session';
 import type { RoomConnection } from '../net/socket';
 import { drawBackGlass, drawBackdrop, drawCourt } from '../render/courtRenderer';
+import { Clubhouse } from '../render/clubhouse';
 import { CourtWear } from '../render/wear';
 import { Effects } from '../render/effects';
 import { predictContact } from '../render/contact';
@@ -129,6 +130,8 @@ export class MatchScene implements Scene, ModeHost {
   readonly audio: MatchAudio;
   private mode: MatchMode;
   private cam = new Camera();
+  /** The club around the court (cosmetic). */
+  private club = new Clubhouse(this.cam);
   /** Rubber on the walls and sweat on the floor (cosmetic). */
   private wear = new CourtWear(this.cam);
   /** Players whose current dive has already left its sweat. */
@@ -197,6 +200,7 @@ export class MatchScene implements Scene, ModeHost {
       // Online, the match carries on underneath the pause screen.
       if (!this.link) return;
     }
+    this.club.update(dt);
     if (this.replaying) {
       this.updateReplay(dt);
       return;
@@ -216,6 +220,7 @@ export class MatchScene implements Scene, ModeHost {
         this.wear.hit(ev.e);
       }
       else if (ev.type === 'strike' || ev.type === 'serveReady') this.trail = [];
+      else if (ev.type === 'rallyEnd' && !ev.result.replay && !sim.practice) this.club.cheer();
       this.mode.onEvent(ev);
     }
     this.audio.afterStep(dt, sim.players);
@@ -327,6 +332,7 @@ export class MatchScene implements Scene, ModeHost {
     ctx.save();
     const sh = this.effects.shakeOffset(Math.random);
     ctx.translate(sh.x, sh.y);
+    this.club.draw(ctx);
 
     const shown = mode.shown;
     const tPlayer = mode.tPlayer();
@@ -377,7 +383,7 @@ export class MatchScene implements Scene, ModeHost {
     const r = this.replaying!.player;
     const f = r.frame();
     const alpha = r.alpha();
-    drawBackdrop(ctx, VIEW_W, VIEW_H);
+    this.club.draw(ctx);
     drawCourt(ctx, this.cam, { tColor: null, time: this.time });
     this.wear.drawWalls(ctx);
     this.wear.drawFloor(ctx);

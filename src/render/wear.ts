@@ -1,5 +1,6 @@
 import type { Camera } from '../engine/camera';
 import type { Pt } from '../engine/draw';
+import { makeLayer, type Layer } from '../engine/layer';
 import { mulberry32 } from '../engine/math';
 import { VIEW_H, VIEW_W } from '../engine/view';
 import type { BallEvent } from '../game/ball';
@@ -127,25 +128,6 @@ function fillShape(ctx: CanvasRenderingContext2D, pts: Pt[]): void {
   for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
   ctx.closePath();
   ctx.fill();
-}
-
-type Layer = { canvas: HTMLCanvasElement | OffscreenCanvas; ctx: CanvasRenderingContext2D; scale: number };
-
-function makeLayer(): Layer | null {
-  const scale = Math.min(2, (typeof devicePixelRatio === 'number' && devicePixelRatio) || 1);
-  const w = Math.round(VIEW_W * scale);
-  const h = Math.round(VIEW_H * scale);
-  let canvas: HTMLCanvasElement | OffscreenCanvas | null = null;
-  if (typeof OffscreenCanvas !== 'undefined') canvas = new OffscreenCanvas(w, h);
-  else if (typeof document !== 'undefined') {
-    canvas = document.createElement('canvas');
-    canvas.width = w;
-    canvas.height = h;
-  }
-  const ctx = canvas?.getContext('2d') as CanvasRenderingContext2D | null | undefined;
-  if (!canvas || !ctx) return null;
-  ctx.setTransform(scale, 0, 0, scale, 0, 0);
-  return { canvas, ctx, scale };
 }
 
 /** One scene's view of the court wear. The rubber is painted once into a layer, so a well-worn court costs one image per frame. */

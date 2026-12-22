@@ -1,0 +1,60 @@
+import { describe, expect, it } from 'vitest';
+import { Camera } from '../src/engine/camera';
+import { VIEW_H, VIEW_W } from '../src/engine/view';
+import { Clubhouse } from '../src/render/clubhouse';
+import { RasterContext, asCtx } from './tools/raster';
+
+function club(): Clubhouse {
+  const cam = new Camera();
+  cam.fit(VIEW_W, VIEW_H, { top: 78, bottom: 14, side: 40 });
+  return new Clubhouse(cam);
+}
+
+function shot(c: Clubhouse): Uint8Array {
+  const r = new RasterContext(VIEW_W, VIEW_H, '#ff00ff', 1);
+  c.draw(asCtx(r));
+  return r.png();
+}
+
+describe('the club around the court', () => {
+  it('a point sets it off, and it settles down again', () => {
+    const c = club();
+    expect(c.cheering).toBe(false);
+    c.cheer();
+    c.update(0.5);
+    expect(c.cheering).toBe(true);
+    c.update(2);
+    expect(c.cheering).toBe(false);
+  });
+
+  it('there is life in it: the picture changes with time and with a cheer', () => {
+    const a = club();
+    const b = club();
+    expect(shot(a)).toEqual(shot(b));
+    a.update(0.5);
+    b.cheer();
+    b.update(0.5);
+    const quiet = shot(a);
+    expect(quiet).not.toEqual(shot(club()));
+    expect(quiet).not.toEqual(shot(b));
+  });
+
+  it('only finite coordinates reach the canvas, over several minutes', () => {
+    const c = club();
+    const bad: unknown[] = [];
+    const ctx = new Proxy({} as Record<string, unknown>, {
+      get: (t, k) =>
+        k in t ? t[k as string] : (...args: unknown[]) => {
+          if (args.some((a) => typeof a === 'number' && !Number.isFinite(a))) bad.push([k, args]);
+          return { addColorStop() {} };
+        },
+      set: (t, k, v) => ((t[k as string] = v), true),
+    });
+    for (let t = 0; t < 300; t += 0.37) {
+      c.update(0.37);
+      if (Math.floor(t) % 20 === 0) c.cheer();
+      c.draw(ctx as unknown as CanvasRenderingContext2D);
+    }
+    expect(bad).toEqual([]);
+  });
+});

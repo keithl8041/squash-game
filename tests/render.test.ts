@@ -17,6 +17,7 @@ import { CpuControl, stepWith, type Controller } from '../src/game/controllers';
 import { predictContact } from '../src/render/contact';
 import { rigInputFor } from '../src/render/entityRenderer';
 import { drawCourt } from '../src/render/courtRenderer';
+import { Clubhouse } from '../src/render/clubhouse';
 import { CourtWear, cleanCourt } from '../src/render/wear';
 import { VIEW_H, VIEW_W } from '../src/engine/view';
 import { DT, newSim } from './headless';
@@ -297,6 +298,22 @@ function wornCourt(matches: number): RasterContext {
   return r;
 }
 
+/** The club around the court `seconds` in, with or without a point just won. */
+function clubShot(seconds: number, cheering: boolean): RasterContext {
+  const cam = new GameCamera();
+  cam.fit(VIEW_W, VIEW_H, { top: 24, bottom: 8, side: 40 });
+  const club = new Clubhouse(cam);
+  club.update(seconds);
+  if (cheering) {
+    club.cheer();
+    club.update(0.7);
+  }
+  const r = new RasterContext(VIEW_W, VIEW_H);
+  club.draw(asCtx(r));
+  drawCourt(asCtx(r), cam, { tColor: null, time: 0 });
+  return r;
+}
+
 describe.skipIf(!RENDER)('render', () => {
   it('a running player, through the game camera', () => {
     save('run', runStrip());
@@ -305,6 +322,11 @@ describe.skipIf(!RENDER)('render', () => {
   it('court wear: a fresh session and after a few matches', () => {
     save('wear-seeded', wornCourt(0));
     save('wear-3-matches', wornCourt(3));
+  });
+
+  it('the club around the court: quiet, and as a point is won', () => {
+    save('club-quiet', clubShot(3, false));
+    save('club-cheer', clubShot(9, true));
   });
 
   it('title screen demo', () => {

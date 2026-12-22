@@ -7,6 +7,7 @@ import { MatchSim } from '../game/sim';
 import { drawBackGlass, drawCourt } from '../render/courtRenderer';
 import { predictContact } from '../render/contact';
 import { drawBall, drawPlayer, drawShadows } from '../render/entityRenderer';
+import { Clubhouse } from '../render/clubhouse';
 import { CourtWear } from '../render/wear';
 import { PLAYER_COLORS } from './scene';
 
@@ -22,6 +23,7 @@ export class DemoMatch {
   private sim!: MatchSim;
   private cpus!: [Controller, Controller];
   private wear: CourtWear;
+  private club: Clubhouse;
   private time = 0;
   private over = 0;
   private count = 0;
@@ -32,6 +34,7 @@ export class DemoMatch {
     private readonly seed = Date.now() & 0xffffffff,
   ) {
     this.wear = new CourtWear(cam);
+    this.club = new Clubhouse(cam);
     this.start();
   }
 
@@ -47,7 +50,11 @@ export class DemoMatch {
   update(dt: number): void {
     this.time += dt;
     this.wear.update(dt);
-    for (const ev of stepWith(this.sim, this.cpus, dt)) if (ev.type === 'ball') this.wear.hit(ev.e);
+    this.club.update(dt);
+    for (const ev of stepWith(this.sim, this.cpus, dt)) {
+      if (ev.type === 'ball') this.wear.hit(ev.e);
+      else if (ev.type === 'rallyEnd' && !ev.result.replay) this.club.cheer();
+    }
     for (const p of this.sim.players) {
       if (!p.dive) this.sweated.delete(p);
       else if (p.dive.t >= PLAYER.diveSlide * 0.6 && !this.sweated.has(p)) {
@@ -63,6 +70,7 @@ export class DemoMatch {
 
   render(ctx: CanvasRenderingContext2D, alpha: number): void {
     const { ball, players, ballType } = this.sim;
+    this.club.draw(ctx);
     drawCourt(ctx, this.cam, { tColor: null, time: this.time });
     this.wear.drawWalls(ctx);
     this.wear.drawFloor(ctx);

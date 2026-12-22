@@ -5,6 +5,7 @@ import { VIEW_H, VIEW_W } from '../engine/view';
 import { PLAYER } from '../game/player';
 import { RALLY_SHOTS, SERVES, SHOT_LABEL, type ShotKind } from '../game/shots';
 import { CLIPS, READY_POSE, backhandPose, clipEnd, clipPose, clipStart, type Clip } from '../render/clips';
+import { Clubhouse } from '../render/clubhouse';
 import { drawBackdrop, drawCourt } from '../render/courtRenderer';
 import { Stepper } from '../render/footwork';
 import { buildSkeleton, drawRig, lerpPose, mirrorPose, stanceFeet, type Pose, type RigInput, type V3 } from '../render/rig';
@@ -52,6 +53,7 @@ function ortho(view: Exclude<View, 'game'>, cx: number, cy: number, ppm: number)
  */
 export class PoseLabScene implements Scene {
   private cam = new Camera();
+  private club = new Clubhouse(this.cam);
   private mode: Mode = 'stroke';
   private shot = 0;
   private t = -LEAD_IN;
@@ -77,6 +79,7 @@ export class PoseLabScene implements Scene {
   update(dt: number): void {
     const inp = this.app.input;
     this.time += dt;
+    this.club.update(dt);
     if (inp.wasPressed('Escape')) this.app.go(new TitleScene(this.app));
     if (inp.wasPressed('KeyF')) this.mode = this.mode === 'stroke' ? 'footwork' : 'stroke';
     if (inp.wasPressed('KeyV')) this.view = (this.view + 1) % VIEWS.length;
@@ -141,8 +144,9 @@ export class PoseLabScene implements Scene {
   }
 
   render(ctx: CanvasRenderingContext2D): void {
-    drawBackdrop(ctx, VIEW_W, VIEW_H);
     const view = VIEWS[this.view];
+    if (view === 'game') this.club.draw(ctx);
+    else drawBackdrop(ctx, VIEW_W, VIEW_H);
     const colors = { shirt: PLAYER_COLORS[this.backhand ? 1 : 0] };
     if (this.mode === 'footwork') this.drawCourse(ctx, view, colors);
     else this.drawStroke(ctx, view, colors);

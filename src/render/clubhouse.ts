@@ -1,0 +1,592 @@
+import type { Camera } from '../engine/camera';
+import { ellipse, line, poly, text, type Pt } from '../engine/draw';
+import { makeLayer, type Layer } from '../engine/layer';
+import { clamp, lerp } from '../engine/math';
+import { VIEW_H, VIEW_W } from '../engine/view';
+import { COURT } from '../game/court';
+import { SWING_TIMELINE, drawRig } from './rig';
+
+/**
+ * The club around the court: a bar with a view of the street on the left,
+ * Court 2 (with its own rally) and a gallery on the right, and members about
+ * the place who look up when a point is won. Purely cosmetic.
+ *
+ * Everything is placed in world metres and drawn before the court, so the
+ * court's walls hide whatever is behind them. It's all kept darker than the
+ * court so the ball and players stay the brightest things on screen.
+ */
+
+/** The hall's far wall. The court's own walls hide where it would pass through them. */
+const WALL_Z = 2.4;
+const CEILING = 6.5;
+/** Window panes over the bar. */
+const PANES = Array.from({ length: 6 }, (_, i) => ({ x0: -12 + i * 1.75, x1: -10.4 + i * 1.75 }));
+const PANE_Y0 = 2.2;
+const PANE_Y1 = 5.2;
+/** From up here the real street would be all tarmac, so the view is a painted flat just outside, at this scale. */
+const STREET_SCALE = 0.17;
+/** Court 2, seen through its glass back wall. */
+const C2 = { x0: 8.3, x1: 14.7, h: 2.5, z0: WALL_Z - COURT.length } as const;
+/** Seconds between hits on Court 2. */
+const C2_BEAT = 1.35;
+const GALLERY_Y = 2.6;
+/** Seconds the club takes to settle down after a point. */
+const CHEER_TIME = 1.8;
+/** Bus timetable: one every so many seconds, at this speed (m/s). */
+const BUS_EVERY = 26;
+const BUS_SPEED = 7;
+
+interface Person {
+  x: number;
+  z: number;
+  /** Floor height under them (the gallery is upstairs). */
+  y?: number;
+  /** Which way they face: at us, away, or side-on to the left or right. */
+  face: 'front' | 'back' | -1 | 1;
+  sit?: boolean;
+  shirt: string;
+  legs?: string;
+  hair?: string;
+  skin?: string;
+  /** Overall size (juniors are smaller). */
+  size?: number;
+  /** Holds a drink and sips it now and then. */
+  drink?: string;
+  /** Offsets their timing, so nobody moves in step. */
+  phase: number;
+}
+
+const SKIN = ['#b98f72', '#8a6048', '#c49a7c', '#6b4a38'];
+
+const BAR_STAFF: Person = { x: -5.9, z: 2.95, face: 'front', shirt: '#8b8f9c', hair: '#2a1d18', skin: SKIN[1], phase: 0.4 };
+const DRINKERS: Person[] = [
+  { x: -7.2, z: 4.3, face: 'back', shirt: '#7c4a3a', hair: '#574334', skin: SKIN[0], phase: 2.1 },
+  { x: -3.4, z: 4.3, face: -1, shirt: '#3f6b62', hair: '#1f1a1a', skin: SKIN[3], drink: '#c98f35', phase: 5.3 },
+];
+/** Two tables on the bar side, the people at each drawn around it. */
+const TABLES: { x: number; z: number; people: Person[] }[] = [
+  {
+    x: -3.75,
+    z: 6,
+    people: [
+      { x: -4.6, z: 6, face: 1, sit: true, shirt: '#8a6a3a', hair: '#6d6a68', skin: SKIN[2], drink: '#c98f35', phase: 1.2 },
+      { x: -2.9, z: 6, face: -1, sit: true, shirt: '#5a4a80', hair: '#4a2c1c', skin: SKIN[0], drink: '#a9b7c4', phase: 3.9 },
+    ],
+  },
+  {
+    x: -2.7,
+    z: 8,
+    people: [
+      { x: -3.52, z: 8, face: 1, sit: true, shirt: '#35597f', hair: '#231a17', skin: SKIN[3], drink: '#a9b7c4', phase: 6.6 },
+      { x: -1.88, z: 8, face: -1, sit: true, shirt: '#8a4350', hair: '#8c6a3c', skin: SKIN[2], drink: '#c98f35', phase: 0.3 },
+    ],
+  },
+];
+const GALLERY: Person[] = [
+  { x: 8.6, z: 1.9, face: 'front', shirt: '#6f7f4a', hair: '#30231c', skin: SKIN[0], phase: 0.2 },
+  { x: 9.3, z: 1.9, face: 'front', shirt: '#8a4a3a', hair: '#7a7774', skin: SKIN[2], phase: 1.7 },
+  { x: 10.9, z: 1.9, face: 'front', shirt: '#41689a', hair: '#1c1716', skin: SKIN[1], phase: 2.6 },
+  { x: 11.6, z: 1.9, face: 'front', shirt: '#8b8468', hair: '#8c6a3c', skin: SKIN[0], size: 0.85, phase: 3.3 },
+  { x: 13.2, z: 1.9, face: 'front', shirt: '#6a4a7c', hair: '#241b18', skin: SKIN[3], phase: 4.4 },
+];
+/** Next on court, waiting on the bench. */
+const BENCH_X = 9.6;
+const BENCH: Person[] = [
+  { x: BENCH_X, z: 5.2, face: -1, sit: true, shirt: '#94803c', hair: '#2a1d18', skin: SKIN[3], phase: 2.9 },
+  { x: BENCH_X, z: 6.7, face: -1, sit: true, shirt: '#3a7a70', hair: '#59402c', skin: SKIN[0], phase: 5.8 },
+];
+const JUNIOR: Person = { x: 8.5, z: 8.4, face: -1, shirt: '#8c4058', legs: '#20242f', hair: '#4a2c1c', skin: SKIN[2], size: 0.8, phase: 1.1 };
+
+/** 0..1..0 over the middle of each `every` seconds: a sip, a wave. */
+function nowAndThen(time: number, phase: number, every: number, lasts: number): number {
+  const t = (time + phase * 2.7) % every;
+  return t < lasts ? Math.sin((t / lasts) * Math.PI) ** 0.6 : 0;
+}
+
+/** Repeatable 0..1 noise for an integer. */
+function hash(n: number): number {
+  const s = Math.sin(n * 127.1 + 11.7) * 43758.5453;
+  return s - Math.floor(s);
+}
+
+export class Clubhouse {
+  private layer: Layer | null | undefined;
+  private painted = false;
+  private time = 0;
+  private cheerLeft = 0;
+
+  constructor(private readonly cam: Camera) {}
+
+  update(dt: number): void {
+    this.time += dt;
+    this.cheerLeft = Math.max(0, this.cheerLeft - dt);
+  }
+
+  /** A point was won: arms go up around the club. */
+  cheer(): void {
+    this.cheerLeft = CHEER_TIME;
+  }
+
+  get cheering(): boolean {
+    return this.cheerLeft > 0;
+  }
+
+  /** Draw before the court. */
+  draw(ctx: CanvasRenderingContext2D): void {
+    if (this.layer === undefined) this.layer = makeLayer();
+    if (this.layer) {
+      if (!this.painted) this.paintBuilding(this.layer.ctx);
+      this.painted = true;
+      ctx.drawImage(this.layer.canvas as CanvasImageSource, 0, 0, VIEW_W, VIEW_H);
+    } else this.paintBuilding(ctx);
+
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    // Furthest first.
+    this.street(ctx);
+    this.courtTwo(ctx);
+    for (const p of GALLERY) this.person(ctx, p);
+    this.galleryRail(ctx);
+    this.person(ctx, BAR_STAFF);
+    this.barCounter(ctx);
+    this.barLamps(ctx);
+    for (const p of DRINKERS) this.person(ctx, p);
+    this.passerBy(ctx);
+    this.bench(ctx);
+    for (const p of BENCH) this.person(ctx, p);
+    for (const t of TABLES) {
+      for (const p of t.people) this.chairAndPerson(ctx, p);
+      this.table(ctx, t.x, t.z);
+    }
+    this.person(ctx, JUNIOR);
+    this.plant(ctx, 9.1, 9.3);
+    this.dog(ctx);
+    this.wallEdges(ctx);
+    ctx.restore();
+  }
+
+  private P(x: number, y: number, z: number): Pt {
+    return this.cam.project(x, y, z);
+  }
+
+  /** An upright rectangle facing us. */
+  private panel(ctx: CanvasRenderingContext2D, x0: number, x1: number, y0: number, y1: number, z: number, fill: string | CanvasGradient): void {
+    poly(ctx, [this.P(x0, y0, z), this.P(x1, y0, z), this.P(x1, y1, z), this.P(x0, y1, z)], fill);
+  }
+
+  /** A box: its front, its top and whichever side faces the middle of the view. */
+  private box(ctx: CanvasRenderingContext2D, x0: number, x1: number, y0: number, y1: number, zFar: number, zNear: number, front: string, top: string, side: string): void {
+    const x = (x0 + x1) / 2 < this.cam.pos.x ? x1 : x0;
+    poly(ctx, [this.P(x, y0, zFar), this.P(x, y0, zNear), this.P(x, y1, zNear), this.P(x, y1, zFar)], side);
+    poly(ctx, [this.P(x0, y1, zFar), this.P(x1, y1, zFar), this.P(x1, y1, zNear), this.P(x0, y1, zNear)], top);
+    this.panel(ctx, x0, x1, y0, y1, zNear, front);
+  }
+
+  /** A rectangle in the view outside: metres along the street from its middle, and up from the road. */
+  private outside(ctx: CanvasRenderingContext2D, x0: number, x1: number, y0: number, y1: number, fill: string): void {
+    poly(ctx, [this.out(x0, y0), this.out(x1, y0), this.out(x1, y1), this.out(x0, y1)], fill);
+  }
+
+  private out(x: number, y: number): Pt {
+    return this.P(-6.5 + x * STREET_SCALE, PANE_Y0 - 0.05 + y * STREET_SCALE, WALL_Z);
+  }
+
+  private glow(ctx: CanvasRenderingContext2D, x: number, y: number, z: number, r: number): void {
+    const c = this.cam.project(x, y, z);
+    for (let i = 1; i <= 5; i++) ellipse(ctx, c.x, c.y, (r * c.scale * i) / 5, (r * c.scale * i) / 5, 'rgba(255,190,110,0.045)');
+  }
+
+  // --- The building: never moves, painted once ---------------------------
+
+  private paintBuilding(ctx: CanvasRenderingContext2D): void {
+    ctx.fillStyle = '#161a28';
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    // Far wall, with a darker dado, and the ceiling line.
+    this.panel(ctx, -40, 46, 0, CEILING, WALL_Z, '#2c3044');
+    this.panel(ctx, -40, 46, 0, 1.1, WALL_Z, '#252839');
+    this.panel(ctx, -40, 46, CEILING - 0.12, CEILING, WALL_Z, '#3a3f56');
+
+    // Carpet, running out past the camera's edge.
+    poly(ctx, [this.P(-40, 0, WALL_Z), this.P(46, 0, WALL_Z), this.P(46, 0, 11), this.P(-40, 0, 11)], '#232a3a');
+    for (let x = -30; x <= 36; x += 1.5) line(ctx, this.P(x, 0, WALL_Z), this.P(x, 0, 11), 'rgba(255,255,255,0.025)', 1);
+    for (let z = 3; z <= 10.5; z += 1.5) line(ctx, this.P(-40, 0, z), this.P(46, 0, z), 'rgba(255,255,255,0.025)', 1);
+
+    this.paintView(ctx);
+    this.paintBar(ctx);
+    this.paintCourtTwo(ctx);
+  }
+
+  private clipToPanes(ctx: CanvasRenderingContext2D): void {
+    ctx.beginPath();
+    for (const { x0, x1 } of PANES) {
+      const c = [this.P(x0, PANE_Y0, WALL_Z), this.P(x1, PANE_Y0, WALL_Z), this.P(x1, PANE_Y1, WALL_Z), this.P(x0, PANE_Y1, WALL_Z)];
+      ctx.moveTo(c[0].x, c[0].y);
+      for (const p of c.slice(1)) ctx.lineTo(p.x, p.y);
+      ctx.closePath();
+    }
+    ctx.clip();
+  }
+
+  /** Dusk over the rooftops, through the windows. */
+  private paintView(ctx: CanvasRenderingContext2D): void {
+    this.panel(ctx, PANES[0].x0 - 0.15, PANES[PANES.length - 1].x1 + 0.15, PANE_Y0 - 0.15, PANE_Y1 + 0.15, WALL_Z, '#454154');
+    ctx.save();
+    this.clipToPanes(ctx);
+    const sky = ctx.createLinearGradient(0, this.P(0, PANE_Y1, WALL_Z).y, 0, this.P(0, 3.3, WALL_Z).y);
+    sky.addColorStop(0, '#27305a');
+    sky.addColorStop(0.6, '#6a4d74');
+    sky.addColorStop(1, '#a8645a');
+    this.panel(ctx, -14, 0, 0, CEILING, WALL_Z, sky);
+    // A terrace across the road, some of its lights on.
+    let x = -34;
+    for (let i = 0; x < 34; i++) {
+      const w = 4.5 + hash(i) * 3;
+      const h = 6.5 + hash(i + 40) * 3;
+      poly(ctx, [this.out(x, 0), this.out(x, h), this.out(x + w / 2, h + 1.6), this.out(x + w, h), this.out(x + w, 0)], i % 2 ? '#262640' : '#2b2a45');
+      for (let j = 0; j < 6; j++) {
+        if (hash(i * 7 + j) < 0.4) continue;
+        const wx = x + 0.8 + (j % 2) * (w - 2.6);
+        const wy = 2.2 + Math.floor(j / 2) * 2.2;
+        if (wy + 1.2 < h) this.outside(ctx, wx, wx + 1, wy, wy + 1.2, hash(i * 13 + j) > 0.5 ? '#c79a58' : '#8f7150');
+      }
+      x += w;
+    }
+    this.outside(ctx, -40, 40, 0, 1.2, '#1d1e30');
+    ctx.restore();
+  }
+
+  private paintBar(ctx: CanvasRenderingContext2D): void {
+    // Back shelves with bottles.
+    this.panel(ctx, -9.6, -2.2, 0.9, 2.02, WALL_Z + 0.05, '#3a2a26');
+    const colors = ['#5f7f5a', '#9a7038', '#7d4038', '#8c93a0', '#46617c'];
+    for (const [row, y] of [1.0, 1.52].entries()) {
+      this.panel(ctx, -9.5, -2.3, y - 0.05, y, WALL_Z + 0.1, '#6a4a34');
+      for (let i = 0; i < 38; i++) {
+        const n = i + row * 50;
+        if (hash(n) < 0.18) continue;
+        const x = -9.4 + i * 0.185;
+        const h = 0.28 + hash(n + 9) * 0.16;
+        this.panel(ctx, x, x + 0.09, y, y + h, WALL_Z + 0.12, colors[Math.floor(hash(n + 3) * colors.length)]);
+      }
+    }
+  }
+
+  private paintCourtTwo(ctx: CanvasRenderingContext2D): void {
+    const { x0, x1, h, z0 } = C2;
+    this.panel(ctx, x0 - 0.15, x1 + 0.15, 0, h + 0.15, WALL_Z, '#4a4f66');
+    ctx.save();
+    this.clipToCourtTwo(ctx);
+    this.panel(ctx, x0, x1, 0, h, WALL_Z, '#8d8b88');
+    poly(ctx, [this.P(x1, 0, z0), this.P(x1, 0, WALL_Z), this.P(x1, 6, WALL_Z), this.P(x1, 6, z0)], '#7d7c7b');
+    const sideLine = (d: number): Pt[] => [this.P(x1, COURT.frontOut + d, z0), this.P(x1, COURT.backOut + d, WALL_Z)];
+    poly(ctx, [...sideLine(0.03), ...sideLine(-0.03).reverse()], '#8a3038');
+    this.panel(ctx, x0, x1, 0, 6, z0, '#939190');
+    this.panel(ctx, x0, x1, 0, COURT.tin, z0, '#6b332f');
+    for (const y of [COURT.tin, COURT.serviceLine, COURT.frontOut]) this.panel(ctx, x0, x1, y - 0.03, y + 0.03, z0, '#8a3038');
+    poly(ctx, [this.P(x0, 0, z0), this.P(x1, 0, z0), this.P(x1, 0, WALL_Z), this.P(x0, 0, WALL_Z)], '#826a4a');
+    const short = z0 + COURT.shortLineZ;
+    line(ctx, this.P(x0, 0, short), this.P(x1, 0, short), '#8a3038', 1.5);
+    line(ctx, this.P((x0 + x1) / 2, 0, short), this.P((x0 + x1) / 2, 0, WALL_Z), '#8a3038', 1.5);
+    ctx.restore();
+
+    // The gallery: a slot in the wall above, lit from behind.
+    this.panel(ctx, 6.8, 16, GALLERY_Y, 5, WALL_Z, '#1d2030');
+    this.panel(ctx, 6.8, 16, 4.85, 5, WALL_Z, '#6e5a44');
+  }
+
+  private clipToCourtTwo(ctx: CanvasRenderingContext2D): void {
+    const c = [this.P(C2.x0, 0, WALL_Z), this.P(C2.x1, 0, WALL_Z), this.P(C2.x1, C2.h, WALL_Z), this.P(C2.x0, C2.h, WALL_Z)];
+    ctx.beginPath();
+    ctx.moveTo(c[0].x, c[0].y);
+    for (const p of c.slice(1)) ctx.lineTo(p.x, p.y);
+    ctx.closePath();
+    ctx.clip();
+  }
+
+  private plant(ctx: CanvasRenderingContext2D, x: number, z: number): void {
+    const s = this.P(x, 0, z);
+    const k = this.cam.project(x, 0, z).scale;
+    for (let i = 0; i < 9; i++) {
+      const a = -Math.PI / 2 + (i - 4) * 0.3;
+      const len = (0.75 + hash(i) * 0.35) * k;
+      const tip = { x: s.x + Math.cos(a) * len, y: s.y - 0.45 * k + Math.sin(a) * len };
+      const mid = { x: (s.x + tip.x) / 2, y: (s.y - 0.45 * k + tip.y) / 2 };
+      const n = { x: -Math.sin(a) * 0.07 * k, y: Math.cos(a) * 0.07 * k };
+      poly(ctx, [{ x: s.x, y: s.y - 0.4 * k }, { x: mid.x + n.x, y: mid.y + n.y }, tip, { x: mid.x - n.x, y: mid.y - n.y }], i % 2 ? '#2f5146' : '#3a6250');
+    }
+    poly(ctx, [{ x: s.x - 0.22 * k, y: s.y - 0.45 * k }, { x: s.x + 0.22 * k, y: s.y - 0.45 * k }, { x: s.x + 0.16 * k, y: s.y }, { x: s.x - 0.16 * k, y: s.y }], '#7a5140');
+  }
+
+  // --- Everything that moves, and whatever stands in front of it ----------
+
+  /** A bus every so often, cars in between, going by outside. */
+  private street(ctx: CanvasRenderingContext2D): void {
+    ctx.save();
+    this.clipToPanes(ctx);
+    for (const [i, start] of [0, 9.5, 15].entries()) {
+      const t = (this.time + 3 + BUS_EVERY - start) % BUS_EVERY;
+      const x = i === 1 ? 36 - t * 10 : -44 + t * (i === 0 ? BUS_SPEED : 10);
+      if (x < -45 || x > 36) continue;
+      if (i === 0) {
+        this.outside(ctx, x, x + 10, 0.4, 4.4, '#8e2f33');
+        for (const y of [1.6, 3.1]) for (let k = 0; k < 6; k++) this.outside(ctx, x + 0.4 + k * 1.58, x + 1.75 + k * 1.58, y, y + 0.9, '#d2b37a');
+      } else {
+        const body = i === 1 ? '#56698c' : '#7c7f8c';
+        this.outside(ctx, x, x + 4.2, 0.5, 1.2, body);
+        poly(ctx, [this.out(x + 0.7, 1.2), this.out(x + 1.2, 1.9), this.out(x + 3, 1.9), this.out(x + 3.6, 1.2)], body);
+      }
+      for (const w of i === 0 ? [1.8, 8] : [0.9, 3.3]) {
+        const c = this.out(x + w, 0.55);
+        const k = 0.42 * STREET_SCALE * this.cam.project(-6.5, PANE_Y0, WALL_Z).scale;
+        ellipse(ctx, c.x, c.y, k, k, '#12131c');
+      }
+    }
+    ctx.restore();
+  }
+
+  private barLamps(ctx: CanvasRenderingContext2D): void {
+    for (const x of [-7.6, -5, -2.7]) {
+      line(ctx, this.P(x, CEILING, 3.8), this.P(x, 2.45, 3.8), '#161a28', 1.5);
+      this.glow(ctx, x, 2.2, 3.8, 1);
+      poly(ctx, [this.P(x - 0.2, 2.2, 3.8), this.P(x + 0.2, 2.2, 3.8), this.P(x + 0.07, 2.45, 3.8), this.P(x - 0.07, 2.45, 3.8)], '#c89550');
+    }
+  }
+
+  /** Where hit number `n` on Court 2 is played from: one player each side, clear of our own court's wall. */
+  private c2Spot(n: number): { x: number; z: number } {
+    return {
+      x: C2.x0 + (n % 2 ? 3.9 : 1.7) + hash(n) * 1.3,
+      z: lerp(WALL_Z - 3.4, WALL_Z - 0.8, hash(n + 71)),
+    };
+  }
+
+  /** Two members hitting on Court 2: A plays the even beats, B the odd ones. */
+  private courtTwo(ctx: CanvasRenderingContext2D): void {
+    const beat = this.time / C2_BEAT;
+    const n = Math.floor(beat);
+    const f = beat - n;
+    ctx.save();
+    this.clipToCourtTwo(ctx);
+
+    const players = [0, 1].map((who) => {
+      // Their last hit, and the next one two beats later.
+      const last = n % 2 === who ? n : n - 1;
+      const since = (beat - last) * C2_BEAT;
+      const a = this.c2Spot(last);
+      const b = this.c2Spot(last + 2);
+      const go = (t: number) => {
+        const k = clamp((t - 0.35) / (C2_BEAT * 2 - 0.65), 0, 1);
+        const e = k * k * (3 - 2 * k);
+        return { x: lerp(a.x, b.x, e) - 0.55, z: lerp(a.z, b.z, e) + 0.1 };
+      };
+      const at = go(since);
+      const ahead = go(since + 0.02);
+      const vx = (ahead.x - at.x) / 0.02;
+      const vz = (ahead.z - at.z) / 0.02;
+      const until = C2_BEAT * 2 - since;
+      const swing = since < SWING_TIMELINE.follow - SWING_TIMELINE.contact ? since + SWING_TIMELINE.contact : until < SWING_TIMELINE.contact ? SWING_TIMELINE.contact - until : null;
+      const base = { kind: 'drive', side: 1, contactY: 0.8 } as const;
+      return {
+        who,
+        inp: {
+          ...at,
+          facing: 0,
+          speed: Math.hypot(vx, vz),
+          vx,
+          vz,
+          runPhase: this.time * 11,
+          anim: swing !== null ? { ...base, phase: 'swing' as const, t: swing } : until < 0.5 ? { ...base, phase: 'prep' as const, t: 0.5 - until } : null,
+        },
+      };
+    });
+
+    // To the front wall and back, with one bounce before the next hit.
+    const from = this.c2Spot(n);
+    const to = this.c2Spot(n + 1);
+    const wallX = (from.x + to.x) / 2;
+    const out = f < 0.35;
+    const k = out ? f / 0.35 : (f - 0.35) / 0.65;
+    const ball = out
+      ? { x: lerp(from.x, wallX, k), y: lerp(0.8, 2.2, k), z: lerp(from.z, C2.z0, k) }
+      : { x: lerp(wallX, to.x, k), y: k < 0.6 ? 2.2 * (1 - (k / 0.6) ** 2) : 0.8 * Math.sin(((k - 0.6) / 0.4) * (Math.PI / 2)), z: lerp(C2.z0, to.z, k) };
+
+    players.sort((a, b) => a.inp.z - b.inp.z);
+    for (const p of players) drawRig(ctx, this.cam, p.inp, { shirt: p.who ? '#4f7a58' : '#a08a4a', skin: SKIN[p.who ? 3 : 0], shorts: '#2b2e3a' });
+    const b = this.cam.project(ball.x, ball.y, ball.z);
+    ellipse(ctx, b.x, b.y, 1.8, 1.8, '#15161c');
+    // A sheen across the glass.
+    poly(ctx, [this.P(9.6, 0, WALL_Z), this.P(10.4, 0, WALL_Z), this.P(11.6, C2.h, WALL_Z), this.P(10.8, C2.h, WALL_Z)], 'rgba(200,215,240,0.07)');
+    ctx.restore();
+  }
+
+  private galleryRail(ctx: CanvasRenderingContext2D): void {
+    this.panel(ctx, 6.8, 16, GALLERY_Y - 0.1, GALLERY_Y + 0.75, WALL_Z + 0.1, '#383d54');
+    this.panel(ctx, 6.8, 16, GALLERY_Y + 0.7, GALLERY_Y + 0.8, WALL_Z + 0.2, '#7a5a40');
+    const sign = this.cam.project((C2.x0 + C2.x1) / 2 - 0.6, GALLERY_Y + 0.28, WALL_Z + 0.1);
+    text(ctx, 'COURT 2', sign.x, sign.y, { size: 0.34 * sign.scale, color: '#9aa2ba' });
+  }
+
+  private barCounter(ctx: CanvasRenderingContext2D): void {
+    this.box(ctx, -10, -2.3, 0, 1.1, 3.3, 3.8, '#4c3529', '#7d593d', '#3b2a22');
+    for (let x = -9.8; x < -3; x += 1.25) this.panel(ctx, x, x + 1, 0.15, 0.9, 3.8, '#573d2f');
+    for (const x of [-7.7, -5.1, -4.8]) this.glass(ctx, this.P(x, 1.1, 3.6), this.cam.project(x, 1.1, 3.6).scale, '#c98f35');
+  }
+
+  private glass(ctx: CanvasRenderingContext2D, at: Pt, s: number, drink: string): void {
+    poly(ctx, [{ x: at.x - 0.035 * s, y: at.y }, { x: at.x + 0.035 * s, y: at.y }, { x: at.x + 0.05 * s, y: at.y - 0.13 * s }, { x: at.x - 0.05 * s, y: at.y - 0.13 * s }], drink);
+    line(ctx, { x: at.x - 0.05 * s, y: at.y - 0.14 * s }, { x: at.x + 0.05 * s, y: at.y - 0.14 * s }, '#b9b3a4', Math.max(1, 0.03 * s));
+  }
+
+  private table(ctx: CanvasRenderingContext2D, x: number, z: number): void {
+    const foot = this.cam.project(x, 0, z);
+    const top = this.cam.project(x, 0.74, z);
+    const s = top.scale;
+    ellipse(ctx, foot.x, foot.y, 0.32 * s, 0.1 * s, '#171b28');
+    line(ctx, foot, top, '#171b28', 0.07 * s);
+    ellipse(ctx, top.x, top.y + 0.04 * s, 0.52 * s, 0.19 * s, '#3b2a22');
+    ellipse(ctx, top.x, top.y, 0.52 * s, 0.19 * s, '#6d4d36');
+    ellipse(ctx, top.x, top.y, 0.13 * s, 0.05 * s, '#8b8878');
+    ellipse(ctx, top.x, top.y - 0.01 * s, 0.09 * s, 0.035 * s, '#a67c3c');
+  }
+
+  private chairAndPerson(ctx: CanvasRenderingContext2D, p: Person): void {
+    const dir = p.face === 1 ? 1 : -1;
+    const c = this.cam.project(p.x, 0, p.z);
+    const at = (dx: number, y: number): Pt => ({ x: c.x + dx * dir * c.scale, y: c.y - y * c.scale });
+    const w = 0.05 * c.scale;
+    ellipse(ctx, c.x, c.y, 0.34 * c.scale, 0.1 * c.scale, 'rgba(8,10,18,0.35)');
+    line(ctx, at(-0.2, 0), at(-0.24, 0.95), '#5b412f', w);
+    line(ctx, at(0.2, 0), at(0.18, 0.45), '#5b412f', w);
+    line(ctx, at(-0.22, 0.45), at(0.2, 0.45), '#6d4d36', w * 1.4);
+    this.person(ctx, p);
+  }
+
+  private bench(ctx: CanvasRenderingContext2D): void {
+    for (const z of [4.6, 7.2]) line(ctx, this.P(BENCH_X, 0, z), this.P(BENCH_X, 0.4, z), '#171b28', 5);
+    this.box(ctx, BENCH_X - 0.2, BENCH_X + 0.3, 0.38, 0.46, 4.4, 7.4, '#5b412f', '#75543a', '#4a3527');
+    // Kit bag beside it, a racket handle sticking out.
+    line(ctx, this.P(9.5, 0.3, 7.9), this.P(9.2, 0.65, 7.9), '#8b8f9c', 3);
+    this.box(ctx, 9.35, 10, 0, 0.32, 7.75, 8.05, '#7b3b42', '#8c4850', '#642f36');
+  }
+
+  /** Someone crossing the hall behind the court, one way and then the other. */
+  private passerBy(ctx: CanvasRenderingContext2D): void {
+    const span = 26;
+    const d = this.time * 1.35 + 5;
+    const lap = Math.floor(d / span);
+    const back = lap % 2 === 1;
+    const u = d % span;
+    const looks = lap % 3;
+    this.person(
+      ctx,
+      { x: back ? 16 - u : -10 + u, z: 4.9, face: back ? -1 : 1, shirt: ['#5f7f8a', '#8a6a3a', '#7a4a68'][looks], hair: ['#2a1d18', '#7a7774', '#59402c'][looks], skin: SKIN[looks], phase: 0 },
+      u * 4.4,
+    );
+  }
+
+  /** The club dog, asleep by the tables with one ear on the match. */
+  private dog(ctx: CanvasRenderingContext2D): void {
+    const c = this.cam.project(-1.9, 0, 9.35);
+    const s = c.scale;
+    const at = (dx: number, y: number): Pt => ({ x: c.x + dx * s, y: c.y - y * s });
+    const breath = 0.008 * Math.sin(this.time * 2.2);
+    const wag = this.cheering ? 0.09 * Math.sin(this.time * 22) : 0.02 * Math.sin(this.time * 1.3);
+    const up = this.cheering ? 0.12 : 0;
+    ellipse(ctx, c.x, c.y, 0.62 * s, 0.17 * s, '#4a3140');
+    ellipse(ctx, c.x, c.y, 0.53 * s, 0.13 * s, '#583b4b');
+    line(ctx, at(-0.32, 0.1), at(-0.5, 0.13 + wag), '#6b4b33', 0.05 * s);
+    const body = at(-0.08, 0.13);
+    ellipse(ctx, body.x, body.y, 0.3 * s, (0.13 + breath) * s, '#7a573b');
+    line(ctx, at(0.1, 0.05), at(0.36, 0.03), '#7a573b', 0.07 * s);
+    const head = at(0.27, 0.15 + up);
+    line(ctx, at(0.12, 0.15), head, '#7a573b', 0.13 * s);
+    ellipse(ctx, head.x, head.y, 0.11 * s, 0.09 * s, '#7a573b');
+    line(ctx, head, at(0.41, 0.12 + up), '#8a684a', 0.07 * s);
+    const nose = at(0.44, 0.13 + up);
+    ellipse(ctx, nose.x, nose.y, 0.022 * s, 0.02 * s, '#1a1512');
+    line(ctx, at(0.22, 0.2 + up), at(0.17, 0.09 + up), '#533a28', 0.06 * s);
+  }
+
+  /** The thickness of the court's side walls, so it reads as a room and not a paper cut-out. */
+  private wallEdges(ctx: CanvasRenderingContext2D): void {
+    const { width: W, length: L, wallHeight: H, backOut } = COURT;
+    const top = backOut + 0.35;
+    for (const [x, out] of [[0, -0.16], [W, W + 0.16]]) {
+      poly(ctx, [this.P(x, H, 0), this.P(out, H, 0), this.P(out, top, L), this.P(x, top, L)], '#9c988e');
+      poly(ctx, [this.P(x, 0, L), this.P(out, 0, L), this.P(out, top, L), this.P(x, top, L)], '#77746e');
+    }
+  }
+
+  /** A member, about 1.75 m tall. `stride` is the walk cycle's phase, if they're walking. */
+  private person(ctx: CanvasRenderingContext2D, p: Person, stride?: number): void {
+    const base = this.cam.project(p.x, p.y ?? (p.z < WALL_Z ? GALLERY_Y : 0), p.z);
+    const s = base.scale * (p.size ?? 1);
+    const t = this.time;
+    const side = typeof p.face === 'number';
+    const dir = p.face === -1 ? -1 : 1;
+    // Everyone reacts a moment apart.
+    const since = CHEER_TIME - this.cheerLeft - (p.phase % 1) * 0.35;
+    const cheer = this.cheering && stride === undefined && since > 0 ? Math.min(1, since * 6, this.cheerLeft * 3) : 0;
+    const bounce = cheer * 0.06 * Math.abs(Math.sin(t * 9 + p.phase));
+    const sway = 0.012 * Math.sin(t * 1.1 + p.phase * 3);
+    const at = (x: number, y: number): Pt => ({ x: base.x + x * s, y: base.y - y * s });
+    const legs = p.legs ?? '#1c2130';
+    const skin = p.skin ?? SKIN[0];
+    const hair = p.hair ?? '#2a1d18';
+
+    // Hips: on a seat or at standing height.
+    const hip = (p.sit ? 0.52 : 0.86) + (p.sit ? bounce * 0.5 : bounce);
+    if (!p.sit) ellipse(ctx, base.x, base.y, 0.26 * s, 0.07 * s, 'rgba(8,10,18,0.35)');
+    if (p.sit) {
+      for (const d of [0, 0.07]) {
+        line(ctx, at(0, hip), at(dir * (0.4 - d), 0.5), legs, 0.14 * s);
+        line(ctx, at(dir * (0.4 - d), 0.5), at(dir * (0.42 - d * 2), 0.06), legs, 0.11 * s);
+      }
+    } else if (stride !== undefined) {
+      for (const k of [0, Math.PI]) {
+        const a = Math.sin(stride + k);
+        const lift = Math.max(0, Math.cos(stride + k)) * 0.09;
+        line(ctx, at(0, hip), at(dir * (a * 0.14 + 0.05), 0.45 + lift), legs, 0.13 * s);
+        line(ctx, at(dir * (a * 0.14 + 0.05), 0.45 + lift), at(dir * a * 0.3, 0.05 + lift), legs, 0.11 * s);
+      }
+    } else for (const d of [-0.09, 0.09]) line(ctx, at(d * 0.7, hip), at(d + (side ? 0.02 : 0), 0.05 + bounce), legs, 0.13 * s);
+
+    // Torso, neck, head.
+    const shoulder = hip + 0.52;
+    const half = side ? 0.13 : 0.19;
+    const lean = sway + (p.sit ? dir * 0.05 : 0);
+    poly(ctx, [at(-half * 0.8, hip - 0.04), at(half * 0.8, hip - 0.04), at(half + lean, shoulder - 0.04), at(half * 0.6 + lean, shoulder + 0.03), at(-half * 0.6 + lean, shoulder + 0.03), at(-half + lean, shoulder - 0.04)], p.shirt, p.shirt, 0.03 * s);
+    const headX = lean + (side ? dir * 0.03 : 0);
+    line(ctx, at(lean, shoulder), at(headX, shoulder + 0.1), skin, 0.09 * s);
+    const head = at(headX, shoulder + 0.2);
+    ellipse(ctx, head.x, head.y, 0.105 * s, 0.13 * s, p.face === 'back' ? hair : skin);
+    if (p.face !== 'back') {
+      // Hair over the crown, and down the back of the head from the side.
+      const h = at(headX - (side ? dir * 0.035 : 0), shoulder + 0.265);
+      ellipse(ctx, h.x, h.y, (side ? 0.095 : 0.11) * s, 0.075 * s, hair);
+      if (side) line(ctx, at(headX - dir * 0.075, shoulder + 0.25), at(headX - dir * 0.075, shoulder + 0.17), hair, 0.06 * s);
+    }
+
+    // Arms: at rest, up for a point, or lifting a drink.
+    const sip = p.drink ? nowAndThen(t, p.phase, 9 + p.phase, 1.8) * (1 - cheer) : 0;
+    for (const arm of [-1, 1]) {
+      const from = at(lean + arm * half * (side ? 0.2 : 0.95), shoulder - 0.05);
+      const rest = side
+        ? { ex: dir * (p.sit ? 0.12 : 0.02), ey: -0.25, hx: dir * (p.sit ? 0.36 : stride !== undefined ? 0.06 + arm * Math.sin(stride) * 0.2 : 0.16), hy: p.sit ? -0.24 : -0.46 }
+        : p.z < WALL_Z
+          ? { ex: arm * 0.1, ey: -0.24, hx: arm * -0.02, hy: -0.44 }
+          : { ex: arm * 0.05, ey: -0.27, hx: arm * 0.02, hy: -0.5 };
+      const wave = 0.05 * Math.sin(t * 13 + p.phase + arm);
+      const up = { ex: arm * 0.12, ey: 0.16, hx: arm * 0.17 + wave, hy: 0.42 };
+      const mouth = { ex: dir * 0.24, ey: -0.12, hx: dir * 0.17, hy: 0.17 };
+      const lift = arm === 1 ? sip : 0;
+      const mix = (k: 'ex' | 'ey' | 'hx' | 'hy') => lerp(lerp(rest[k], mouth[k], lift), up[k], p.drink && arm === 1 ? cheer * 0.5 : cheer);
+      const elbow = { x: from.x + mix('ex') * s, y: from.y - mix('ey') * s };
+      const hand = { x: from.x + mix('hx') * s, y: from.y - mix('hy') * s };
+      line(ctx, from, elbow, p.shirt, 0.09 * s);
+      line(ctx, elbow, hand, skin, 0.07 * s);
+      if (p.drink && arm === 1) this.glass(ctx, { x: hand.x, y: hand.y + 0.05 * s }, s, p.drink);
+    }
+  }
+}
