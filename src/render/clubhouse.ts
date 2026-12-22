@@ -36,6 +36,8 @@ const CHEER_TIME = 1.8;
 const BUS_EVERY = 26;
 const BUS_SPEED = 7;
 
+type Drink = 'stout' | 'red' | 'white' | 'cup';
+
 interface Person {
   x: number;
   z: number;
@@ -51,7 +53,7 @@ interface Person {
   /** Overall size (juniors are smaller). */
   size?: number;
   /** Holds a drink and sips it now and then. */
-  drink?: string;
+  drink?: Drink;
   /** Offsets their timing, so nobody moves in step. */
   phase: number;
 }
@@ -61,7 +63,7 @@ const SKIN = ['#b98f72', '#8a6048', '#c49a7c', '#6b4a38'];
 const BAR_STAFF: Person = { x: -5.9, z: 2.95, face: 'front', shirt: '#8b8f9c', hair: '#2a1d18', skin: SKIN[1], phase: 0.4 };
 const DRINKERS: Person[] = [
   { x: -7.2, z: 4.3, face: 'back', shirt: '#7c4a3a', hair: '#574334', skin: SKIN[0], phase: 2.1 },
-  { x: -3.4, z: 4.3, face: -1, shirt: '#3f6b62', hair: '#1f1a1a', skin: SKIN[3], drink: '#c98f35', phase: 5.3 },
+  { x: -3.4, z: 4.3, face: -1, shirt: '#3f6b62', hair: '#1f1a1a', skin: SKIN[3], drink: 'stout', phase: 5.3 },
 ];
 /** Two tables on the bar side, the people at each drawn around it. */
 const TABLES: { x: number; z: number; people: Person[] }[] = [
@@ -69,16 +71,16 @@ const TABLES: { x: number; z: number; people: Person[] }[] = [
     x: -3.75,
     z: 6,
     people: [
-      { x: -4.6, z: 6, face: 1, sit: true, shirt: '#8a6a3a', hair: '#6d6a68', skin: SKIN[2], drink: '#c98f35', phase: 1.2 },
-      { x: -2.9, z: 6, face: -1, sit: true, shirt: '#5a4a80', hair: '#4a2c1c', skin: SKIN[0], drink: '#a9b7c4', phase: 3.9 },
+      { x: -4.6, z: 6, face: 1, sit: true, shirt: '#8a6a3a', hair: '#6d6a68', skin: SKIN[2], drink: 'stout', phase: 1.2 },
+      { x: -2.9, z: 6, face: -1, sit: true, shirt: '#5a4a80', hair: '#4a2c1c', skin: SKIN[0], drink: 'red', phase: 3.9 },
     ],
   },
   {
     x: -2.7,
     z: 8,
     people: [
-      { x: -3.52, z: 8, face: 1, sit: true, shirt: '#35597f', hair: '#231a17', skin: SKIN[3], drink: '#a9b7c4', phase: 6.6 },
-      { x: -1.88, z: 8, face: -1, sit: true, shirt: '#8a4350', hair: '#8c6a3c', skin: SKIN[2], drink: '#c98f35', phase: 0.3 },
+      { x: -3.52, z: 8, face: 1, sit: true, shirt: '#35597f', hair: '#231a17', skin: SKIN[3], drink: 'cup', phase: 6.6 },
+      { x: -1.88, z: 8, face: -1, sit: true, shirt: '#8a4350', hair: '#8c6a3c', skin: SKIN[2], drink: 'white', phase: 0.3 },
     ],
   },
 ];
@@ -430,12 +432,35 @@ export class Clubhouse {
   private barCounter(ctx: CanvasRenderingContext2D): void {
     this.box(ctx, -10, -2.3, 0, 1.1, 3.3, 3.8, '#4c3529', '#7d593d', '#3b2a22');
     for (let x = -9.8; x < -3; x += 1.25) this.panel(ctx, x, x + 1, 0.15, 0.9, 3.8, '#573d2f');
-    for (const x of [-7.7, -5.1, -4.8]) this.glass(ctx, this.P(x, 1.1, 3.6), this.cam.project(x, 1.1, 3.6).scale, '#c98f35');
+    // Two stouts settling, a wine and somebody's cup.
+    for (const [x, drink] of [[-7.7, 'cup'], [-5.1, 'stout'], [-4.85, 'stout'], [-4.3, 'red']] as const) {
+      this.glass(ctx, this.P(x, 1.1, 3.6), this.cam.project(x, 1.1, 3.6).scale, drink);
+    }
   }
 
-  private glass(ctx: CanvasRenderingContext2D, at: Pt, s: number, drink: string): void {
-    poly(ctx, [{ x: at.x - 0.035 * s, y: at.y }, { x: at.x + 0.035 * s, y: at.y }, { x: at.x + 0.05 * s, y: at.y - 0.13 * s }, { x: at.x - 0.05 * s, y: at.y - 0.13 * s }], drink);
-    line(ctx, { x: at.x - 0.05 * s, y: at.y - 0.14 * s }, { x: at.x + 0.05 * s, y: at.y - 0.14 * s }, '#b9b3a4', Math.max(1, 0.03 * s));
+  /** A drink standing at `at`, a touch over life size so you can tell what everyone's having. */
+  private glass(ctx: CanvasRenderingContext2D, at: Pt, s: number, drink: Drink): void {
+    const pt = (x: number, y: number): Pt => ({ x: at.x + x * s, y: at.y - y * s });
+    /** A slice of a glass, from height y0 (half width w0) to y1 (w1). */
+    const slice = (y0: number, w0: number, y1: number, w1: number, fill: string) => poly(ctx, [pt(-w0, y0), pt(w0, y0), pt(w1, y1), pt(-w1, y1)], fill);
+    if (drink === 'stout') {
+      // Tulip pint: nearly black, ruby at the foot, thick cream head.
+      slice(0, 0.036, 0.03, 0.037, '#4a1c14');
+      slice(0.03, 0.037, 0.12, 0.054, '#140b0a');
+      slice(0.12, 0.054, 0.155, 0.055, '#140b0a');
+      slice(0.155, 0.056, 0.198, 0.053, '#eadcb8');
+      line(ctx, pt(-0.028, 0.045), pt(-0.038, 0.14), 'rgba(255,255,255,0.3)', Math.max(0.7, 0.01 * s));
+    } else if (drink === 'red' || drink === 'white') {
+      // Foot, stem, and a bowl a bit under half full.
+      const glass = 'rgba(205,218,235,0.75)';
+      line(ctx, pt(-0.036, 0.004), pt(0.036, 0.004), glass, Math.max(1, 0.014 * s));
+      line(ctx, pt(0, 0), pt(0, 0.09), glass, Math.max(1, 0.012 * s));
+      poly(ctx, [pt(-0.014, 0.088), pt(0.014, 0.088), pt(0.048, 0.125), pt(0.05, 0.16), pt(0.038, 0.215), pt(-0.038, 0.215), pt(-0.05, 0.16), pt(-0.048, 0.125)], 'rgba(205,218,235,0.3)');
+      poly(ctx, [pt(-0.014, 0.09), pt(0.014, 0.09), pt(0.047, 0.125), pt(0.049, 0.155), pt(-0.049, 0.155), pt(-0.047, 0.125)], drink === 'red' ? '#a3203f' : '#e3cf72');
+    } else {
+      slice(0, 0.035, 0.13, 0.05, '#a9b7c4');
+      line(ctx, pt(-0.05, 0.14), pt(0.05, 0.14), '#b9b3a4', Math.max(1, 0.03 * s));
+    }
   }
 
   private table(ctx: CanvasRenderingContext2D, x: number, z: number): void {
