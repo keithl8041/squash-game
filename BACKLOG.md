@@ -299,15 +299,16 @@ Full plan: [ANIMATION_PLAN.md](ANIMATION_PLAN.md). Realistic shapes, slightly ex
 - **ANI-006** Pose Lab v2 and checks `done`: the Pose Lab plays the clips themselves. Frame-by-frame scrub, play and pause, 1×–0.1×, game, behind, side and top views, onion skin, backhand and left-handed toggles, a ghost ball at the contact point, a timeline with the keys and playhead, and a footwork course on the stepper. Automated checks across ANI-002 to 005: bone lengths, knees never backwards, the left-handed mirror, arcs, wrist cock and release, chain order, compact follow-throughs, a curved racket path through contact, the racket meeting the ball, no skating, no over-stretched legs, cadence, split steps. Screens render headlessly too (`lab-*.png`).
 - **ANI-007** Articulation v3 `done`: running arms come from shoulder and elbow angles (elbows by the ribs, about a right angle) instead of fixed hand targets, and swing against the legs you see (`gait` from the stepper); the racket arm swings less and keeps the racket up. Feet land ahead of the hips at a run, and the trailing heel lifts. From the top of the backswing each stroke is one spline (directions on the sphere), so the racket head no longer stalls at each key: a drive used to drop from 10 to 2 m/s at the slot and from 29 to 13 at contact. Bodies have shaped limbs, sleeves, socks and a trunk with depth (`src/render/shape.ts`). Tests in `tests/articulation.test.ts`; `RENDER=1` draws `form.png`.
 - **ANI-008** Racquets `done`: `src/render/racquet.ts`. Eight made-up teardrop racquets with strings, two-tone frames and loud two-colour grips (wristband and shoe soles match). Picked by player name, so each opponent keeps theirs, and two players on court never share one.
+- **ANI-009** Player looks `done`: `src/render/looks.ts` and `src/render/head.ts`. Heads are 3D with faces that turn with the player; eight hairstyles, a range of skin tones and builds, beards, glasses, headbands and skirts. Each ladder opponent is always the same person; one-off CPU opponents change every match. Shoes take the racquet's loud colour. Idea: let players choose their own look.
 
 ---
 
 ## Epic: Release
 
 ### REL-001 — Cloudflare deploy `done`
-Live at https://back-to-the-t.keith-lawrence.workers.dev (first deploy 2026-12-21, plain tin). The live tests pass against it: private room, quick match with counts, about 17 ms ping from home.
+Live at https://back-to-the-t.keith-lawrence.workers.dev (first deploy 2026-12-21). The live tests pass against it: private room, quick match with counts, about 17 ms ping from home.
 
-Now a Worker with static assets and the rooms' Durable Object (was Pages): `wrangler.toml`, and `npm run deploy` (`wrangler deploy`). A GitHub Action runs tests, builds and deploys on pushes to `main`. `public/` adds an SVG favicon, a web manifest (installable, landscape, fullscreen), an offline service worker (network-first page, cache-first hashed assets) and `_headers` (immutable assets, `sw.js` uncached). Production builds (`npm run deploy` and the Action) use `VITE_TIN=plain`: no club branding on the tin; it stays for local play.
+Now a Worker with static assets and the rooms' Durable Object (was Pages): `wrangler.toml`, and `npm run deploy` (`wrangler deploy`). A GitHub Action runs tests, builds and deploys on pushes to `main`. `public/` adds an SVG favicon, a web manifest (installable, landscape, fullscreen), an offline service worker (network-first page, cache-first hashed assets) and `_headers` (immutable assets, `sw.js` uncached). The tin carries Burbage Squash Club branding in every build.
 **Needs from Keith:** `npx wrangler login`, then the first `npm run deploy`. For the Action, the two repository secrets.
 
 ---

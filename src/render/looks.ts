@@ -1,0 +1,75 @@
+/** Who the players are, to look at. Purely cosmetic: nothing here touches how anyone plays. */
+
+export type HairStyle = 'short' | 'crop' | 'curly' | 'afro' | 'ponytail' | 'bun' | 'bob' | 'bald';
+
+export interface Build {
+  /** Trunk width at the shoulders, waist and hips, and limb thickness (1 = the base figure). */
+  shoulders: number;
+  waist: number;
+  hips: number;
+  limbs: number;
+}
+
+export interface Look {
+  skin: string;
+  hair: string;
+  style: HairStyle;
+  build: Build;
+  beard?: boolean;
+  glasses?: boolean;
+  /** Headband colour. */
+  headband?: string;
+  /** A white skirt over the shorts. */
+  skirt?: boolean;
+}
+
+const LEAN: Build = { shoulders: 0.97, waist: 0.95, hips: 0.97, limbs: 0.94 };
+const SOLID: Build = { shoulders: 1.08, waist: 1.25, hips: 1.14, limbs: 1.1 };
+const STRONG: Build = { shoulders: 1.1, waist: 1.03, hips: 1, limbs: 1.08 };
+const SLIGHT: Build = { shoulders: 0.85, waist: 0.84, hips: 1.02, limbs: 0.86 };
+const CURVY: Build = { shoulders: 0.92, waist: 1, hips: 1.17, limbs: 0.98 };
+
+/** The two people playing: local players 1 and 2, or both ends of an online match. */
+const PLAYERS: readonly [Look, Look] = [
+  { skin: '#b87a50', hair: '#1d1512', style: 'curly', build: LEAN },
+  { skin: '#f0c4a0', hair: '#a8482a', style: 'ponytail', build: SLIGHT, headband: '#ffffff' },
+];
+
+/** Ladder opponents (by their short name) and the drill feeder are always the same person. */
+const CAST: Readonly<Record<string, Look>> = {
+  NEWBIE: { skin: '#f3cdb0', hair: '#d9a441', style: 'short', build: SOLID, headband: '#e8202f' },
+  LOBBER: { skin: '#e9bd9a', hair: '#c9c6c2', style: 'bob', build: CURVY, glasses: true },
+  BOASTER: { skin: '#8a5636', hair: '#17110f', style: 'crop', build: STRONG, beard: true },
+  RETRIEVER: { skin: '#a9714a', hair: '#1a1416', style: 'ponytail', build: SLIGHT, skirt: true },
+  'SHOT-MAKER': { skin: '#5f3b28', hair: '#120d0c', style: 'afro', build: SLIGHT, headband: '#ffd23a' },
+  GRINDER: { skin: '#efc3a2', hair: '#7a3b20', style: 'bald', build: SOLID, beard: true },
+  CAPTAIN: { skin: '#c68c5e', hair: '#8f8b88', style: 'short', build: LEAN, beard: true, glasses: true },
+  CHAMPION: { skin: '#6f4630', hair: '#140f0e', style: 'bun', build: STRONG, skirt: true },
+  FEEDER: { skin: '#a86b45', hair: '#5d5957', style: 'crop', build: SOLID, glasses: true },
+};
+
+/** Club members who turn up for a one-off match. Even and odd places never meet themselves. */
+export const MEMBERS: readonly Look[] = [
+  { skin: '#5a3826', hair: '#15100e', style: 'crop', build: LEAN },
+  { skin: '#efc6a6', hair: '#e0b65c', style: 'ponytail', build: SLIGHT, skirt: true },
+  { skin: '#e2ab7c', hair: '#19151a', style: 'bob', build: LEAN },
+  { skin: '#f2cbb0', hair: '#b5532c', style: 'curly', build: STRONG, beard: true },
+  { skin: '#7d4e33', hair: '#1a1210', style: 'bun', build: CURVY },
+  { skin: '#c98f62', hair: '#241914', style: 'short', build: SOLID, glasses: true },
+  { skin: '#93603f', hair: '#1c1412', style: 'afro', build: LEAN, headband: '#35e0ff' },
+  { skin: '#ebbf9d', hair: '#8f8a86', style: 'bald', build: LEAN, glasses: true },
+];
+
+let visit = Math.floor(Math.random() * MEMBERS.length);
+
+/** A new match: different members turn up to play the CPU's part. */
+export function newOpponents(): void {
+  visit++;
+}
+
+/** What this player looks like. Online, both ends see the same two people whatever they're labelled. */
+export function lookFor(name: string, id: number): Look {
+  if (Object.hasOwn(CAST, name)) return CAST[name];
+  if (name === 'CPU') return MEMBERS[(visit * 2 + id) % MEMBERS.length];
+  return PLAYERS[id % 2];
+}

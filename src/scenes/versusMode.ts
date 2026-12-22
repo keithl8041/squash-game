@@ -1,5 +1,5 @@
 import { roundRect, text } from '../engine/draw';
-import { VIEW_H, VIEW_W } from '../engine/view';
+import { VIEW_W } from '../engine/view';
 import { keyLabel, keysLabel } from '../game/controls';
 import type { Player } from '../game/player';
 import type { RallyResult } from '../game/referee';
@@ -11,6 +11,8 @@ import { drawBanner, drawHud, type Banner } from '../render/hud';
 import { GameOverScene } from './gameOver';
 import type { MatchMode, ModeHost } from './matchMode';
 
+/** Middle of the call banner ("NOT UP"), px from the top. */
+const BANNER_Y = 74;
 const HITSTOP = 0.045;
 const HITSTOP_MIN_SPEED = 13;
 /** Point replay: the last this-many seconds, at this speed. */
@@ -151,9 +153,11 @@ export class VersusMode implements MatchMode {
     drawHud(ctx, sim.players, sim.match, sim.ballType, sim.warmth);
     if (sim.state === 'serve') this.drawServePrompt(ctx, time);
     if (this.banner) {
-      drawBanner(ctx, this.banner, VIEW_H * 0.42);
+      // Up on the front wall, between the scores, clear of the players.
+      drawBanner(ctx, this.banner, BANNER_Y);
       if (!this.host.online && sim.state === 'point' && !sim.matchOver && !this.replayed) {
-        text(ctx, 'R / Back: replay', VIEW_W / 2, VIEW_H * 0.42 + 62, { size: 14, color: '#dfe4f2', shadow: true, weight: '600' });
+        roundRect(ctx, VIEW_W / 2 - 75, BANNER_Y + 50, 150, 24, 8, 'rgba(10,14,26,0.78)');
+        text(ctx, 'R / Back: replay', VIEW_W / 2, BANNER_Y + 62, { size: 14, color: '#dfe4f2', shadow: true, weight: '600' });
       }
     }
   }

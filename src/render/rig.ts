@@ -3,6 +3,8 @@ import { ellipse, poly, type Pt } from '../engine/draw';
 import { clamp, lerp } from '../engine/math';
 import { PLAYER, strideFor, type ShotAnim } from '../game/player';
 import { RALLY_SHOTS, SERVES, type ShotKind } from '../game/shots';
+import { Head } from './head';
+import { MEMBERS, type Look } from './looks';
 import { RACQUETS, drawRacquet, type Racquet } from './racquet';
 import { closedSpline, limb } from './shape';
 import { CLIPS, atHeight, backhandPose, clipEnd, clipPose, clipStart } from './clips';
@@ -660,9 +662,8 @@ export function mirrorSkeleton(k: Skeleton): Skeleton {
 export interface RigColors {
   shirt: string;
   shorts?: string;
-  skin?: string;
-  hair?: string;
   shoes?: string;
+  look?: Look;
   racquet?: Racquet;
 }
 
@@ -674,6 +675,7 @@ const SOCK = [0.046, 0.042, 0.04];
 const UPPER_ARM = [0.05, 0.05, 0.046, 0.041, 0.038];
 const SLEEVE = [0.063, 0.063, 0.06];
 const FOREARM = [0.038, 0.042, 0.037, 0.031, 0.027];
+const SOLE = '#fbfbf8';
 const SHOE = [0.042, 0.044, 0.046, 0.04];
 /** The trunk as ellipses: [half width, half depth] (m). */
 const TRUNK = { hem: [0.155, 0.115], waist: [0.138, 0.1], ribs: [0.172, 0.12], shoulder: [0.215, 0.085], neck: [0.085, 0.065] } as const;
@@ -701,19 +703,20 @@ export function drawRig(ctx: CanvasRenderingContext2D, cam: Camera, inp: RigInpu
     const w = W(v);
     return cam.project(w[0], w[1], w[2]);
   };
-  const skin = colors.skin ?? '#f1c9a5';
+  const look = colors.look ?? MEMBERS[0];
+  const { skin, build } = look;
   const shorts = colors.shorts ?? '#23262f';
-  const hair = colors.hair ?? '#3b2a1e';
-  const shoes = colors.shoes ?? '#f4f4f4';
 
   const items: DrawItem[] = [];
   const racquet = colors.racquet ?? RACQUETS[0];
+  // Shoes in the racquet's loud colour, on a white sole, so they stand out from the socks.
+  const shoes = colors.shoes ?? (racquet.accent === '#ffffff' ? racquet.frame : racquet.accent);
   /** A shaped piece of limb from a to b, or just the part of it between fractions `from` and `to`. */
   const part = (a: V3, b: V3, radii: readonly number[], color: string, from = 0, to = 1, over = 0) => {
     const mid = P(lerp3(a, b, 0.5)).depth;
     const pa = P(lerp3(a, b, from));
     const pb = P(lerp3(a, b, to));
-    const px = radii.map((r, i) => Math.max(1, r * lerp(pa.scale, pb.scale, i / (radii.length - 1))));
+    const px = radii.map((r, i) => Math.max(1, r * build.limbs * lerp(pa.scale, pb.scale, i / (radii.length - 1))));
     items.push({ depth: mid - over, draw: () => poly(ctx, limb(pa, pb, px), color) });
   };
   /** A flat stripe round a limb (sock band, wristband). */
@@ -735,10 +738,10 @@ export function drawRig(ctx: CanvasRenderingContext2D, cam: Camera, inp: RigInpu
   const legs: [V3, V3, V3, V3, V3][] = [[sk.hipL, sk.kneeL, sk.footL, sk.toeL, sk.heelL], [sk.hipR, sk.kneeR, sk.footR, sk.toeR, sk.heelR]];
   for (const [hip, knee, foot, toe, heel] of legs) {
     part(hip, knee, THIGH, skin);
-    part(hip, knee, SHORTS, shorts, 0, 0.62, 0.002);
+    part(hip, knee, SHORTS, shorts, 0, look.skirt ? 0.45 : 0.62, 0.002);
     part(knee, foot, CALF, skin);
-    part(knee, foot, SOCK, shoes, 0.7, 1, 0.002);
-    band(knee, foot, 0.68, 0.76, 0.045, colors.shirt);
+    part(knee, foot, SOCK, '#f6f6f3', 0.7, 0.94, 0.002);
+    band(knee, foot, 0.68, 0.76, 0.045 * build.limbs, colors.shirt);
     if (toe[1] < 0.06) {
       // A foot on the floor gets a contact shadow under it.
       const ps = P([(toe[0] + heel[0]) / 2, 0, (toe[2] + heel[2]) / 2]);
@@ -749,14 +752,27 @@ export function drawRig(ctx: CanvasRenderingContext2D, cam: Camera, inp: RigInpu
     const depth = Math.min(pt.depth, ph.depth) - 0.01;
     const px = SHOE.map((r) => Math.max(1, (r * (pt.scale + ph.scale)) / 2));
     // Sole first, a touch lower, then the upper.
-    const drop = 0.018 * pt.scale;
+    const drop = 0.024 * pt.scale;
     items.push({
       depth,
       draw: () => {
-        poly(ctx, limb({ x: ph.x, y: ph.y + drop }, { x: pt.x, y: pt.y + drop }, px), racquet.accent === '#ffffff' ? racquet.frame : racquet.accent);
+        poly(ctx, limb({ x: ph.x, y: ph.y + drop }, { x: pt.x, y: pt.y + drop }, px), SOLE);
         poly(ctx, limb(ph, pt, px), shoes);
       },
     });
+  }
+
+  // A skirt over the shorts, hanging from the hips and spreading with the legs.
+  if (look.skirt) {
+    const c = P(sk.pelvis);
+    const [a, b] = [P(lerp3(sk.hipL, sk.kneeL, 0.66)), P(lerp3(sk.hipR, sk.kneeR, 0.66))].sort((p, q) => p.x - q.x);
+    const [top, spread] = [0.14 * build.hips * c.scale, 0.1 * c.scale];
+    // The hem goes round both thighs, and drops straight from the seat when seen side-on.
+    const x0 = Math.min(a.x - spread, c.x - top * 1.1);
+    const x1 = Math.max(b.x + spread, c.x + top * 1.1);
+    const y = Math.max((a.y + b.y) / 2, c.y + 0.16 * c.scale);
+    const pts = [{ x: c.x - top, y: c.y - 0.05 * c.scale }, { x: c.x + top, y: c.y - 0.05 * c.scale }, { x: x1, y }, { x: (x0 + x1) / 2, y: y + 0.035 * c.scale }, { x: x0, y }];
+    items.push({ depth: Math.min(c.depth, a.depth, b.depth) - 0.01, draw: () => poly(ctx, pts, '#f1f1ee') });
   }
 
   // Trunk: a solid with width and depth, outlined as seen from the camera, so it keeps its bulk side-on.
@@ -773,6 +789,7 @@ export function drawRig(ctx: CanvasRenderingContext2D, cam: Camera, inp: RigInpu
       [add(sk.chest, mul(up, -0.02)), right, TRUNK.shoulder],
       [add(sk.chest, mul(up, 0.06)), right, TRUNK.neck],
     ];
+    const girth = [build.hips, build.waist, (build.shoulders + build.waist) / 2, build.shoulders, 1];
     const lefts: Pt[] = [];
     const rights: Pt[] = [];
     const spine = levels.map(([c]) => P(c));
@@ -786,7 +803,7 @@ export function drawRig(ctx: CanvasRenderingContext2D, cam: Camera, inp: RigInpu
       const across = P(add(c, mul(rt, w)));
       const deep = P(add(c, mul(cross(rt, up), d)));
       // How wide an ellipse with these two axes looks across the spine.
-      const half = Math.hypot((across.x - o.x) * nx + (across.y - o.y) * ny, (deep.x - o.x) * nx + (deep.y - o.y) * ny);
+      const half = girth[i] * Math.hypot((across.x - o.x) * nx + (across.y - o.y) * ny, (deep.x - o.x) * nx + (deep.y - o.y) * ny);
       lefts.push({ x: o.x - nx * half, y: o.y - ny * half });
       rights.push({ x: o.x + nx * half, y: o.y + ny * half });
     });
@@ -813,24 +830,13 @@ export function drawRig(ctx: CanvasRenderingContext2D, cam: Camera, inp: RigInpu
   band(sk.elbowR, sk.handR, 0.66, 0.84, 0.036, racquet.grip[0]);
   blob(sk.handL, 0.04, skin);
 
-  // Head: hair on the side facing away from the face.
+  // Head, with a face that turns with it, and any hair tied back behind.
   {
-    const ph = P(sk.head);
-    const hairOff = P(add(sk.head, add(mul(sk.headFwd, -0.03), [0, 0.02, 0])));
-    const faceAway = W(add(sk.head, sk.headFwd))[2] < W(sk.head)[2];
-    items.push({
-      depth: ph.depth,
-      draw: () => {
-        const r = 0.12 * ph.scale;
-        if (faceAway) {
-          ellipse(ctx, ph.x, ph.y, r, r, skin);
-          ellipse(ctx, hairOff.x, hairOff.y, r * 0.98, r * 0.98, hair);
-        } else {
-          ellipse(ctx, hairOff.x, hairOff.y, r * 1.02, r * 1.02, hair);
-          ellipse(ctx, ph.x, ph.y, r * 0.95, r * 0.95, skin);
-        }
-      },
-    });
+    const head = new Head(P, sk.head, sk.headFwd, look);
+    items.push({ depth: P(sk.head).depth, draw: () => head.draw(ctx) });
+    const pace = Math.min(1, inp.speed / 4);
+    const tail = head.tail(Math.sin(inp.runPhase) * pace, pace);
+    if (tail) items.push({ depth: tail.depth, draw: () => tail.draw(ctx) });
   }
 
   // Racquet in its real 3D plane (shows an open or closed face), the hand wrapped round the grip.

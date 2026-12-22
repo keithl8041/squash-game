@@ -1,3 +1,4 @@
+import { lookFor } from './looks';
 import { racquetFor } from './racquet';
 import type { Camera } from '../engine/camera';
 import { ellipse, line, text } from '../engine/draw';
@@ -156,7 +157,7 @@ export function drawPlayer(ctx: CanvasRenderingContext2D, cam: Camera, v: Player
     ellipse(ctx, feet.x, feet.y, 0.5 * s, 0.5 * s * FLOOR_SQUASH, undefined, `rgba(120,255,170,${glow})`, 3);
   }
 
-  drawRig(ctx, cam, rigInputFor(p, v.contact ?? null, x, z, time), { shirt: p.color, racquet: racquetFor(p.name, p.id) });
+  drawRig(ctx, cam, rigInputFor(p, v.contact ?? null, x, z, time), { shirt: p.color, racquet: racquetFor(p.name, p.id), look: lookFor(p.name, p.id) });
 
   const head = labelAnchor(cam, x, z);
   text(ctx, v.label, head.x, head.y, { size: Math.max(12, 0.16 * s), color: p.color, shadow: true });

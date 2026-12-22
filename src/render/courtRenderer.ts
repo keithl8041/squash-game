@@ -5,11 +5,7 @@ import { COURT, T_POS, T_RADIUS } from '../game/court';
 const LINE_RED = '#c8102e';
 const LINE_W = 0.05;
 
-/**
- * The tin wears Dulwich Squash Club colours (an in-joke for the home club).
- * Local play only: production deploys build with `VITE_TIN=plain` (a plain red tin).
- */
-const CLUB_TIN = import.meta.env.VITE_TIN !== 'plain';
+/** The tin wears the colours of the home club, Burbage Squash Club. */
 const TIN_PLUM = '#54264f';
 const TIN_YELLOW = '#ffc407';
 /** Optional logo for the tin: drop a PNG/SVG named tin-logo.* next to this file. */
@@ -132,11 +128,6 @@ function floorLine(ctx: CanvasRenderingContext2D, cam: Camera, x1: number, z1: n
 function drawTin(ctx: CanvasRenderingContext2D, cam: Camera): void {
   const { width: W, tin } = COURT;
   const P = (x: number, y: number): Pt => cam.project(x, y, 0.001);
-  if (!CLUB_TIN) {
-    poly(ctx, [P(0, 0), P(W, 0), P(W, tin), P(0, tin)], '#9e2a24');
-    wallLine(ctx, cam, tin, '#6d1612');
-    return;
-  }
   poly(ctx, [P(0, 0), P(W, 0), P(W, tin), P(0, tin)], TIN_PLUM);
   // Yellow trim just under the red tin line.
   const trim = tin - LINE_W / 2;
@@ -148,7 +139,7 @@ function drawTin(ctx: CanvasRenderingContext2D, cam: Camera): void {
   const y0 = (tin - 0.035 - markH) / 2;
   for (const cx of [W * 0.25, W * 0.75]) {
     const logo = tinLogo?.complete && tinLogo.naturalWidth > 0 ? tinLogo : null;
-    const markW = logo ? (markH * logo.naturalWidth) / logo.naturalHeight : 1.5;
+    const markW = logo ? (markH * logo.naturalWidth) / logo.naturalHeight : 2.55;
     const o = P(cx - markW / 2, y0 + markH);
     const ex = P(cx + markW / 2, y0 + markH);
     const ey = P(cx - markW / 2, y0);
@@ -158,15 +149,15 @@ function drawTin(ctx: CanvasRenderingContext2D, cam: Camera): void {
     if (logo) {
       ctx.drawImage(logo, 0, 0, 1, 1);
     } else {
-      ctx.scale(1 / 100, 1 / 16);
+      ctx.scale(1 / 170, 1 / 16);
       ctx.fillStyle = '#ffffff';
       ctx.font = 'bold 13px "Source Sans Pro", system-ui, sans-serif';
       ctx.textBaseline = 'middle';
       ctx.textAlign = 'right';
-      ctx.fillText('DULWICH', 47, 8.5);
+      ctx.fillText('BURBAGE', 70, 8.5);
       ctx.fillStyle = TIN_YELLOW;
       ctx.textAlign = 'left';
-      ctx.fillText('SQUASH', 53, 8.5);
+      ctx.fillText('SQUASH CLUB', 76, 8.5);
     }
     ctx.restore();
   }

@@ -9,8 +9,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.worker.json",
-    "deploy": "npm run build:plain && npx wrangler deploy",
-    "build:plain": "npm run typecheck && vite build --mode plain",
+    "deploy": "npm run build && npx wrangler deploy",
     "dev:worker": "npm run build && npx wrangler dev"
   },
   "devDependencies": {

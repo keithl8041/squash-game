@@ -8,6 +8,7 @@ import { drawBackGlass, drawCourt } from '../render/courtRenderer';
 import { predictContact } from '../render/contact';
 import { drawBall, drawPlayer, drawShadows, hidesBall } from '../render/entityRenderer';
 import { Clubhouse } from '../render/clubhouse';
+import { newOpponents } from '../render/looks';
 import { CourtWear } from '../render/wear';
 import { PLAYER_COLORS } from './scene';
 
@@ -42,6 +43,7 @@ export class DemoMatch {
     const rng = mulberry32((this.seed + this.count * 7919) >>> 0);
     const type = BALL_TYPES[2 + (this.count % 2)];
     this.count++;
+    newOpponents();
     this.sim = new MatchSim(type, ['CPU', 'CPU'], PLAYER_COLORS, [type.cpu.aimError, type.cpu.aimError], rng);
     this.cpus = [new CpuControl(this.sim, 0, type.cpu, rng), new CpuControl(this.sim, 1, type.cpu, rng)];
     this.over = 0;

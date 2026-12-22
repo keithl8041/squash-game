@@ -17,10 +17,8 @@ The site is one Cloudflare Worker: it serves the game's files and runs online ro
 
 ```bash
 npx wrangler login       # once: opens Cloudflare in the browser
-npm run deploy           # builds (plain red tin), then deploys the "back-to-the-t" Worker
+npm run deploy           # builds, then deploys the "back-to-the-t" Worker
 ```
-
-The club-branded tin is for local play only (`npm run dev` / `npm run build`); deploys always use the plain one.
 
 The first deploy creates the Worker and prints its link, `https://back-to-the-t.<your-subdomain>.workers.dev`. No domain needed: Cloudflare gives every account a free `workers.dev` subdomain, and a custom domain can be added later in the dashboard. Durable Objects (SQLite-backed) work on the free plan. Or deploy on every push to `main` with the GitHub Action in `.github/workflows/deploy.yml`: add repository secrets `CLOUDFLARE_API_TOKEN` (a token with *Workers Scripts: Edit*) and `CLOUDFLARE_ACCOUNT_ID`.
 

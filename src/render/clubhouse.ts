@@ -4,6 +4,8 @@ import { makeLayer, type Layer } from '../engine/layer';
 import { clamp, lerp } from '../engine/math';
 import { VIEW_H, VIEW_W } from '../engine/view';
 import { COURT } from '../game/court';
+import { MEMBERS } from './looks';
+import { RACQUETS } from './racquet';
 import { SWING_TIMELINE, drawRig } from './rig';
 
 /**
@@ -414,7 +416,7 @@ export class Clubhouse {
       : { x: lerp(wallX, to.x, k), y: k < 0.6 ? 2.2 * (1 - (k / 0.6) ** 2) : 0.8 * Math.sin(((k - 0.6) / 0.4) * (Math.PI / 2)), z: lerp(C2.z0, to.z, k) };
 
     players.sort((a, b) => a.inp.z - b.inp.z);
-    for (const p of players) drawRig(ctx, this.cam, p.inp, { shirt: p.who ? '#4f7a58' : '#a08a4a', skin: SKIN[p.who ? 3 : 0], shorts: '#2b2e3a' });
+    for (const p of players) drawRig(ctx, this.cam, p.inp, { shirt: p.who ? '#4f7a58' : '#a08a4a', look: MEMBERS[p.who ? 4 : 3], racquet: RACQUETS[p.who ? 3 : 4], shorts: '#2b2e3a' });
     const b = this.cam.project(ball.x, ball.y, ball.z);
     ellipse(ctx, b.x, b.y, 1.8, 1.8, '#15161c');
     // A sheen across the glass.

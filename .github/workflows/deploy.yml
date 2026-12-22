@@ -21,8 +21,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
-      # Production keeps the club branding off the tin.
-      - run: npm run build:plain
+      - run: npm run build
       - uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}

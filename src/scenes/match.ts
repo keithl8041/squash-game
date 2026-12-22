@@ -18,6 +18,7 @@ import type { OnlineSession } from '../net/session';
 import type { RoomConnection } from '../net/socket';
 import { drawBackGlass, drawBackdrop, drawCourt } from '../render/courtRenderer';
 import { Clubhouse } from '../render/clubhouse';
+import { newOpponents } from '../render/looks';
 import { CourtWear } from '../render/wear';
 import { Effects } from '../render/effects';
 import { predictContact } from '../render/contact';
@@ -62,6 +63,7 @@ function setUp(app: App, rng: SeededRng): Setup {
   const skill = rung ? rungSkill(rung) : ballType.cpu;
   const solo = s.mode === 'drills' || s.mode === 'tutorial';
   const names: [string, string] = ['PLAYER 1', solo ? 'FEEDER' : s.mode === '2p' ? 'PLAYER 2' : rung ? rung.short : 'CPU'];
+  newOpponents();
   const o = app.options;
   const match = new Match(o.gamesToWin, o.scoring);
   const sim = new MatchSim(ballType, names, PLAYER_COLORS, [1, s.mode === '2p' || solo ? 1 : skill.aimError], rng, match);

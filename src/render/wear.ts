@@ -29,6 +29,10 @@ const SEED_MARKS = 140;
 const SWEAT_LIFE = 50;
 const SWEAT_FADE = 15;
 const MAX_SWEAT = 10;
+const SWEAT_POINTS = 16;
+
+/** Keeps a floor coordinate inside the walls. */
+const within = (v: number, max: number) => Math.min(max, Math.max(0, v));
 
 export type Wall = 'front' | 'left' | 'right';
 
@@ -202,12 +206,12 @@ export class CourtWear {
           const r = pass === 0 ? b.r : b.r * 0.45;
           const cx = s.x + s.dx * b.u - s.dz * b.v + (pass === 1 ? -0.03 : 0);
           const cz = s.z + s.dz * b.u + s.dx * b.v + (pass === 1 ? -0.03 : 0);
-          for (let i = 0; i < 10; i++) {
-            const a = (i / 10) * Math.PI * 2;
-            // Stretched along the slide.
+          for (let i = 0; i < SWEAT_POINTS; i++) {
+            const a = (i / SWEAT_POINTS) * Math.PI * 2;
+            // Stretched along the slide, and stopping where the floor meets a wall.
             const u = Math.cos(a) * r * 1.4;
             const v = Math.sin(a) * r;
-            const p = this.cam.project(cx + s.dx * u - s.dz * v, 0.002, cz + s.dz * u + s.dx * v);
+            const p = this.cam.project(within(cx + s.dx * u - s.dz * v, COURT.width), 0.002, within(cz + s.dz * u + s.dx * v, COURT.length));
             if (i === 0) ctx.moveTo(p.x, p.y);
             else ctx.lineTo(p.x, p.y);
           }
