@@ -10,7 +10,9 @@ import type { BallType } from '../game/ballTypes';
 import { T_POS, distToT } from '../game/court';
 import { PLAYER, type Player } from '../game/player';
 
-const BALL_VIS_RADIUS = 0.055;
+const BALL_VIS_RADIUS = 0.038;
+/** Never smaller than this on screen (px), so it can be followed at the front wall. */
+const BALL_MIN_PX = 3;
 const FLOOR_SQUASH = 0.5;
 
 export interface PlayerView {
@@ -50,7 +52,7 @@ export function drawShadows(ctx: CanvasRenderingContext2D, cam: Camera, players:
   const b = ballPos(ball, alpha);
   const s = cam.project(b.x, 0, b.z);
   const k = Math.max(0.45, 1 - b.y / 4);
-  const r = Math.max(3, BALL_VIS_RADIUS * 1.2 * s.scale) * k;
+  const r = Math.max(BALL_MIN_PX, BALL_VIS_RADIUS * 1.2 * s.scale) * k;
   ellipse(ctx, s.x, s.y, r, r * FLOOR_SQUASH * 1.4, `rgba(20,12,5,${0.25 + 0.35 * k})`);
   ctx.restore();
 }
@@ -172,13 +174,13 @@ export function drawPlayer(ctx: CanvasRenderingContext2D, cam: Camera, v: Player
 export function drawBall(ctx: CanvasRenderingContext2D, cam: Camera, ball: Ball, type: BallType, alpha: number, ghost: boolean): void {
   const b = ballPos(ball, alpha);
   const p = cam.project(b.x, b.y, b.z);
-  const r = Math.max(4, BALL_VIS_RADIUS * p.scale);
+  const r = Math.max(BALL_MIN_PX, BALL_VIS_RADIUS * p.scale);
   if (ghost) {
-    ellipse(ctx, p.x, p.y, r + 2, r + 2, undefined, 'rgba(255,255,255,0.55)', 1.5);
+    ellipse(ctx, p.x, p.y, r + 1, r + 1, undefined, 'rgba(255,255,255,0.6)', 1);
     return;
   }
-  ellipse(ctx, p.x, p.y, r, r, '#151515', 'rgba(255,255,255,0.35)', 1);
-  const dr = Math.max(1.4, r * 0.32);
+  ellipse(ctx, p.x, p.y, r, r, '#151515');
+  const dr = Math.max(0.8, r * 0.3);
   if (type.dots === 2) {
     ellipse(ctx, p.x - dr * 1.1, p.y - r * 0.2, dr, dr, type.dotColor);
     ellipse(ctx, p.x + dr * 1.1, p.y - r * 0.2, dr, dr, type.dotColor);
@@ -195,7 +197,7 @@ export function drawTrail(ctx: CanvasRenderingContext2D, cam: Camera, trail: { x
     const a = cam.project(trail[i - 1].x, trail[i - 1].y, trail[i - 1].z);
     const b = cam.project(trail[i].x, trail[i].y, trail[i].z);
     const t = i / trail.length;
-    line(ctx, a, b, `rgba(255,255,255,${0.35 * t})`, Math.max(1, 0.06 * b.scale * t));
+    line(ctx, a, b, `rgba(255,255,255,${0.35 * t})`, Math.max(1, BALL_VIS_RADIUS * 1.2 * b.scale * t));
   }
   ctx.restore();
 }
