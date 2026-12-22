@@ -2,7 +2,7 @@ import { COURT } from './court';
 import type { BallEvent } from './ball';
 import type { Decision } from './interference';
 
-export type Call = 'TIN' | 'DOWN' | 'OUT' | 'NOT UP' | 'FAULT' | 'NICK' | Decision;
+export type Call = 'TIN' | 'DOWN' | 'OUT' | 'NOT UP' | 'FAULT' | 'FOOT FAULT' | 'NICK' | Decision;
 
 export interface RallyResult {
   winner: number;
@@ -81,6 +81,11 @@ export class Referee {
       }
     }
     return null;
+  }
+
+  /** Served from outside the service box. */
+  footFault(serverId: number): RallyResult {
+    return this.end(serverId, 'FOOT FAULT');
   }
 
   /** The striker was obstructed: the referee's decision ends the rally. */

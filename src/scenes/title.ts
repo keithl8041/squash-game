@@ -1,5 +1,5 @@
 import { Camera } from '../engine/camera';
-import { text } from '../engine/draw';
+import { roundRect, text } from '../engine/draw';
 import { VIEW_H, VIEW_W } from '../engine/view';
 import { DemoMatch } from './demo';
 import { CONFIRM_KEYS, type App, type Scene } from './scene';
@@ -42,13 +42,13 @@ export class TitleScene implements Scene {
 
   render(ctx: CanvasRenderingContext2D, alpha = 1): void {
     this.demo.render(ctx, alpha);
-    // Dimmed enough to read the title over the rally.
-    ctx.fillStyle = 'rgba(8,11,22,0.5)';
+    // The title itself is painted on the front wall (see the demo). Dimmed a little, to read the rest over the rally.
+    ctx.fillStyle = 'rgba(8,11,22,0.22)';
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
-    text(ctx, 'BACK TO THE T', VIEW_W / 2, 250, { size: 84, weight: '900', shadow: true });
-    text(ctx, 'arcade squash', VIEW_W / 2, 318, { size: 26, weight: '600', color: '#5be49b' });
     const a = 0.55 + 0.45 * Math.sin(this.time * 4);
-    text(ctx, 'Press ENTER to play', VIEW_W / 2, 470, { size: 24, alpha: a });
+    roundRect(ctx, VIEW_W / 2 - 160, 574, 320, 52, 12, 'rgba(10,14,26,0.78)');
+    text(ctx, 'Press ENTER to play', VIEW_W / 2, 600, { size: 24, alpha: a });
+    roundRect(ctx, VIEW_W / 2 - 230, 664, 460, 32, 10, 'rgba(10,14,26,0.78)');
     text(ctx, `T — tutorial  ·  O — settings  ·  L — pose lab  ·  M — sound ${this.app.sound.muted ? 'off' : 'on'}`, VIEW_W / 2, 680, { size: 13, color: '#9aa4bf', weight: '600' });
   }
 }

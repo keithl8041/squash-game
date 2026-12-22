@@ -1,18 +1,23 @@
+import type { Camera } from '../engine/camera';
 import { roundRect, text } from '../engine/draw';
 import { VIEW_W } from '../engine/view';
 import { keyLabel, keysLabel } from '../game/controls';
+import { COURT, inServiceBox } from '../game/court';
 import type { Player } from '../game/player';
 import type { RallyResult } from '../game/referee';
 import { RallyRecorder } from '../game/replay';
-import { SHOT_LABEL } from '../game/shots';
+import { SHOT_LABEL, isServe, type ServeKind } from '../game/shots';
 import type { SimEvent } from '../game/sim';
 import { MatchStats } from '../game/stats';
+import { drawServeBox, drawServeMeter, drawServeTarget, serveVerdict } from '../render/serveGuide';
 import { drawBanner, drawHud, type Banner } from '../render/hud';
 import { GameOverScene } from './gameOver';
 import type { MatchMode, ModeHost } from './matchMode';
 
 /** Middle of the call banner ("NOT UP"), px from the top. */
 const BANNER_Y = 74;
+/** How long the result of your serve stays up (s). */
+const SERVED_SHOWN = 2.6;
 const HITSTOP = 0.045;
 const HITSTOP_MIN_SPEED = 13;
 /** Point replay: the last this-many seconds, at this speed. */
@@ -31,6 +36,7 @@ const CALL_TEXT: Record<RallyResult['call'], string> = {
   OUT: 'OUT!',
   'NOT UP': 'NOT UP',
   FAULT: 'FAULT',
+  'FOOT FAULT': 'FOOT FAULT',
   NICK: 'NICK!',
   LET: 'LET',
   STROKE: 'STROKE',
@@ -42,6 +48,8 @@ export class VersusMode implements MatchMode {
   readonly courtTop = 24;
   readonly hideHeldBall = false;
   private banner: Banner | null = null;
+  /** The serve a player here just hit: how it was timed and where it landed, shown for a moment. */
+  private served: { kind: ServeKind; t: number; miss: number; right: boolean; assist: number; age: number; landed: { x: number; z: number } | null } | null = null;
   private stats = new MatchStats();
   private recorder = new RallyRecorder();
   private stepEvents: SimEvent[] = [];
@@ -59,6 +67,7 @@ export class VersusMode implements MatchMode {
 
   update(dt: number): void {
     if (this.banner) this.banner.age += dt;
+    if (this.served && (this.served.age += dt) > SERVED_SHOWN) this.served = null;
     const { sim, app } = this.host;
     if (!this.host.online && sim.state === 'point' && !sim.matchOver && !this.replayed && app.input.wasPressed(...REPLAY_KEYS)) {
       const clip = this.recorder.tail(REPLAY_SECONDS);
@@ -79,11 +88,27 @@ export class VersusMode implements MatchMode {
     switch (ev.type) {
       case 'strike': {
         const p = sim.players[ev.player];
-        const label = ev.volley ? `VOLLEY ${SHOT_LABEL[ev.kind]}` : SHOT_LABEL[ev.kind];
-        effects.float(ev.x, ev.y + 0.5, ev.z, ev.quality >= 0.95 ? label : `${label}…`, p.color, 18, 0.8);
+        if (ev.miss !== undefined) {
+          if (this.host.controllers[ev.player].kind === 'human' && isServe(ev.kind)) {
+            this.served = { kind: ev.kind, t: ev.tossT ?? 0, miss: ev.miss, right: sim.referee.serveToLeft === true, assist: p.assist, age: 0, landed: null };
+          } else {
+            // To the court side of the server, clear of their own labels.
+            effects.float(ev.x + (p.x > COURT.width / 2 ? -0.9 : 0.9), ev.y + 0.2, ev.z, SHOT_LABEL[ev.kind], p.color, 18, 0.9);
+          }
+        } else {
+          const label = ev.volley ? `VOLLEY ${SHOT_LABEL[ev.kind]}` : SHOT_LABEL[ev.kind];
+          effects.float(ev.x, ev.y + 0.5, ev.z, ev.quality >= 0.95 ? label : `${label}…`, p.color, 18, 0.8);
+        }
         if (ev.speed > HITSTOP_MIN_SPEED) this.host.hitstop(HITSTOP);
         break;
       }
+      case 'ball':
+        if (this.served && !this.served.landed && ev.e.surface === 'floor') this.served.landed = { x: ev.e.x, z: ev.e.z };
+        break;
+      case 'toss':
+        this.served = null;
+        if (ev.dropped) effects.float(sim.ball.x, 1.4, sim.ball.z, 'THROW IT AGAIN', '#dfe4f2', 16, 0.9);
+        break;
       case 'rallyEnd': {
         const winner = sim.players[ev.result.winner];
         const call = CALL_TEXT[ev.result.call];
@@ -146,12 +171,24 @@ export class VersusMode implements MatchMode {
     return sim.players.find((p) => p.recovering && p.id === sim.lastStriker);
   }
 
-  drawFloor(): void {}
+  drawFloor(ctx: CanvasRenderingContext2D, cam: Camera): void {
+    const { sim, controllers } = this.host;
+    const s = this.served;
+    if (s) drawServeTarget(ctx, cam, s.kind, s.right, s.landed, serveVerdict(s.kind, s.miss).color);
+    else if (sim.state === 'serve' && controllers[sim.match.server].kind === 'human') {
+      const server = sim.players[sim.match.server];
+      const right = sim.match.box[server.id] === 'R';
+      drawServeBox(ctx, cam, server, right);
+      if (sim.toss !== null) drawServeTarget(ctx, cam, sim.tossKind, right, null, '#ffffff');
+    }
+  }
 
   drawHud(ctx: CanvasRenderingContext2D, time: number): void {
     const { sim } = this.host;
     drawHud(ctx, sim.players, sim.match, sim.ballType, sim.warmth);
     if (sim.state === 'serve') this.drawServePrompt(ctx, time);
+    const s = this.served;
+    if (s) drawServeMeter(ctx, this.host.cam, s.right, s.kind, s.t, s.assist, { miss: s.miss }, Math.min(1, (SERVED_SHOWN - s.age) / 0.3));
     if (this.banner) {
       // Up on the front wall, between the scores, clear of the players.
       drawBanner(ctx, this.banner, BANNER_Y);
@@ -166,16 +203,24 @@ export class VersusMode implements MatchMode {
     const { sim, controllers, app } = this.host;
     const server = sim.players[sim.match.server];
     const b = controllers[server.id].bindings?.();
-    if (!b || server.anim) return;
-    const a = 0.6 + 0.4 * Math.sin(time * 5);
+    if (!b) return;
+    const [hard, soft, down] = [keysLabel(b.hard), keysLabel(b.soft), keyLabel(b.down)];
+    const right = sim.match.box[server.id] === 'R';
+    const up = sim.toss !== null;
+    const out = !inServiceBox(server.x, server.z, right);
+    if (sim.toss !== null) drawServeMeter(ctx, this.host.cam, right, sim.tossKind, sim.toss, server.assist, null);
     const pad = b.pad >= 0 && app.input.padConnected(b.pad);
     // On a plate: the wall behind is white.
-    roundRect(ctx, VIEW_W / 2 - 270, 74, 540, pad ? 82 : 60, 10, 'rgba(10,14,26,0.78)');
-    text(ctx, `${server.name} to serve`, VIEW_W / 2, 92, { size: 18, color: server.color, shadow: true, alpha: a });
-    const opts = `${keysLabel(b.soft)} lob (safe)   ·   ${keysLabel(b.hard)} hard (risky)   ·   ${keyLabel(b.down)} + either: corner (tricky)`;
-    text(ctx, opts, VIEW_W / 2, 118, { size: 15, color: '#fff', shadow: true, weight: '600' });
-    if (pad) {
-      text(ctx, 'Gamepad:  Y/△ lob   ·   X/□ hard   ·   stick down + either: corner', VIEW_W / 2, 140, { size: 13, color: '#dfe4f2', shadow: true, weight: '600' });
-    }
+    const title = out ? 'Get back in the box, or it\'s a foot fault!' : up ? 'Tap again when the needle is in the GREEN' : `${server.name} to serve: tap to pick a serve`;
+    roundRect(ctx, VIEW_W / 2 - 290, 74, 580, up ? 38 : pad ? 104 : 82, 10, 'rgba(10,14,26,0.85)');
+    text(ctx, title, VIEW_W / 2, 93, { size: 18, color: out ? '#ff5d5d' : up ? '#46d98a' : '#ffffff', alpha: up || out ? 1 : 0.8 + 0.2 * Math.sin(time * 5) });
+    if (up) return;
+    const picks = [[soft, 'LOB', 'high and safe'], [hard, 'HARD', 'fast, can fault'], [`${down} + either`, 'CORNER', 'tricky, can fault']];
+    picks.forEach(([key, name, what], i) => {
+      const x = VIEW_W / 2 + (i - 1) * 185;
+      text(ctx, `${key}   ${name}`, x, 118, { size: 16, color: '#ffd23a', weight: '800' });
+      text(ctx, what, x, 140, { size: 13, color: '#dfe4f2', weight: '600' });
+    });
+    if (pad) text(ctx, 'Gamepad:  Y/△ lob   ·   X/□ hard   ·   stick down + either: corner', VIEW_W / 2, 163, { size: 13, color: '#9aa4bf', weight: '600' });
   }
 }

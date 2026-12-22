@@ -10,6 +10,7 @@ import type { App } from './scene';
 /** What the match scene shares with its mode. */
 export interface ModeHost {
   readonly app: App;
+  readonly cam: Camera;
   readonly sim: MatchSim;
   readonly controllers: readonly [Controller, Controller];
   readonly effects: Effects;

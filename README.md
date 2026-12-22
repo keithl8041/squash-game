@@ -61,13 +61,21 @@ Pressing a shot key **commits** the shot and starts your backswing, which your o
 
 **Disguise:** keep the shot key **held** and the swing waits for you to let go, so your opponent stares at the same backswing for longer. Let go to play it, and the direction you're holding then can still change the shot. Or, while holding, press the *other* shot key to switch to its shot at the last moment: show a drive, play a drop. Your opponent only ever sees the first backswing. Late changes cost a little accuracy, and a ball about to get past forces the swing anyway. The sharper CPUs (yellow, double yellow, the Shot-Maker and the Champion) fake drops on you too.
 
-**Serving:** the server picks one of three serves. Each shows its own preparation for a moment before the ball is struck, so the receiver can read it:
+**Serving** is two taps. The first picks the serve and throws the ball up. The second, with either button, hits it: tap when the needle on the meter is in the **green**.
 
-| Serve | Keys | What it does |
+| Serve | First tap | What it does |
 |---|---|---|
-| Lob | Soft | High and slow into the far back corner. Safe, but it gives the receiver time. |
-| Hard | Hard | Low and fast, just over the service line. It faults about 1 time in 20. |
-| Corner | Back + either | Into the far side wall by the back of the service box, so it dies low in the corner. Faults about 1 time in 30. |
+| Lob | Soft | High and slow into the back corner: the safe one. |
+| Hard | Hard | Low and fast, just over the service line. |
+| Corner | Back + either | Into the far side wall by the back of the service box, so it dies low in the corner. |
+
+- **Green, perfect:** it goes where you aimed, and rushes the receiver, so their return is much less accurate.
+- **Amber, a bit off:** still in, but no pressure on them.
+- **Red, badly off:** late hard and corner serves usually fault; otherwise it's an easy ball for them, or out.
+
+The easier the ball, the wider the green. If you don't hit it, the ball drops and you throw it again.
+
+While serving you can walk around, and shuffle a little once the ball is up (it stays where you threw it). Hit it with your feet outside the service box and it's a FOOT FAULT: the point goes to your opponent.
 
 As in real squash, a serve must hit the front wall above the service line and, unless it's volleyed, first bounce in the opposite back quarter. Otherwise it's a FAULT.
 

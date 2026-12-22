@@ -18,6 +18,7 @@ import type { OnlineSession } from '../net/session';
 import type { RoomConnection } from '../net/socket';
 import { drawBackGlass, drawBackdrop, drawCourt } from '../render/courtRenderer';
 import { Clubhouse } from '../render/clubhouse';
+import { drawWallTitle } from '../render/wallTitle';
 import { newOpponents } from '../render/looks';
 import { CourtWear } from '../render/wear';
 import { Effects } from '../render/effects';
@@ -125,13 +126,17 @@ function onlineSetup(app: App, link: OnlineLink): Setup {
 }
 
 /** Steps the sim, draws the court and handles pause; the mode owns the rules around it. */
+/** The painted title is gone from the wall this long into a match (s), fading for the last part. */
+const TITLE_GONE = 1.3;
+const TITLE_FADE = 0.9;
+
 export class MatchScene implements Scene, ModeHost {
   readonly sim: MatchSim;
   readonly controllers: [Controller, Controller];
   readonly effects = new Effects();
   readonly audio: MatchAudio;
   private mode: MatchMode;
-  private cam = new Camera();
+  readonly cam = new Camera();
   /** The club around the court (cosmetic). */
   private club = new Clubhouse(this.cam);
   /** Rubber on the walls and sweat on the floor (cosmetic). */
@@ -340,6 +345,8 @@ export class MatchScene implements Scene, ModeHost {
     const tPlayer = mode.tPlayer();
     drawCourt(ctx, this.cam, { tColor: tPlayer ? tPlayer.color : null, time: this.time });
     this.wear.drawWalls(ctx);
+    // The title is on the wall as you walk on, and fades as the game starts.
+    drawWallTitle(ctx, this.cam, Math.min(1, (TITLE_GONE - this.time) / TITLE_FADE));
     this.wear.drawFloor(ctx);
     mode.drawFloor(ctx, this.cam, this.time);
     this.effects.drawMarks(ctx, this.cam);

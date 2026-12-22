@@ -68,8 +68,8 @@ export function runScene(a: ReturnType<typeof app>, seconds: number): MatchScene
   const ctx = stubContext();
   let i = 0;
   for (let t = 0; t < seconds && !a.scene; t += 1 / 120, i++) {
-    // Player 1's soft-shot key every 2 s: serves when it's their serve.
-    if (i % 240 === 0) a.tap('Period');
+    // Player 1's soft-shot key about once a second: a throw, then a lob serve, when it's their serve.
+    if (i % 240 === 0 || i % 240 === 116) a.tap('Period');
     scene.update(1 / 120);
     a.input.endStep();
     scene.render(ctx, 0.5);

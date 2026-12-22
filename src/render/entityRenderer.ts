@@ -107,7 +107,7 @@ export function rigInputFor(p: Player, contact: ContactGuess | null, x = p.x, z 
     if (prev) {
       timed = true;
       contactAt = prev.at;
-    }
+    } else if (p.anim.at) contactAt = p.anim.at;
   } else lastPrep.delete(p);
   const vx = p.vx + p.slideVx;
   const vz = p.vz + p.slideVz;

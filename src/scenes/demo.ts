@@ -8,6 +8,7 @@ import { drawBackGlass, drawCourt } from '../render/courtRenderer';
 import { predictContact } from '../render/contact';
 import { drawBall, drawPlayer, drawShadows, hidesBall } from '../render/entityRenderer';
 import { Clubhouse } from '../render/clubhouse';
+import { drawWallTitle } from '../render/wallTitle';
 import { newOpponents } from '../render/looks';
 import { CourtWear } from '../render/wear';
 import { PLAYER_COLORS } from './scene';
@@ -75,6 +76,7 @@ export class DemoMatch {
     this.club.draw(ctx);
     drawCourt(ctx, this.cam, { tColor: null, time: this.time });
     this.wear.drawWalls(ctx);
+    drawWallTitle(ctx, this.cam);
     this.wear.drawFloor(ctx);
     drawShadows(ctx, this.cam, players, ball, alpha);
     const items: { z: number; draw: () => void }[] = [

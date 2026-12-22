@@ -55,9 +55,9 @@ const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.len
 
 describe('swings meet the ball', () => {
   it('with the hit predicted, the drawn racket is on the ball at contact', () => {
-    // Pooled over a few matches: one match's median swings a lot with the rallies it happens to play.
+    // Pooled over several matches: one match's median swings a lot with the rallies it happens to play.
     const pool = (timed: boolean) => {
-      const runs = [17, 3, 11].map((seed) => missDistances(timed, seed));
+      const runs = [17, 3, 11, 5, 8, 21, 29, 34].map((seed) => missDistances(timed, seed));
       const n = runs.reduce((a, r) => a + r.miss.length, 0);
       return {
         miss: runs.flatMap((r) => r.miss),

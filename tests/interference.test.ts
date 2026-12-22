@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { strikeTime } from '../src/game/serve';
 import { mulberry32 } from '../src/engine/math';
 import { BALL_TYPES } from '../src/game/ballTypes';
 import { NO_INTENT, type PlayerIntent } from '../src/game/controls';
@@ -84,8 +85,10 @@ describe('in a match', () => {
     const recv = 1 - server;
     const press: [PlayerIntent, PlayerIntent] = [{ ...NO_INTENT }, { ...NO_INTENT }];
     press[server] = { ...NO_INTENT, soft: true };
+    // Throw the ball up, then a well-timed lob serve.
     sim.step(1 / 120, press);
-    for (let i = 0; i < 60 && sim.state === 'serve'; i++) sim.step(1 / 120, [NO_INTENT, NO_INTENT]);
+    while (sim.toss !== null && sim.toss < strikeTime('lobServe')) sim.step(1 / 120, [NO_INTENT, NO_INTENT]);
+    sim.step(1 / 120, press);
     expect(sim.state).toBe('rally');
 
     // Receiver heads for the ball with the server standing right in the way.

@@ -101,6 +101,8 @@ export interface ShotAnim {
   waited?: boolean;
   /** The shot direction was set deliberately at the press (CPU), so release doesn't re-aim it. */
   aimed?: boolean;
+  /** Serves: where the ball was struck (world), so the racket meets it. */
+  at?: [number, number, number];
   /** Accuracy multiplier from late changes (1 = none). */
   late?: number;
 }

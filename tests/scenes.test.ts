@@ -57,7 +57,7 @@ describe('match scene, every mode, headless', () => {
       scene.render(ctx, 0.5);
     };
     for (let i = 0; i < 120 * 60 && scene.sim.state !== 'point'; i++) {
-      if (i % 240 === 0) a.tap('Period');
+      if (i % 240 === 0 || i % 240 === 116) a.tap('Period');
       step();
     }
     expect(scene.sim.state).toBe('point');
@@ -162,7 +162,7 @@ describe('match scene, every mode, headless', () => {
     let i = 0;
     const oppChats: { from: number; id: number }[] = [];
     for (let t = 0; t < 900 && !a.scene; t += 1 / 120, i++) {
-      if (i % 240 === 0) a.tap('Period');
+      if (i % 240 === 0 || i % 240 === 116) a.tap('Period');
       // Five seconds in: open quick chat (C) and pick "Good game!" (4).
       if (i === 600) a.tap('KeyC');
       if (i === 610) a.tap('Digit4');

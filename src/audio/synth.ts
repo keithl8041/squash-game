@@ -75,18 +75,38 @@ function noise(out: Float32Array, sr: number, rng: Rng, o: NoiseOpts): void {
   }
 }
 
-/** Rising-then-falling chirp with wobble: shoe squeaks. */
-function chirp(out: Float32Array, sr: number, f0: number, f1: number, dur: number, amp: number, start = 0, wobble = 45): void {
+/**
+ * Rubber gripping and slipping on a wooden floor: noise ringing at a few
+ * related pitches, chopped up unevenly. Breathy, not a whistle.
+ */
+function rub(out: Float32Array, sr: number, rng: Rng, f0: number, dur: number, amp: number, start = 0): void {
   const s0 = Math.floor(start * sr);
   const n = Math.floor(dur * sr);
-  let phase = 0;
+  const bands = [[1, 1], [1.52, 0.4], [2.1, 0.15]].map(([k, a]) => ({ k: k * jit(rng, 0.04), a, y1: 0, y2: 0 }));
+  const bend = 0.1 + rng() * 0.12;
+  const r = Math.exp((-Math.PI * 170) / sr);
+  let grip = 1;
+  let next = 0;
+  let level = 1;
   for (let i = 0; i < n && s0 + i < out.length; i++) {
-    const t = i / sr;
-    const k = t / dur;
-    const f = f0 + (f1 - f0) * Math.sin(k * Math.PI * 0.5) + wobble * Math.sin(TAU * 38 * t);
-    phase += (TAU * f) / sr;
-    const env = Math.pow(Math.sin(Math.PI * k), 0.6);
-    out[s0 + i] += (Math.sin(phase) + 0.35 * Math.sin(2 * phase) + 0.12 * Math.sin(3 * phase)) * env * amp;
+    const k = i / n;
+    if (i >= next) {
+      grip = 0.35 + rng() * 0.65;
+      next = i + sr * (0.004 + rng() * 0.008);
+    }
+    level += (grip - level) * 0.01;
+    const x = (rng() * 2 - 1) * 0.02;
+    const env = Math.min(1, k / 0.15) * Math.pow(1 - k, 1.5);
+    // The pitch sags as the foot settles.
+    const f = f0 * (1 - bend * k);
+    let v = 0;
+    for (const b of bands) {
+      const y = x + 2 * r * Math.cos((TAU * f * b.k) / sr) * b.y1 - r * r * b.y2;
+      b.y2 = b.y1;
+      b.y1 = y;
+      v += y * b.a;
+    }
+    out[s0 + i] += v * env * level * amp;
   }
 }
 
@@ -175,22 +195,24 @@ const GENERATORS: Record<SoundId, Gen> = {
   },
   shoe_squeak: (sr, rng) => {
     const out = buf(sr, 0.2);
-    const f = 1900 * jit(rng, 0.15);
-    chirp(out, sr, f, f * 1.35, 0.09 + rng() * 0.06, 0.6);
-    return normalize(out, 0.55);
+    // Mostly the sole scuffing the boards, with a little rubber in it.
+    tone(out, sr, { f0: 130 * jit(rng, 0.1), f1: 80, decay: 0.012, amp: 0.16 });
+    noise(out, sr, rng, { amp: 0.8, decay: 0.03 * jit(rng, 0.3), lp: 0.16, hp: 0.03, attack: 0.008 });
+    rub(out, sr, rng, 1050 * jit(rng, 0.18), 0.07 + rng() * 0.05, 0.9, 0.008);
+    return normalize(out, 0.5);
   },
   shoe_burst: (sr, rng) => {
     const out = buf(sr, 0.22);
     tone(out, sr, { f0: 120, f1: 70, decay: 0.02, amp: 0.8 });
     tone(out, sr, { f0: 130, f1: 75, decay: 0.02, amp: 0.7, start: 0.045 });
-    chirp(out, sr, 2100 * jit(rng, 0.1), 2700, 0.08, 0.35, 0.06);
+    noise(out, sr, rng, { amp: 0.4, decay: 0.025, lp: 0.16, hp: 0.03, start: 0.045, attack: 0.006 });
     return normalize(out, 0.6);
   },
   shoe_lunge: (sr, rng) => {
     const out = buf(sr, 0.35);
     tone(out, sr, { f0: 110, f1: 60, decay: 0.03, amp: 0.9 });
-    noise(out, sr, rng, { amp: 0.35, decay: 0.12, lp: 0.15, start: 0.01, attack: 0.02 });
-    chirp(out, sr, 1500 * jit(rng, 0.1), 1700, 0.2, 0.25, 0.03, 70);
+    noise(out, sr, rng, { amp: 0.6, decay: 0.09, lp: 0.14, hp: 0.02, start: 0.01, attack: 0.02 });
+    rub(out, sr, rng, 900 * jit(rng, 0.12), 0.16, 0.3, 0.03);
     return normalize(out, 0.6);
   },
   dive_thud: (sr, rng) => {

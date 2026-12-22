@@ -28,6 +28,7 @@ const CALL: Record<RallyResult['call'], SoundId> = {
   OUT: 'call_out',
   'NOT UP': 'call_not_up',
   FAULT: 'call_fault',
+  'FOOT FAULT': 'call_fault',
   NICK: 'applause',
   LET: 'call_let',
   STROKE: 'call_stroke',
@@ -37,7 +38,8 @@ const CALL: Record<RallyResult['call'], SoundId> = {
 const SOFT_SHOTS: ReadonlySet<ShotKind> = new Set(['drop', 'crossDrop', 'lob', 'crossLob']);
 /** A rally this long earns applause. */
 const APPLAUSE_SHOTS = 10;
-const SQUEAK_COOLDOWN = 0.35;
+/** Shortest gap between one player's squeaks (s). */
+const SQUEAK_COOLDOWN = 2;
 /** Dive: the body hits the floor this far into it. */
 const DIVE_LAND = 0.14;
 
@@ -84,12 +86,17 @@ export class MatchAudio {
         const id = punched ? 'racket_volley' : RACKET[ev.kind];
         this.at(id, ev.x, ev.z, 0.45 + ev.speed / 30, 0.92 + ev.speed / 120);
         const p = players[ev.player];
-        if (SOFT_SHOTS.has(ev.kind) && !p.dive && p.speed() > 1.5) this.at('shoe_lunge', p.x, p.z, 0.5);
+        if (SOFT_SHOTS.has(ev.kind) && !p.dive && p.speed() > 1.5) this.at('shoe_lunge', p.x, p.z, 0.4);
         break;
       }
       case 'ball':
         this.ball(ev.e);
         break;
+      case 'toss': {
+        const p = players[ev.player];
+        if (ev.dropped) this.at('floor_bounce', p.x, p.z, 0.25);
+        break;
+      }
       case 'rallyEnd': {
         this.sound.play(CALL[ev.result.call], { vol: 0.9, wet: 0.3 });
         if (ev.outcome.matchWon) this.sound.play('match_won', { vol: 0.8, wet: 0.2 });
@@ -127,7 +134,7 @@ export class MatchAudio {
       w.squeakCd -= dt;
 
       // Split-step burst off the T.
-      if (p.burstT >= 0 && w.burstT < 0) this.at('shoe_burst', p.x, p.z, 0.7);
+      if (p.burstT >= 0 && w.burstT < 0) this.at('shoe_burst', p.x, p.z, 0.45);
       w.burstT = p.burstT;
 
       // Dive: landing thud.
@@ -140,7 +147,7 @@ export class MatchAudio {
       const az = (p.vz - w.vz) / dt;
       const braking = -(ax * w.vx + az * w.vz) / Math.max(0.01, Math.hypot(w.vx, w.vz));
       if (!p.dive && Math.hypot(w.vx, w.vz) > 2.2 && braking > 14 && w.squeakCd <= 0) {
-        this.at('shoe_squeak', p.x, p.z, 0.45 + Math.random() * 0.2);
+        this.at('shoe_squeak', p.x, p.z, 0.2 + Math.random() * 0.15);
         w.squeakCd = SQUEAK_COOLDOWN;
       }
       w.vx = p.vx;

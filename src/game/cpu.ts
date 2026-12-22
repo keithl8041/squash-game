@@ -6,6 +6,7 @@ import { forecast } from './interference';
 import type { CpuStyle } from './ladder';
 import { PLAYER, type Player, type ShotAnim } from './player';
 import type { Referee } from './referee';
+import { TOSS_END, strikeTime } from './serve';
 import { intentForServe, intentForShot, shotSpec, type RallyShot, type ServeKind, type ShotKind } from './shots';
 import { clamp, gaussian, lerp, weightedPick, type Rng } from '../engine/math';
 
@@ -16,6 +17,8 @@ export interface CpuWorld {
   referee: Referee;
   state: RallyState;
   serverId: number;
+  /** Seconds since the server threw the ball up, or null while it's in their hand. */
+  toss: number | null;
   opponent: Player;
   /** Between points, where to stand for the next serve; null once the match is over; absent in practice. */
   next?: { x: number; z: number } | null;
@@ -94,6 +97,9 @@ export function chooseCpuServe(skill: CpuSkill, rng: Rng, style: CpuStyle = {}):
   return weightedPick(w, rng);
 }
 
+/** Serve timing error (s, s.d.): the best there is, and what each unit of aim error adds. */
+const SERVE_SLIP = [0.014, 0.014] as const;
+
 /** Lead time: the CPU commits its shot this long before the ball arrives, so it telegraphs. */
 const PRESS_LEAD = 0.28;
 
@@ -125,6 +131,8 @@ export class CpuController {
   private replan = 0;
   private target = { ...HOME };
   private serveDelay = 1;
+  /** The serve we've thrown the ball up for, and when we'll hit it (s after the throw). */
+  private serving: { kind: ServeKind; at: number } | null = null;
   private pressDelay = -1;
   private diveTried = false;
   /** This shot's misjudgement of where to stand. */
@@ -156,6 +164,7 @@ export class CpuController {
     this.readTarget = null;
     this.oppBall = null;
     this.fake = null;
+    this.serving = null;
     this.serveDelay = 0.8 + this.rng() * 0.6;
   }
 
@@ -182,12 +191,22 @@ export class CpuController {
     if (w.state === 'serve') {
       if (w.serverId === me.id) {
         this.serveDelay -= dt;
-        if (this.serveDelay <= 0) {
-          const s = intentForServe(chooseCpuServe(this.skill, this.rng, this.style));
+        if (this.serveDelay > 0) return intent;
+        const tap = (kind: ServeKind) => {
+          const s = intentForServe(kind);
           intent[s.button] = true;
           intent.mx = s.mx;
           intent.mz = s.mz;
-          this.serveDelay = Infinity;
+        };
+        if (w.toss === null) {
+          // Throw it up, with a serve in mind; weaker players' timing is looser.
+          const kind = chooseCpuServe(this.skill, this.rng, this.style);
+          const slip = SERVE_SLIP[0] + SERVE_SLIP[1] * this.skill.aimError;
+          this.serving = { kind, at: Math.min(TOSS_END - 0.03, strikeTime(kind) + gaussian(this.rng) * slip) };
+          tap(kind);
+        } else if (this.serving && w.toss >= this.serving.at) {
+          tap(this.serving.kind);
+          this.serving = null;
         }
       }
       return intent;

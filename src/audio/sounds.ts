@@ -20,7 +20,7 @@ export const SOUNDS = {
   nick: { group: 'Ball', what: 'Ball dying in the nick: a dead "thup" where wall meets floor, then a short roll.', takes: 3 },
   // Feet and body
   shoe_squeak: { group: 'Feet', what: 'Shoe squeak on a sharp stop or change of direction.', takes: 8 },
-  shoe_burst: { group: 'Feet', what: 'Split-step push-off: a quick double-tap of the feet plus a squeak.', takes: 4 },
+  shoe_burst: { group: 'Feet', what: 'Split-step push-off: a quick double-tap of the feet, with a light scuff.', takes: 4 },
   shoe_lunge: { group: 'Feet', what: 'Big lunge: heel plant and a long skid.', takes: 4 },
   dive_thud: { group: 'Feet', what: 'Body landing on the floor in a dive (knees/hip on wood).', takes: 3 },
   // Referee

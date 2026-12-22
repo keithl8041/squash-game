@@ -187,6 +187,9 @@ Run strides are matched to speed and step along the real direction of movement, 
 ### RUL-004 — Serve options `done`
 There are three serves: lob (soft), hard (hard) and corner (back + either). Each commits a 0.25 s preparation the receiver can read, with the hard and corner serves sharing a high backswing as disguise. The corner serve uses its own solver: front wall, then the far side wall, then the floor. The referee now enforces the back-quarter rule: a serve's first bounce, unless volleyed, must be in the opposite back quarter. Serve risk is measured through the sim: lob 0%, corner about 3%, hard about 5% faults. The CPU mostly lob-serves on blue and mixes in the others as the level rises.
 
+### RUL-007 — Throw and strike serve `done`
+`src/game/serve.ts`. The first tap picks the serve and throws the ball up; the second times it, on one meter (`src/render/serveGuide.ts`) that stops where you hit and says what it did. A perfect serve puts pressure on the return (`servePressure`, a multiplier on the receiver's aim error); a mistimed one lands shorter and further from the wall, floats or drops low. Measured between even CPUs, all balls: perfect serves win about 58–63% of rallies, slightly off about 48–57%, badly late hard or corner serves about 20–30%, with rallies as long as before. (Measured before the throw was made 15% quicker and the green a third narrower, which makes bad misses cost more.) The first version (three marks, second tap picks the serve) was too hard to read, and timing hardly changed who won. The server can walk about before the throw and shuffle after it; striking with the body's centre outside the box is a FOOT FAULT. Online through the shared sim.
+
 ### RUL-006 — Lets and strokes `done`
 If the player due to hit is held up for 0.25 s, the referee stops play. Held up means touching the opponent, who stands between them and the ball, while they head for it and are not getting through (moving toward the ball at under 60% of running speed). No call if they can still play it: the ball spot is within reach + 0.3 m, or they're already preparing the shot. (Tightened after players found lets called on balls they could still reach: bot matches went from about 5–17 lets per 90 rallies to about 1.) A ball forecast decides the call: unreachable anyway is **no let**; the opponent in the line from the ball to the front wall is a **stroke**; anything else is a **let** (point replayed). The CPU now clears after hitting: it steps out of the opponent's path and shot lane before going to the T. In bot matches, about 1–2 lets a match and no strokes, so the calls mostly land on humans who don't clear, which is the lesson. Rules live in `src/game/interference.ts`; tests in `tests/interference.test.ts`.
 
@@ -279,6 +282,9 @@ In `Ball.step`, a floor touch within 1.2 cm of a side wall, or a side-wall touch
 ### VIS-UMP — Umpire's-chair camera `done`
 The camera sits higher and looks down more (6.8 m up, pitch 0.36 in `src/engine/camera.ts`), with the zoom set by what's in play rather than by the whole building: the front wall's out line near the top of the screen, the floor by the back glass at the bottom. Players are about 12% bigger at the front and 5% at the T, and a little smaller right at the back. To make room, the ball badge moved under the left score and the online status under the right one. Drills and the tutorial keep a lower wall (`courtTop` on the match mode) because their panel is in the middle. The ball only leaves the top of the screen above the out line's height.
 
+### VIS-TTL — Title painted on the wall `done`
+`src/render/wallTitle.ts`: a spray-can tag in faded club plum, made of our own strokes (no fonts), on the front wall on the title screen. The first version, big brush lettering in plum, yellow and red, is still there: set `STYLE` to `'brush'`. It fades off in the first second or so of a match.
+
 ### SHR-004 — The club around the court `done`
 Purely cosmetic, `src/render/clubhouse.ts`. The court now stands in a club: a bar and tables on the left with a street at dusk through the windows (a bus every 26 s), Court 2 with its own rally and a gallery on the right, people waiting on the bench, someone walking through, and the club dog. Arms go up when a point is won (not for lets, drills or the tutorial). Everything is placed in world metres through the game camera and drawn before the court, in darker colours so the ball and players stand out. The building is painted once into an offscreen layer (`src/engine/layer.ts`, shared with the court wear); the moving parts cost about 0.9 ms a frame in headless Chrome. Shown in matches, replays, the title demo and the Pose Lab's game view. Tests are in `tests/clubhouse.test.ts`; `RENDER=1` draws `renders/club-*.png`.
 
@@ -346,6 +352,5 @@ Chose server-authoritative with client prediction and rewind (see MP-002) over l
 
 ## Later / ideas
 
-- **RUL-005** Full serve rules (landing in the back quarter, foot faults) `later`
 - **MOB-001** Touch controls for mobile `later`
 - **SET-001** Key rebinding UI `later`

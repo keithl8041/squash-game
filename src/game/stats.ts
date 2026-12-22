@@ -19,7 +19,7 @@ export interface PlayerMatchStats {
   landings: { x: number; z: number }[];
 }
 
-const ERROR_CALLS = new Set(['TIN', 'OUT', 'DOWN', 'FAULT']);
+const ERROR_CALLS = new Set(['TIN', 'OUT', 'DOWN', 'FAULT', 'FOOT FAULT']);
 
 function fresh(): PlayerMatchStats {
   const byShot = {} as Record<RallyShot, ShotTally>;

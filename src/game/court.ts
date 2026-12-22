@@ -22,6 +22,13 @@ export function sideOutHeight(z: number): number {
   return COURT.frontOut + (COURT.backOut - COURT.frontOut) * t;
 }
 
+/** Standing in this service box? The middle of the body inside its lines means at least one foot is. */
+export function inServiceBox(x: number, z: number, right: boolean): boolean {
+  const { width: W, shortLineZ, boxSize } = COURT;
+  const across = right ? W - x : x;
+  return across <= boxSize && z >= shortLineZ && z <= shortLineZ + boxSize;
+}
+
 export function distToT(x: number, z: number): number {
   return Math.hypot(x - T_POS.x, z - T_POS.z);
 }

@@ -2,16 +2,14 @@ import type { SeededRng } from '../engine/math';
 import { Ball, physicsFor, type BallEvent } from './ball';
 import type { BallType } from './ballTypes';
 import { NO_INTENT, type PlayerIntent } from './controls';
-import { COURT, T_RADIUS, distToT } from './court';
+import { COURT, T_RADIUS, distToT, inServiceBox } from './court';
 import { INTERFERENCE, decide, forecast, isBlocked } from './interference';
 import type { CpuWorld, RallyState } from './cpu';
 import { Match, type PointOutcome } from './match';
-import { Player, separatePlayers, type HitResult } from './player';
+import { PLAYER, Player, separatePlayers, type HitResult } from './player';
 import { Referee, type RallyResult } from './referee';
+import { SERVE_SHUFFLE, SERVE_WALK, TOSS_END, mistiming, serveError, servePressure, strayed, strikeTime, tossHeight } from './serve';
 import { chooseServe, perturb, shotSpec, solveShot, type ServeKind, type ShotKind, type ShotSpec } from './shots';
-
-/** Serve preparation shown before the ball is struck (the receiver's read). */
-const SERVE_PREP = 0.25;
 
 const POINT_PAUSE = 1.7;
 const GAME_PAUSE_EXTRA = 0.8;
@@ -19,11 +17,15 @@ const RECOVERED_DIST = 0.6;
 /** A volley (struck before the bounce) comes off quicker, but with more aim error. */
 export const VOLLEY_PACE = 1.08;
 export const VOLLEY_ERROR = 1.3;
+/** Most a serve's pressure can raise the return's aim error to. */
+const RUSHED_MAX = 9;
 /** Seconds of rally play for a cold ball to warm up fully. */
 export const WARM_UP_TIME = 45;
 
 export type SimEvent =
-  | { type: 'strike'; player: number; kind: ShotKind; quality: number; speed: number; x: number; y: number; z: number; volley: boolean }
+  | { type: 'strike'; player: number; kind: ShotKind; quality: number; speed: number; x: number; y: number; z: number; volley: boolean; /** Serves: how mistimed (0 = perfect, negative = early, positive = late). */ miss?: number; /** Serves: when it was struck (s after the throw). */ tossT?: number }
+  /** The server threw the ball up, or let it drop (they throw it again). */
+  | { type: 'toss'; player: number; dropped: boolean }
   | { type: 'ball'; e: BallEvent }
   | { type: 'rallyEnd'; result: RallyResult; outcome: PointOutcome; at: BallEvent }
   | { type: 'serveReady' };
@@ -43,7 +45,14 @@ export class MatchSim {
   matchOver = false;
   /** Player who last struck the ball, or -1. */
   lastStriker = -1;
-  private pendingServe: { kind: ServeKind; t: number } | null = null;
+  /** Serving: seconds since the ball was thrown up, or null while it's in the hand. */
+  toss: number | null = null;
+  /** The serve picked with the throw. */
+  tossKind: ServeKind = 'lobServe';
+  /** What the serve does to the return's aim error; 1 once it's been returned. */
+  pressure = 1;
+  /** Where the server stood when they threw it: the ball stays there if they move. */
+  thrownFrom: { x: number; z: number } | null = null;
   /** 0 = cold ball .. 1 = warm. Rises with time in rallies. */
   warmth = 0;
   /** How long the striker has been held up by the opponent. */
@@ -79,6 +88,7 @@ export class MatchSim {
       referee: this.referee,
       state: this.state,
       serverId: this.match.server,
+      toss: this.toss,
       opponent: this.players[1 - forPlayer],
       // Between points: where to stand for the next serve (none once the match is over).
       next: this.practice || this.state !== 'point' ? undefined : this.matchOver ? null : this.servePositions()[forPlayer],
@@ -103,21 +113,36 @@ export class MatchSim {
       const server = this.match.server;
       const serveIntent = intents[server];
       const moves: [PlayerIntent, PlayerIntent] = [intents[0], intents[1]];
-      moves[server] = NO_INTENT;
+      const pace = (this.toss === null ? SERVE_WALK : SERVE_SHUFFLE) / (PLAYER.maxSpeed * this.players[server].speedMul);
+      const push = Math.min(1, pace) / Math.max(1, Math.hypot(serveIntent.mx, serveIntent.mz));
+      moves[server] = { ...NO_INTENT, mx: serveIntent.mx * push, mz: serveIntent.mz * push };
       p0.move(dt, moves[0]);
       p1.move(dt, moves[1]);
       separatePlayers(p0, p1);
-      this.holdBall();
       const srv = this.players[server];
-      if (!this.pendingServe && (serveIntent.hard || serveIntent.soft)) {
-        // Commit the serve and show its preparation, so the receiver can read it.
-        const kind = chooseServe(serveIntent.hard ? 'hard' : 'soft', serveIntent.mz);
-        this.pendingServe = { kind, t: 0 };
-        srv.anim = { kind, side: this.ball.x >= srv.x ? 1 : -1, phase: 'prep', t: 0, contactY: 1 };
+      const tapped = serveIntent.hard || serveIntent.soft;
+      const kind = chooseServe(serveIntent.hard ? 'hard' : 'soft', serveIntent.mz);
+      if (this.toss !== null) this.toss += dt;
+      this.holdBall();
+      if (this.toss === null) {
+        if (tapped) {
+          // Throw it up. This tap picks the serve; the next one only times it.
+          this.toss = 0;
+          this.tossKind = kind;
+          this.thrownFrom = { x: srv.x, z: srv.z };
+          srv.anim = { kind, shown: kind, side: this.ball.x >= srv.x ? 1 : -1, phase: 'prep', t: 0, contactY: 1 };
+          out.push({ type: 'toss', player: server, dropped: false });
+        }
+      } else if (tapped && Math.hypot(this.ball.x - srv.x, this.ball.z - srv.z) <= srv.reach()) {
+        const legal = inServiceBox(srv.x, srv.z, this.match.box[server] === 'R');
+        out.push(this.serve(this.tossKind, this.toss));
+        if (!legal) out.push(this.endRally(this.referee.footFault(server), { surface: 'floor', out: false, x: srv.x, y: 0, z: srv.z, speed: 0 }));
       }
-      if (this.pendingServe) {
-        this.pendingServe.t += dt;
-        if (this.pendingServe.t >= SERVE_PREP) out.push(this.serve(this.pendingServe.kind));
+      else if (this.toss >= TOSS_END) {
+        this.toss = null;
+        srv.anim = null;
+        this.holdBall();
+        out.push({ type: 'toss', player: server, dropped: true });
       }
     } else {
       p0.move(dt, intents[0]);
@@ -205,6 +230,7 @@ export class MatchSim {
     this.referee.reset();
     this.referee.onStrike(1, false);
     this.lastStriker = 1;
+    this.pressure = 1;
     this.state = 'rally';
     this.players[0].recovering = false;
     this.queued.push(this.strikeEvent(1, 'lob', 1));
@@ -225,30 +251,40 @@ export class MatchSim {
     this.players.forEach((p, i) => p.place(spots[i].x, spots[i].z));
     this.referee.reset();
     this.ball.held = true;
+    this.toss = null;
     this.holdBall();
     this.state = 'serve';
-    this.pendingServe = null;
     this.lastStriker = -1;
   }
 
+  /** The ball in the server's hand, or in the air after the throw (drifting out to where the racket meets it). */
   private holdBall(): void {
-    const p = this.players[this.match.server];
-    const toward = p.x > COURT.width / 2 ? -1 : 1;
-    this.ball.set(p.x + toward * 0.3, 1.0, p.z - 0.25);
+    if (this.toss === null) this.thrownFrom = null;
+    const p = this.thrownFrom ?? this.players[this.match.server];
+    const toward = this.match.box[this.match.server] === 'R' ? -1 : 1;
+    const t = this.toss ?? 0;
+    const k = Math.min(1, t / strikeTime('hardServe'));
+    this.ball.set(p.x + toward * (0.3 + 0.2 * k), tossHeight(t), p.z - 0.25 - 0.2 * k);
   }
 
-  private serve(kind: ServeKind): SimEvent {
+  private serve(kind: ServeKind, t: number): SimEvent {
     const p = this.players[this.match.server];
-    this.pendingServe = null;
-    this.ball.held = false;
+    const b = this.ball;
+    const miss = mistiming(kind, t, p.assist);
+    const shown = p.anim?.shown;
+    this.toss = null;
+    b.held = false;
+    const at: [number, number, number] = [b.x, b.y, b.z];
     // CPU rally error is tuned high; serves are a set piece, so cap it.
-    this.launch(kind, Math.min(this.aimErrorMul[p.id], 1.5));
-    this.referee.onStrike(p.id, true, p.x > COURT.width / 2);
-    p.startSwing(kind, this.ball.x >= p.x ? 1 : -1, this.ball.y);
+    this.launchAt(strayed(kind, shotSpec(kind, b.x, b.z), miss), serveError(miss) * Math.min(this.aimErrorMul[p.id], 1.5));
+    this.referee.onStrike(p.id, true, this.match.box[p.id] === 'R');
+    p.startSwing(kind, b.x >= p.x ? 1 : -1, b.y, shown);
+    p.anim!.at = at;
     p.recovering = true;
     this.lastStriker = p.id;
+    this.pressure = servePressure(miss);
     this.state = 'rally';
-    return this.strikeEvent(p.id, kind, 1);
+    return { ...this.strikeEvent(p.id, kind, Math.max(0.3, 1 - 0.6 * Math.abs(miss))), miss, tossT: t } as SimEvent;
   }
 
   private strike(p: Player, hit: HitResult): SimEvent {
@@ -256,7 +292,10 @@ export class MatchSim {
     // Taken before it bounced: a volley.
     const volley = this.referee.phase === 'live' && this.referee.floorBounces === 0;
     const err = (0.45 + 1.6 * (1 - hit.quality)) * this.aimErrorMul[p.id] * (volley ? VOLLEY_ERROR : 1);
-    this.launch(hit.kind, err, volley ? VOLLEY_PACE : 1);
+    // Rushed by a perfect serve: looser, but never so wild that a weak player can't get it back at all.
+    const rushed = this.pressure > 1 ? Math.max(err, Math.min(err * this.pressure, RUSHED_MAX)) : err * this.pressure;
+    this.pressure = 1;
+    this.launch(hit.kind, rushed, volley ? VOLLEY_PACE : 1);
     this.referee.onStrike(p.id, false);
 
     // Back to the T: was the opponent on the T when we struck?
@@ -278,9 +317,12 @@ export class MatchSim {
   }
 
   private launch(kind: ShotKind, errMul: number, pace = 1): void {
+    this.launchAt(shotSpec(kind, this.ball.x, this.ball.z), errMul, pace);
+  }
+
+  private launchAt(spec: ShotSpec, errMul: number, pace = 1): void {
     const b = this.ball;
-    const spec = perturb(shotSpec(kind, b.x, b.z), errMul, this.rng);
-    const v = solveShot(b, spec, b.phys.gravity, this.ballType.speed * pace);
+    const v = solveShot(b, perturb(spec, errMul, this.rng), b.phys.gravity, this.ballType.speed * pace);
     b.set(b.x, b.y, b.z, v.vx, v.vy, v.vz);
   }
 
