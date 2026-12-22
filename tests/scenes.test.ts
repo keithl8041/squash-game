@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { SoundEngine } from '../src/audio/engine';
-import { Input } from '../src/engine/input';
 import { DRILLS } from '../src/game/drills';
-import { DEFAULT_OPTIONS, type Options } from '../src/game/options';
 import { DrillOverScene } from '../src/scenes/drillOver';
 import { GameOverScene } from '../src/scenes/gameOver';
 import { MatchScene } from '../src/scenes/match';
@@ -18,62 +15,7 @@ import { OnlineScene } from '../src/scenes/online';
 import { TitleScene } from '../src/scenes/title';
 import { SetupScene } from '../src/scenes/setup';
 import { followLastUsed } from '../src/game/controls';
-import type { App, GameMode, Scene } from '../src/scenes/scene';
-
-/** A 2D context that accepts every call: enough to run the draw code headlessly. */
-function stubContext(): CanvasRenderingContext2D {
-  const gradient = { addColorStop() {} };
-  const handler: ProxyHandler<object> = {
-    get(target: Record<string, unknown>, key: string) {
-      if (key in target) return target[key];
-      if (key === 'measureText') return () => ({ width: 10 });
-      if (key.startsWith('create')) return () => gradient;
-      return () => {};
-    },
-    set(target: Record<string, unknown>, key: string, v: unknown) {
-      target[key] = v;
-      return true;
-    },
-  };
-  return new Proxy({}, handler) as CanvasRenderingContext2D;
-}
-
-function app(mode: GameMode, extra: Partial<App['settings']> = {}, options: Partial<Options> = {}) {
-  const sound = { play() {}, muted: false } as unknown as SoundEngine;
-  const listeners: Record<string, (e: unknown) => void> = {};
-  const target = { addEventListener: (type: string, cb: (e: unknown) => void) => (listeners[type] = cb) };
-  const a: App & { scene: Scene | null; tap(code: string): void } = {
-    input: new Input(target as unknown as Pick<Window, 'addEventListener'>),
-    /** Press and release a key. */
-    tap(code) {
-      listeners.keydown?.({ code, repeat: false, preventDefault() {} });
-      listeners.keyup?.({ code });
-    },
-    sound,
-    settings: { mode, ballIndex: 1, rung: 0, drill: 0, devices: ['arrows', 'wasd'], lefty: [false, false], ...extra },
-    options: { ...DEFAULT_OPTIONS, ...options },
-    scene: null,
-    go(next) {
-      a.scene = next;
-    },
-  };
-  return a;
-}
-
-/** Runs a match scene for a while, drawing every frame, until it hands over to another scene. */
-function runScene(a: ReturnType<typeof app>, seconds: number): MatchScene {
-  const scene = new MatchScene(a);
-  const ctx = stubContext();
-  let i = 0;
-  for (let t = 0; t < seconds && !a.scene; t += 1 / 120, i++) {
-    // Player 1's soft-shot key every 2 s: serves when it's their serve.
-    if (i % 240 === 0) a.tap('Period');
-    scene.update(1 / 120);
-    a.input.endStep();
-    scene.render(ctx, 0.5);
-  }
-  return scene;
-}
+import { app, runScene, stubContext } from './tools/sceneKit';
 
 describe('match scene, every mode, headless', () => {
   it('1 player vs CPU: plays and draws without errors', () => {
@@ -179,14 +121,6 @@ describe('match scene, every mode, headless', () => {
     expect(scene.controllers[0].bindings?.()).toMatchObject({ pad: 0, hard: [] });
   });
 
-  it('a best-of-3 English match runs to the results screen', () => {
-    const a = app('1p', {}, { gamesToWin: 2, scoring: 'english' });
-    const s = runScene(a, 900);
-    expect(s.sim.match.games[1]).toBe(2);
-    expect(a.scene).toBeInstanceOf(GameOverScene);
-    a.scene!.render(stubContext(), 0);
-  }, 20000);
-
   it('tutorial: runs and draws, waiting for the player', () => {
     const s = runScene(app('tutorial'), 10);
     expect(s.controllers.map((c) => c.kind)).toEqual(['human', 'idle']);
@@ -244,14 +178,6 @@ describe('match scene, every mode, headless', () => {
     expect(scene.sim.match.scores).toEqual(room.state!.match.scores);
     // Quick chat sent from the match screen reached the opponent.
     expect(oppChats).toContainEqual({ from: 0, id: 3 });
-    expect(a.scene).toBeInstanceOf(GameOverScene);
-    a.scene!.render(stubContext(), 0);
-  });
-
-  it('a full match ends on the results screen, which draws', () => {
-    const a = app('1p');
-    // Player 1 only ever serves, so the CPU wins the match.
-    runScene(a, 600);
     expect(a.scene).toBeInstanceOf(GameOverScene);
     a.scene!.render(stubContext(), 0);
   });

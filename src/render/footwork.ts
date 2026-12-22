@@ -17,7 +17,7 @@ import type { V3 } from './rig';
  * the hips before the leg runs out).
  */
 const STEP_AT = 0.13;
-const STEP_AT_RUN = 0.4;
+const STEP_AT_RUN = 0.3;
 /** A planted foot this far (m, flat) from the hip must step now, whatever the other is doing: never drag a leg. */
 const MUST_STEP = 0.56;
 /** Step duration (s): unhurried at rest, quick at a sprint. */
@@ -25,9 +25,14 @@ const STEP_SLOW = 0.22;
 const STEP_FAST = 0.12;
 /** Lift at the top of a step (m): a running knee drives up. */
 const LIFT_SLOW = 0.06;
-const LIFT_FAST = 0.2;
+const LIFT_FAST = 0.25;
+/** The arms follow the legs with this much lag (s), and swing fully with the feet this far apart (m). */
+const GAIT_LAG = 0.045;
+const GAIT_SPAN = 0.7;
 /** How far ahead a step lands, as a fraction of the distance the body travels during it (about 0.5 m at 4.3 m/s). */
 const LEAD = 0.97;
+/** At a full run the foot reaches this much further (m), landing in front of the hips rather than under them. */
+const REACH_AHEAD = 0.24;
 /** At speed, the next step may start once the one in the air is this far through: both feet briefly off the floor, as in running. */
 const OVERLAP_RUN = 0.3;
 /** Split step: hop height (m) and length (s); the stance lands this much wider. */
@@ -53,6 +58,8 @@ export interface Feet {
   R: V3;
   /** Whole-body hop (m), for the split step. */
   hop: number;
+  /** Which foot leads along the run: 1 = right well ahead, -1 = left. The arms swing against it. */
+  gait: number;
 }
 
 export interface BodyFrame {
@@ -80,6 +87,7 @@ const toLocal = (b: BodyFrame, x: number, z: number, y: number): V3 => {
 export class Stepper {
   private feet: [FootState, FootState] | null = null;
   private hopT = -1;
+  private gait = 0;
   /** Which foot stepped last (so they alternate). */
   private last: 0 | 1 = 1;
 
@@ -144,7 +152,8 @@ export class Stepper {
         f.dur = lerp(STEP_SLOW, STEP_FAST, k);
         f.lift = lerp(LIFT_SLOW, LIFT_FAST, k) * clamp(err[pick] / 0.3, 0.4, 1);
         // Land ahead of where the stance is now, by about how far the body travels during the step.
-        f.to = [targets[pick][0] + body.vx * f.dur * LEAD, targets[pick][1] + body.vz * f.dur * LEAD];
+        const ahead = f.dur * LEAD + (speed > 0.1 ? (REACH_AHEAD * k) / speed : 0);
+        f.to = [targets[pick][0] + body.vx * ahead, targets[pick][1] + body.vz * ahead];
         f.u = 0;
         this.last = pick as 0 | 1;
       }
@@ -155,6 +164,13 @@ export class Stepper {
       const e = f.u * f.u * (3 - 2 * f.u);
       return toLocal(body, lerp(f.x, f.to[0], e), lerp(f.z, f.to[1], e), f.lift * Math.sin(Math.PI * f.u));
     });
-    return { L: out[0], R: out[1], hop };
+    // Feet apart along the way the body is going, eased so the arms never snap when a foot lands.
+    const c = Math.cos(body.facing);
+    const s = Math.sin(body.facing);
+    const dx = c * (out[1][0] - out[0][0]) - s * (out[1][2] - out[0][2]);
+    const dz = s * (out[1][0] - out[0][0]) + c * (out[1][2] - out[0][2]);
+    const lead = speed > 0.3 ? clamp((dx * body.vx + dz * body.vz) / speed / GAIT_SPAN, -1, 1) : 0;
+    this.gait += (lead - this.gait) * (1 - Math.exp(-dt / GAIT_LAG));
+    return { L: out[0], R: out[1], hop, gait: this.gait };
   }
 }

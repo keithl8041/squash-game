@@ -4,7 +4,9 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { describe, it } from 'vitest';
 import type { Camera } from '../src/engine/camera';
-import { drawRig, SWING_TIMELINE, type RigInput } from '../src/render/rig';
+import { Stepper } from '../src/render/footwork';
+import { RACQUETS, drawRacquet } from '../src/render/racquet';
+import { drawRig, stanceFeet, SWING_TIMELINE, type RigInput } from '../src/render/rig';
 import type { ShotAnim } from '../src/game/player';
 import { SERVES, RALLY_SHOTS, type ShotKind } from '../src/game/shots';
 import { asCtx, RasterContext } from './tools/raster';
@@ -273,6 +275,31 @@ function runStrip(): RasterContext {
   return r;
 }
 
+/** Running form close up: a steady run through the stepper, from the side, behind and in front; then every racquet. */
+function formSheet(): RasterContext {
+  const cw = 180;
+  const ch = 260;
+  const cols = 9;
+  const r = new RasterContext(cw * cols, ch * 4, '#caa06a');
+  const ctx = asCtx(r);
+  const stepper = new Stepper();
+  const v = 4.2;
+  const frames: RigInput[] = [];
+  for (let i = 0; i < 90; i++) {
+    const base: RigInput = { x: 0, z: -v * i * DT, facing: 0, speed: v, vx: 0, vz: -v, runPhase: 0, anim: null };
+    const feet = stepper.update(DT, { x: 0, z: base.z, facing: 0, vx: 0, vz: -v }, stanceFeet(base));
+    if (i >= 45 && (i - 45) % 4 === 0 && frames.length < cols) frames.push({ ...base, z: 0, feet: { L: feet.L, R: feet.R }, gait: feet.gait });
+  }
+  (['side', 'behind'] as View[]).forEach((view, j) =>
+    frames.forEach((f, i) => drawRig(ctx, orthoCam(view, cw * (i + 0.5), ch * (j + 1) - 20, 125), f, { shirt: '#3d8bff' })));
+  RACQUETS.forEach((racquet, i) => {
+    const still: RigInput = { x: 0, z: 0, facing: 0, speed: 0, runPhase: 0, anim: null };
+    drawRig(ctx, orthoCam('behind', cw * (i + 0.5), ch * 3 - 20, 125), still, { shirt: '#ff7a2f', racquet });
+    drawRacquet(ctx, (p) => ({ x: cw * (i + 0.5) + p[0] * 330, y: ch * 4 - 40 - p[1] * 330, scale: 330 }), [0, 0, 0], [0, 1, 0], [1, 0, 0], racquet);
+  });
+  return r;
+}
+
 /** The court after a few bot matches: rubber on the walls from every hard hit, sweat where they dived. */
 function wornCourt(matches: number): RasterContext {
   cleanCourt(true);
@@ -317,6 +344,10 @@ function clubShot(seconds: number, cheering: boolean): RasterContext {
 describe.skipIf(!RENDER)('render', () => {
   it('a running player, through the game camera', () => {
     save('run', runStrip());
+  });
+
+  it('running form and racquets, close up', () => {
+    save('form', formSheet());
   });
 
   it('court wear: a fresh session and after a few matches', () => {

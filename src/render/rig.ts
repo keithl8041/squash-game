@@ -1,8 +1,10 @@
 import type { Camera } from '../engine/camera';
-import { ellipse, line, poly, type Pt } from '../engine/draw';
+import { ellipse, poly, type Pt } from '../engine/draw';
 import { clamp, lerp } from '../engine/math';
 import { PLAYER, strideFor, type ShotAnim } from '../game/player';
 import { RALLY_SHOTS, SERVES, type ShotKind } from '../game/shots';
+import { RACQUETS, drawRacquet, type Racquet } from './racquet';
+import { closedSpline, limb } from './shape';
 import { CLIPS, atHeight, backhandPose, clipEnd, clipPose, clipStart } from './clips';
 
 /**
@@ -41,6 +43,8 @@ export interface Pose {
   heelR?: number;
   /** Racket elbow swung out from its natural line (rad): + raises it away from the body. */
   elbow?: number;
+  /** Elbows held in by the ribs (0..1), as when running or waiting, rather than swung out for a stroke. */
+  tuck?: number;
   /** Where the head looks (body space); defaults to straight ahead at the front wall. */
   look?: V3;
   /** Racket hand target. */
@@ -70,7 +74,7 @@ export const SWING_TIMELINE = {
 } as const;
 
 const READY: Pose = {
-  crouch: 0.12,
+  crouch: 0.17,
   lean: 0.18,
   torsoYaw: 0,
   footL: [-0.24, 0, 0.02],
@@ -115,7 +119,7 @@ const SHOULDER_PIVOT: V3 = [0.19, 1.38, 0];
 const FREE_PIVOT: V3 = [-0.19, 1.38, 0];
 
 /** Spherical interpolation of unit vectors (falls back to a straight lerp when nearly parallel). */
-function slerp(a: V3, b: V3, t: number): V3 {
+export function slerp(a: V3, b: V3, t: number): V3 {
   const na = norm(a);
   const nb = norm(b);
   const c = clamp(dot(na, nb), -1, 1);
@@ -156,6 +160,7 @@ export function lerpPose(a: Pose, b: Pose, upper: number, legs = upper): Pose {
     face: slerp(a.face, b.face, upper),
     free: arc(FREE_PIVOT, a.free, b.free, upper),
     elbow: lerp(opt(a.elbow, 0), opt(b.elbow, 0), upper),
+    tuck: lerp(opt(a.tuck, 0), opt(b.tuck, 0), upper),
     look: a.look || b.look ? lerp3(a.look ?? DEFAULT_LOOK, b.look ?? DEFAULT_LOOK, upper) : undefined,
   };
 }
@@ -206,7 +211,6 @@ function footCycle(u: number, stride: number, lift: number): [number, number] {
 
 /** Run pose; dl/dz is the running direction in body space (feet step along it). */
 function runPose(phase: number, amt: number, stride: number, dl: number, dz: number): Pose {
-  const s = Math.sin(phase * Math.PI);
   const u = ((phase % 2) + 2) % 2;
   const [aL, liftL] = footCycle(u, stride, 0.16 * amt);
   const [aR, liftR] = footCycle((u + 1) % 2, stride, 0.16 * amt);
@@ -214,13 +218,14 @@ function runPose(phase: number, amt: number, stride: number, dl: number, dz: num
     // Running sinks a little: bent knees give a longer stride (and the stepper room to keep up).
     crouch: 0.08 + 0.1 * amt,
     lean: 0.1 + 0.3 * amt,
-    torsoYaw: s * 0.15 * amt,
+    torsoYaw: 0,
     footL: [-0.13 + dl * aL, liftL, dz * aL],
     footR: [0.13 + dl * aR, liftR, dz * aR],
-    hand: [0.3, 1.1, -0.2 + s * 0.15 * amt],
-    aim: [0.32, 1.62, -0.32 + s * 0.15 * amt],
-    face: [0, 0, -1],
-    free: [-0.25, 1.05, -0.15 - s * 0.2 * amt],
+    // The arms come from carryArms.
+    hand: READY.hand,
+    aim: READY.aim,
+    face: READY.face,
+    free: READY.free,
   };
 }
 
@@ -269,11 +274,55 @@ export interface RigInput {
   feet?: { L: V3; R: V3 };
   /** Whole-body hop (m): the split step. */
   hop?: number;
+  /** Which foot leads (from the stepper): the arms swing against it. */
+  gait?: number;
 }
 
 export function evalPose(inp: RigInput): Pose {
   const pose = evalPoseRaw(inp);
-  return inp.feet && inp.dive == null ? { ...pose, footL: inp.feet.L, footR: inp.feet.R } : pose;
+  if (!inp.feet || inp.dive != null) return pose;
+  // Pushing off: the heel of a foot left behind comes up before the toes do, and a foot in the air points down.
+  const [dl, dz] = runDir(inp);
+  const run = clamp((inp.speed - 1) / 2.5, 0, 1);
+  const heel = (f: V3, given = 0) => Math.max(given, run * (f[1] > 1e-4 ? Math.min(0.09, f[1]) : 0.09 * clamp((-(f[0] * dl + f[2] * dz) - 0.08) / 0.3, 0, 1)));
+  return { ...pose, footL: inp.feet.L, footR: inp.feet.R, heelL: heel(inp.feet.L, pose.heelL), heelR: heel(inp.feet.R, pose.heelR) };
+}
+
+/** Running direction in body space, [right, back]. Straight ahead when standing still. */
+function runDir(inp: RigInput): [number, number] {
+  const vx = inp.vx ?? 0;
+  const vz = inp.vz ?? 0;
+  const v = Math.hypot(vx, vz);
+  if (v < 0.05) return [0, -1];
+  const c = Math.cos(inp.facing);
+  const s = Math.sin(inp.facing);
+  return [(c * vx + s * vz) / v, (-s * vx + c * vz) / v];
+}
+
+/**
+ * Arms as they hang and swing: the upper arm turns at the shoulder, the
+ * forearm carries on from it bent at the elbow, both in line with the body.
+ * Running, each arm swings against the leg on its side. The free arm pumps;
+ * the racket arm swings less and keeps the racket up in front, ready.
+ */
+function carryArms(p: Pose, inp: RigInput, amt: number, gait: number): Pose {
+  const [, back] = runDir(inp);
+  // Shuffling sideways or backing off, the arms stay quieter.
+  const swing = gait * amt * (0.35 + 0.65 * clamp(-back, 0, 1));
+  const body: Pose = { ...p, torsoYaw: p.torsoYaw - 0.22 * swing, hipYaw: 0.1 * swing };
+  const t = trunk(inp.feet ? { ...body, footL: inp.feet.L, footR: inp.feet.R } : body);
+  const reach = (sh: V3, out: 1 | -1, shoulder: number, elbow: number, inward: number, flare: number): V3 => {
+    const seg = (a: number, side: number, l: number): V3 => {
+      const v = [0, -Math.cos(a), 0] as V3;
+      return mul(norm(add(add(v, mul(t.fwd, Math.sin(a))), mul(t.right, out * side))), l);
+    };
+    return add(add(sh, seg(shoulder, flare, ARM_UPPER)), seg(shoulder + elbow, -inward, ARM_LOWER));
+  };
+  const hand = reach(t.shR, 1, 0.12 - 0.38 * swing, 1.4, -0.22, 0.24);
+  // Forward swing folds the elbow, back swing opens it.
+  const free = reach(t.shL, -1, 0.05 * (1 - amt) - 0.1 * amt + 0.95 * swing, 1.4 + 0.2 * amt + 0.25 * swing, 0.2, 0.18);
+  const dir = norm(add(add(mul(t.fwd, 0.55), mul(t.right, 0.12)), [0, 0.8, 0]));
+  return { ...body, hand, free, aim: add(hand, mul(dir, 0.6)), face: add(mul(t.fwd, 0.75), mul(t.right, -0.65)), elbow: 0, tuck: 1 };
 }
 
 /** Where the stance wants the feet (body space), from the pose without any run cycle. */
@@ -298,6 +347,7 @@ function mirrorInput(inp: RigInput, local: V3 | undefined): RigInput {
     vx: inp.vx === undefined ? undefined : -inp.vx,
     anim: inp.anim ? { ...inp.anim, side: (inp.anim.side === 1 ? -1 : 1) as 1 | -1 } : null,
     contactLocal: local ? [-local[0], local[1], local[2]] : undefined,
+    gait: inp.gait === undefined ? undefined : -inp.gait,
     feet: inp.feet ? { L: flip(inp.feet.R), R: flip(inp.feet.L) } : undefined,
   };
 }
@@ -317,21 +367,11 @@ function evalPoseRaw(inp: RigInput): Pose {
 
 function shotPose(inp: RigInput): Pose {
   const runAmt = clamp(inp.speed / 2.5, 0, 1);
-  let dl = 0;
-  let dz = -1;
-  const vx = inp.vx ?? 0;
-  const vz = inp.vz ?? 0;
-  if (Math.hypot(vx, vz) > 0.05) {
-    const c = Math.cos(inp.facing);
-    const s = Math.sin(inp.facing);
-    const lx = c * vx + s * vz;
-    const lz = -s * vx + c * vz;
-    const l = Math.hypot(lx, lz);
-    dl = lx / l;
-    dz = lz / l;
-  }
+  const [dl, dz] = runDir(inp);
   const run = runPose(inp.runPhase, runAmt, strideFor(inp.speed), dl, dz);
-  const base = lerpPose(READY, run, runAmt);
+  // Without the stepper (replays), the run cycle's own feet say which leg leads.
+  const gait = inp.gait ?? clamp(((run.footR[0] - run.footL[0] - 0.26) * dl + (run.footR[2] - run.footL[2]) * dz) / 0.8, -1, 1);
+  const base = carryArms(lerpPose(READY, run, runAmt), inp, runAmt, gait);
   const anim = inp.anim;
   if (!anim) return base;
 
@@ -499,14 +539,16 @@ export interface Skeleton {
 
 const ARM_UPPER = 0.3;
 const ARM_LOWER = 0.29;
+/** The free hand stays at least this far (m) from its shoulder. */
+const FREE_MIN = 0.36;
 const LEG_UPPER = 0.47;
 const LEG_LOWER = 0.47;
 const RACKET_TO_HEAD = 0.48;
 /** Ankle height when the foot is flat on the floor. */
 export const ANKLE_Y = 0.06;
 
-/** Build the skeleton in local body space. */
-export function buildSkeleton(p: Pose): Skeleton {
+/** The pelvis, spine and shoulders. */
+function trunk(p: Pose) {
   const ty = p.torsoYaw;
   const fwdC: V3 = [Math.sin(ty), 0, -Math.cos(ty)];
   const rightC: V3 = [Math.cos(ty), 0, Math.sin(ty)];
@@ -516,7 +558,6 @@ export function buildSkeleton(p: Pose): Skeleton {
   const side = opt(p.side, 0);
 
   // Drop the pelvis if a planted foot couldn't otherwise reach the floor.
-  const footTarget = (f: V3): V3 => [f[0], ANKLE_Y + f[1], f[2]];
   const legMax = (LEG_UPPER + LEG_LOWER) * 0.985;
   let pelvisY = 0.95 - p.crouch;
   // Only a planted foot pulls the hips down (a foot in the air just bends its knee), and only so far.
@@ -538,9 +579,20 @@ export function buildSkeleton(p: Pose): Skeleton {
   const waist = add(pelvis, mul(spineDir(0.7), seg));
   const chest = add(waist, mul(spineDir(1.3), seg));
 
+  const shY: V3 = [0, -0.03, 0];
+  const shL = add(add(chest, mul(rightC, -0.19)), shY);
+  const shR = add(add(chest, mul(rightC, 0.19)), shY);
+  return { pelvis, waist, chest, shL, shR, fwd: fwdC, right: rightC, rightH, neckUp: spineDir(1), sl, cl };
+}
+
+/** Build the skeleton in local body space. */
+export function buildSkeleton(p: Pose): Skeleton {
+  const { pelvis, waist, chest, shL, shR, fwd: fwdC, right: rightC, rightH, neckUp, sl, cl } = trunk(p);
+  const ty = p.torsoYaw;
+  const footTarget = (f: V3): V3 => [f[0], ANKLE_Y + f[1], f[2]];
+
   // The head sits on the neck and turns to look where it's told (the ball, the front wall).
-  const neckUp = spineDir(1);
-  const head = add(chest, add(mul(fwdC, 0.04 + sl * 0.27), mul(neckUp, 0.27 * cl + 0.02)));
+  const head = add(chest, add(mul(fwdC, 0.03 + sl * 0.2), mul(neckUp, 0.2 * cl + 0.02)));
   const look = p.look ?? DEFAULT_LOOK;
   const toLook = sub(look, head);
   const lookYaw = clamp(Math.atan2(toLook[0], -toLook[2]), ty - 1.3, ty + 1.3);
@@ -567,14 +619,15 @@ export function buildSkeleton(p: Pose): Skeleton {
   const [toeL, heelL] = shoe(footL, tL, heelLiftL);
   const [toeR, heelR] = shoe(footR, tR, heelLiftR);
 
-  const shY: V3 = [0, -0.03, 0];
-  const shL = add(add(chest, mul(rightC, -0.19)), shY);
-  const shR = add(add(chest, mul(rightC, 0.19)), shY);
-  // Elbow pole: down and back from the shoulder, swung out by `elbow`.
+  // Elbow pole: down and back from the shoulder, swung out by `elbow`, in by `tuck`.
+  const wide = lerp(0.35, 0.05, opt(p.tuck, 0));
   const elbowSwing = opt(p.elbow, 0);
-  const poleR = add(shR, add(mul(rightC, 0.35 + 0.4 * Math.sin(elbowSwing)), [0, -0.45 * Math.cos(elbowSwing) + 0.3 * Math.sin(elbowSwing), 0.3]));
+  const poleR = add(shR, add(mul(rightC, wide + 0.4 * Math.sin(elbowSwing)), [0, -0.45 * Math.cos(elbowSwing) + 0.3 * Math.sin(elbowSwing), 0.3]));
   const [elbowR, handR] = ik(shR, p.hand, ARM_UPPER, ARM_LOWER, poleR);
-  const [elbowL, handL] = ik(shL, p.free, ARM_UPPER, ARM_LOWER, add(shL, add(mul(rightC, -0.35), [0, -0.45, 0.3])));
+  // The free arm hangs loose: never folded up tight against the shoulder, elbow low.
+  const toFree = sub(p.free, shL);
+  const freeAt = add(shL, mul(norm(toFree), Math.max(len3(toFree), FREE_MIN)));
+  const [elbowL, handL] = ik(shL, freeAt, ARM_UPPER, ARM_LOWER, add(shL, add(mul(rightC, -wide * 0.5), [0, -0.45, 0.3])));
 
   const racketDir = norm(sub(p.aim, handR));
   const racketHead = add(handR, mul(racketDir, RACKET_TO_HEAD));
@@ -610,7 +663,20 @@ export interface RigColors {
   skin?: string;
   hair?: string;
   shoes?: string;
+  racquet?: Racquet;
 }
+
+/** Limb thickness (radius, m) from the near joint to the far one. */
+const THIGH = [0.082, 0.082, 0.074, 0.062, 0.054];
+const SHORTS = [0.098, 0.1, 0.098];
+const CALF = [0.05, 0.06, 0.056, 0.043, 0.036];
+const SOCK = [0.046, 0.042, 0.04];
+const UPPER_ARM = [0.05, 0.05, 0.046, 0.041, 0.038];
+const SLEEVE = [0.063, 0.063, 0.06];
+const FOREARM = [0.038, 0.042, 0.037, 0.031, 0.027];
+const SHOE = [0.042, 0.044, 0.046, 0.04];
+/** The trunk as ellipses: [half width, half depth] (m). */
+const TRUNK = { hem: [0.155, 0.115], waist: [0.138, 0.1], ribs: [0.172, 0.12], shoulder: [0.215, 0.085], neck: [0.085, 0.065] } as const;
 
 interface DrawItem {
   depth: number;
@@ -641,58 +707,111 @@ export function drawRig(ctx: CanvasRenderingContext2D, cam: Camera, inp: RigInpu
   const shoes = colors.shoes ?? '#f4f4f4';
 
   const items: DrawItem[] = [];
-  const seg = (a: V3, b: V3, width: number, color: string) => {
-    const pa = P(a);
-    const pb = P(b);
-    items.push({
-      depth: (pa.depth + pb.depth) / 2,
-      draw: () => line(ctx, pa, pb, color, Math.max(1.5, width * (pa.scale + pb.scale) / 2)),
-    });
+  const racquet = colors.racquet ?? RACQUETS[0];
+  /** A shaped piece of limb from a to b, or just the part of it between fractions `from` and `to`. */
+  const part = (a: V3, b: V3, radii: readonly number[], color: string, from = 0, to = 1, over = 0) => {
+    const mid = P(lerp3(a, b, 0.5)).depth;
+    const pa = P(lerp3(a, b, from));
+    const pb = P(lerp3(a, b, to));
+    const px = radii.map((r, i) => Math.max(1, r * lerp(pa.scale, pb.scale, i / (radii.length - 1))));
+    items.push({ depth: mid - over, draw: () => poly(ctx, limb(pa, pb, px), color) });
+  };
+  /** A flat stripe round a limb (sock band, wristband). */
+  const band = (a: V3, b: V3, from: number, to: number, radius: number, color: string) => {
+    const depth = P(lerp3(a, b, 0.5)).depth - 0.004;
+    const pa = P(lerp3(a, b, from));
+    const pb = P(lerp3(a, b, to));
+    const l = Math.hypot(pb.x - pa.x, pb.y - pa.y) || 1;
+    const nx = (-(pb.y - pa.y) / l) * radius * pa.scale;
+    const ny = ((pb.x - pa.x) / l) * radius * pa.scale;
+    items.push({ depth, draw: () => poly(ctx, [{ x: pa.x + nx, y: pa.y + ny }, { x: pb.x + nx, y: pb.y + ny }, { x: pb.x - nx, y: pb.y - ny }, { x: pa.x - nx, y: pa.y - ny }], color) });
+  };
+  const blob = (v: V3, radius: number, color: string, over = 0) => {
+    const p = P(v);
+    items.push({ depth: p.depth - over, draw: () => ellipse(ctx, p.x, p.y, radius * p.scale, radius * p.scale, color) });
   };
 
-  // Legs, and shoes pointing the way the feet do (heel to toe).
+  // Legs: thigh in shorts, calf, sock, and shoes pointing the way the feet do (heel to toe).
   const legs: [V3, V3, V3, V3, V3][] = [[sk.hipL, sk.kneeL, sk.footL, sk.toeL, sk.heelL], [sk.hipR, sk.kneeR, sk.footR, sk.toeR, sk.heelR]];
   for (const [hip, knee, foot, toe, heel] of legs) {
-    seg(hip, knee, 0.15, shorts);
-    seg(knee, foot, 0.11, skin);
+    part(hip, knee, THIGH, skin);
+    part(hip, knee, SHORTS, shorts, 0, 0.62, 0.002);
+    part(knee, foot, CALF, skin);
+    part(knee, foot, SOCK, shoes, 0.7, 1, 0.002);
+    band(knee, foot, 0.68, 0.76, 0.045, colors.shirt);
     if (toe[1] < 0.06) {
       // A foot on the floor gets a contact shadow under it.
       const ps = P([(toe[0] + heel[0]) / 2, 0, (toe[2] + heel[2]) / 2]);
-      items.push({ depth: 1e9, draw: () => ellipse(ctx, ps.x, ps.y, 0.12 * ps.scale, 0.045 * ps.scale, 'rgba(30,18,8,0.35)') });
+      items.push({ depth: 1e9, draw: () => ellipse(ctx, ps.x, ps.y, 0.12 * ps.scale, 0.06 * ps.scale, 'rgba(30,18,8,0.35)') });
     }
     const pt = P(toe);
     const ph = P(heel);
-    items.push({ depth: Math.min(pt.depth, ph.depth) - 0.01, draw: () => line(ctx, ph, pt, shoes, Math.max(2, 0.075 * (pt.scale + ph.scale) / 2)) });
-  }
-
-  // Torso as a quad between hips and shoulders, so it reads its turn.
-  {
-    const wide = (a: V3, b: V3, k: number): [V3, V3] => {
-      const mid = mul(add(a, b), 0.5);
-      return [add(mid, mul(sub(a, mid), k)), add(mid, mul(sub(b, mid), k))];
-    };
-    const [hl, hr] = wide(sk.hipL, sk.hipR, 1.45);
-    const [sl, sr] = wide(sk.shL, sk.shR, 1.15);
-    // Through the waist too, so the trunk shows its bend.
-    const wl = add(sk.waist, mul(sub(hl, sk.pelvis), 0.92));
-    const wr = add(sk.waist, mul(sub(hr, sk.pelvis), 0.92));
-    const pts = [P(hl), P(hr), P(wr), P(sr), P(sl), P(wl)];
-    const depth = P(mul(add(sk.pelvis, sk.chest), 0.5)).depth;
+    const depth = Math.min(pt.depth, ph.depth) - 0.01;
+    const px = SHOE.map((r) => Math.max(1, (r * (pt.scale + ph.scale)) / 2));
+    // Sole first, a touch lower, then the upper.
+    const drop = 0.018 * pt.scale;
     items.push({
       depth,
       draw: () => {
-        ctx.lineJoin = 'round';
-        poly(ctx, pts, colors.shirt, colors.shirt, Math.max(2, 0.09 * pts[0].scale));
-        ctx.lineJoin = 'miter';
+        poly(ctx, limb({ x: ph.x, y: ph.y + drop }, { x: pt.x, y: pt.y + drop }, px), racquet.accent === '#ffffff' ? racquet.frame : racquet.accent);
+        poly(ctx, limb(ph, pt, px), shoes);
       },
     });
   }
 
-  // Arms
-  seg(sk.shR, sk.elbowR, 0.085, skin);
-  seg(sk.elbowR, sk.handR, 0.075, skin);
-  seg(sk.shL, sk.elbowL, 0.085, skin);
-  seg(sk.elbowL, sk.handL, 0.075, skin);
+  // Trunk: a solid with width and depth, outlined as seen from the camera, so it keeps its bulk side-on.
+  {
+    const right = norm(sub(sk.shR, sk.shL));
+    const hipRight = norm(sub(sk.hipR, sk.hipL));
+    const up = norm(sub(sk.chest, sk.waist));
+    const hemC = add(sk.pelvis, mul(norm(sub(sk.waist, sk.pelvis)), -0.05));
+    const midRight = norm(add(right, hipRight));
+    const levels: [V3, V3, readonly [number, number]][] = [
+      [hemC, hipRight, TRUNK.hem],
+      [sk.waist, midRight, TRUNK.waist],
+      [add(sk.waist, mul(up, 0.15)), right, TRUNK.ribs],
+      [add(sk.chest, mul(up, -0.02)), right, TRUNK.shoulder],
+      [add(sk.chest, mul(up, 0.06)), right, TRUNK.neck],
+    ];
+    const lefts: Pt[] = [];
+    const rights: Pt[] = [];
+    const spine = levels.map(([c]) => P(c));
+    levels.forEach(([c, rt, [w, d]], i) => {
+      const o = spine[i];
+      const a = spine[Math.max(0, i - 1)];
+      const b = spine[Math.min(levels.length - 1, i + 1)];
+      const l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      const nx = -(b.y - a.y) / l;
+      const ny = (b.x - a.x) / l;
+      const across = P(add(c, mul(rt, w)));
+      const deep = P(add(c, mul(cross(rt, up), d)));
+      // How wide an ellipse with these two axes looks across the spine.
+      const half = Math.hypot((across.x - o.x) * nx + (across.y - o.y) * ny, (deep.x - o.x) * nx + (deep.y - o.y) * ny);
+      lefts.push({ x: o.x - nx * half, y: o.y - ny * half });
+      rights.push({ x: o.x + nx * half, y: o.y + ny * half });
+    });
+    const outline = closedSpline([...rights, ...lefts.slice().reverse()]);
+    const shade = closedSpline([...rights, ...spine.map((p, i) => ({ x: lerp(p.x, rights[i].x, 0.45), y: lerp(p.y, rights[i].y, 0.45) })).reverse()]);
+    const depth = P(mul(add(sk.pelvis, sk.chest), 0.5)).depth;
+    items.push({
+      depth,
+      draw: () => {
+        poly(ctx, outline, colors.shirt);
+        poly(ctx, shade, 'rgba(10,12,40,0.13)');
+      },
+    });
+    const neckTo = lerp3(sk.chest, sk.head, 0.75);
+    part(add(sk.chest, mul(up, 0.01)), neckTo, [0.052, 0.046], skin, 0, 1, -0.2);
+  }
+
+  // Arms, in short sleeves.
+  for (const [sh, elbow, hand] of [[sk.shR, sk.elbowR, sk.handR], [sk.shL, sk.elbowL, sk.handL]]) {
+    part(sh, elbow, UPPER_ARM, skin);
+    part(sh, elbow, SLEEVE, colors.shirt, 0, 0.5, 0.002);
+    part(elbow, hand, FOREARM, skin);
+  }
+  band(sk.elbowR, sk.handR, 0.66, 0.84, 0.036, racquet.grip[0]);
+  blob(sk.handL, 0.04, skin);
 
   // Head: hair on the side facing away from the face.
   {
@@ -714,21 +833,11 @@ export function drawRig(ctx: CanvasRenderingContext2D, cam: Camera, inp: RigInpu
     });
   }
 
-  // Racket: shaft + head ring in its real 3D plane (shows open/closed face).
+  // Racquet in its real 3D plane (shows an open or closed face), the hand wrapped round the grip.
   {
-    const throat = sub(sk.racketHead, mul(sk.racketDir, 0.13));
-    const butt = sub(sk.handR, mul(sk.racketDir, 0.08));
-    seg(butt, throat, 0.022, '#1d1d1d');
-    const ring: Pt[] = [];
-    for (let i = 0; i < 16; i++) {
-      const a = (i / 16) * Math.PI * 2;
-      ring.push(P(add(sk.racketHead, add(mul(sk.racketDir, Math.cos(a) * 0.135), mul(sk.racketSide, Math.sin(a) * 0.105)))));
-    }
-    const ph = P(sk.racketHead);
-    items.push({
-      depth: ph.depth - 0.02,
-      draw: () => poly(ctx, ring, 'rgba(255,255,255,0.28)', '#1d1d1d', Math.max(1.5, 0.025 * ph.scale)),
-    });
+    const depth = Math.min(P(sk.racketHead).depth, P(sk.handR).depth + 0.02);
+    items.push({ depth: depth - 0.02, draw: () => drawRacquet(ctx, P, sk.handR, sk.racketDir, sk.racketSide, racquet) });
+    items.push({ depth: depth - 0.021, draw: () => { const p = P(sk.handR); ellipse(ctx, p.x, p.y, 0.041 * p.scale, 0.041 * p.scale, skin); } });
   }
 
   items.sort((a, b) => b.depth - a.depth);

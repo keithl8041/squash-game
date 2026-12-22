@@ -21,7 +21,7 @@ import { Clubhouse } from '../render/clubhouse';
 import { CourtWear } from '../render/wear';
 import { Effects } from '../render/effects';
 import { predictContact } from '../render/contact';
-import { drawBall, drawLandingMarker, drawPlayer, drawShadows, drawTArrow, drawTrail } from '../render/entityRenderer';
+import { drawBall, drawLandingMarker, drawPlayer, drawShadows, drawTArrow, drawTrail, hidesBall } from '../render/entityRenderer';
 import { DrillMode } from './drillMode';
 import { MatchAudio } from './matchAudio';
 import type { MatchMode, ModeHost } from './matchMode';
@@ -359,7 +359,6 @@ export class MatchScene implements Scene, ModeHost {
   /** Players and ball, depth sorted (further from the camera first). */
   private drawBodies(ctx: CanvasRenderingContext2D, ball: Ball | null, players: readonly Player[], alpha: number, cues: boolean): void {
     const { ballType } = this.sim;
-    const ballZ = ball ? ball.z : -Infinity;
     const items: { z: number; draw: () => void }[] = [
       ...(ball ? [{ z: ball.z, draw: () => drawBall(ctx, this.cam, ball, ballType, alpha, false) }] : []),
       ...players.map((p) => ({
@@ -369,7 +368,7 @@ export class MatchScene implements Scene, ModeHost {
           const showTCue = cues && c.kind === 'human' && p.recovering && distToT(p.x, p.z) > 1.4;
           // Live play: predict the hit so the swing meets the ball on time.
           const contact = cues && p.anim?.phase === 'prep' && !p.dive ? predictContact(this.sim.ball, this.sim.referee, p) : null;
-          drawPlayer(ctx, this.cam, { p, label: c.label, showTCue, contact }, alpha, this.time, p.z > ballZ);
+          drawPlayer(ctx, this.cam, { p, label: c.label, showTCue, contact }, alpha, this.time, ball !== null && hidesBall(this.cam, p, ball, alpha));
         },
       })),
     ];

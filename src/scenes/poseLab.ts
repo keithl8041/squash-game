@@ -231,7 +231,7 @@ export class PoseLabScene implements Scene {
     const base: RigInput = { x: c.pos.x, z: c.pos.z, facing, speed: Math.hypot(c.vx, c.vz), vx: c.vx, vz: c.vz, runPhase: 0, anim: null, lefty: this.lefty };
     // The stepper works in court space; the close views draw the result at the origin.
     const feet = this.stepper.update(1 / 60, { x: c.pos.x, z: c.pos.z, facing, vx: c.vx, vz: c.vz }, stanceFeet(base));
-    drawRig(ctx, cam, { ...base, x, z, feet: { L: feet.L, R: feet.R }, hop: feet.hop }, colors);
+    drawRig(ctx, cam, { ...base, x, z, feet: { L: feet.L, R: feet.R }, hop: feet.hop, gait: feet.gait }, colors);
   }
 
   private drawHud(ctx: CanvasRenderingContext2D, view: View): void {

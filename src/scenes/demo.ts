@@ -6,7 +6,7 @@ import { PLAYER, type Player } from '../game/player';
 import { MatchSim } from '../game/sim';
 import { drawBackGlass, drawCourt } from '../render/courtRenderer';
 import { predictContact } from '../render/contact';
-import { drawBall, drawPlayer, drawShadows } from '../render/entityRenderer';
+import { drawBall, drawPlayer, drawShadows, hidesBall } from '../render/entityRenderer';
 import { Clubhouse } from '../render/clubhouse';
 import { CourtWear } from '../render/wear';
 import { PLAYER_COLORS } from './scene';
@@ -75,14 +75,13 @@ export class DemoMatch {
     this.wear.drawWalls(ctx);
     this.wear.drawFloor(ctx);
     drawShadows(ctx, this.cam, players, ball, alpha);
-    const ballZ = ball.z;
     const items: { z: number; draw: () => void }[] = [
       { z: ball.z, draw: () => drawBall(ctx, this.cam, ball, ballType, alpha, false) },
       ...players.map((p) => ({
         z: p.z,
         draw: () => {
           const contact = p.anim?.phase === 'prep' && !p.dive ? predictContact(ball, this.sim.referee, p) : null;
-          drawPlayer(ctx, this.cam, { p, label: '', showTCue: false, contact }, alpha, this.time, p.z > ballZ);
+          drawPlayer(ctx, this.cam, { p, label: '', showTCue: false, contact }, alpha, this.time, hidesBall(this.cam, p, ball, alpha));
         },
       })),
     ];

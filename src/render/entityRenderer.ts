@@ -1,3 +1,4 @@
+import { racquetFor } from './racquet';
 import type { Camera } from '../engine/camera';
 import { ellipse, line, text } from '../engine/draw';
 import { clamp, lerp } from '../engine/math';
@@ -125,7 +126,18 @@ export function rigInputFor(p: Player, contact: ContactGuess | null, x = p.x, z 
   // The split step off the T: a hop as the opponent hits.
   if (p.burstT >= 0 && p.burstT < 0.05) st.stepper.splitStep();
   const feet = st.stepper.update(dt, { x, z, facing: p.facing, vx, vz }, stanceFeet(inp));
-  return { ...inp, feet: { L: feet.L, R: feet.R }, hop: feet.hop };
+  return { ...inp, feet: { L: feet.L, R: feet.R }, hop: feet.hop, gait: feet.gait };
+}
+
+/** Is this player standing between us and the ball? Then they're drawn see-through. */
+export function hidesBall(cam: Camera, p: Player, ball: Ball, alpha: number): boolean {
+  const b = ballPos(ball, alpha);
+  const { x, z } = playerPos(p, alpha);
+  if (z <= b.z) return false;
+  const at = cam.project(b.x, b.y, b.z);
+  const feet = cam.project(x, 0, z);
+  const head = cam.project(x, 1.75, z);
+  return Math.abs(at.x - feet.x) < 0.45 * feet.scale && at.y < feet.y && at.y > head.y;
 }
 
 export function drawPlayer(ctx: CanvasRenderingContext2D, cam: Camera, v: PlayerView, alpha: number, time: number, fade: boolean): void {
@@ -142,7 +154,7 @@ export function drawPlayer(ctx: CanvasRenderingContext2D, cam: Camera, v: Player
     ellipse(ctx, feet.x, feet.y, 0.5 * s, 0.5 * s * FLOOR_SQUASH, undefined, `rgba(120,255,170,${glow})`, 3);
   }
 
-  drawRig(ctx, cam, rigInputFor(p, v.contact ?? null, x, z, time), { shirt: p.color });
+  drawRig(ctx, cam, rigInputFor(p, v.contact ?? null, x, z, time), { shirt: p.color, racquet: racquetFor(p.name, p.id) });
 
   const head = labelAnchor(cam, x, z);
   text(ctx, v.label, head.x, head.y, { size: Math.max(12, 0.16 * s), color: p.color, shadow: true });

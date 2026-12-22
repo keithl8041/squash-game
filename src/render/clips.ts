@@ -6,7 +6,7 @@
 // section 7 for what each key is meant to show.
 import { clamp, lerp } from '../engine/math';
 import type { ShotKind } from '../game/shots';
-import { lerpPose, type Pose, type V3 } from './rig';
+import { lerpPose, slerp, type Pose, type V3 } from './rig';
 
 export type Ease = 'linear' | 'in' | 'out' | 'inout';
 
@@ -14,7 +14,7 @@ export interface Key {
   /** Seconds relative to contact. */
   t: number;
   pose: Pose;
-  /** How the motion *into* this key accelerates. */
+  /** How the motion *into* this key accelerates, up to the top of the backswing (the swing itself is one spline). */
   ease?: Ease;
 }
 
@@ -34,9 +34,90 @@ const EASE: Record<Ease, (u: number) => number> = {
   inout: (u) => u * u * (3 - 2 * u),
 };
 
+/** Around these the hands swing (body space); the spline follows direction and distance separately, so hands keep to arcs. */
+const SHOULDER: V3 = [0.19, 1.38, 0];
+const FREE_SHOULDER: V3 = [-0.19, 1.38, 0];
+
+/**
+ * A cubic through the values at each key time: at rest at both ends, and
+ * passing through every key in between at the average pace of its neighbours
+ * (so nothing stops halfway through a swing).
+ */
+function through(ts: number[], vs: number[], i: number, t: number): number {
+  const slope = (j: number) => {
+    if (j <= 0 || j >= ts.length - 1) return 0;
+    const k = incoming(ts, j, false);
+    return ((vs[j] - vs[j - 1]) / (ts[j] - ts[j - 1])) * k + ((vs[j + 1] - vs[j]) / (ts[j + 1] - ts[j])) * (1 - k);
+  };
+  const h = ts[i + 1] - ts[i];
+  const u = (t - ts[i]) / h;
+  const u2 = u * u;
+  const u3 = u2 * u;
+  return (2 * u3 - 3 * u2 + 1) * vs[i] + (u3 - 2 * u2 + u) * h * slope(i) + (-2 * u3 + 3 * u2) * vs[i + 1] + (u3 - u2) * h * slope(i + 1);
+}
+
+/** How much of the pace through key j comes from the movement into it. The racket arm arrives at contact at full speed; otherwise the nearer key counts for more. */
+function incoming(ts: number[], j: number, arm = true): number {
+  if (arm && Math.abs(ts[j]) < 1e-6) return 0.85;
+  const h0 = ts[j] - ts[j - 1];
+  const h1 = ts[j + 1] - ts[j];
+  return h1 / (h0 + h1);
+}
+
+/**
+ * The same for directions, on the sphere: each stretch is a Bezier curve
+ * whose handles follow the turn through its keys, so the hand and racket
+ * sweep round in smooth arcs at an even pace.
+ */
+function sweep(ts: number[], ds: V3[], i: number, t: number): V3 {
+  const h = ts[i + 1] - ts[i];
+  /** A handle off key j, `reach` seconds along the turn through it (negative = back). */
+  const handle = (j: number, reach: number): V3 => {
+    if (j <= 0 || j >= ts.length - 1) return ds[j];
+    const from = slerp(ds[j], ds[j - 1], -reach / (ts[j] - ts[j - 1]));
+    const to = slerp(ds[j], ds[j + 1], reach / (ts[j + 1] - ts[j]));
+    return slerp(to, from, incoming(ts, j));
+  };
+  const u = (t - ts[i]) / h;
+  const [a, b, c, d] = [ds[i], handle(i, h / 3), handle(i + 1, -h / 3), ds[i + 1]];
+  const bc = slerp(b, c, u);
+  return slerp(slerp(slerp(a, b, u), bc, u), slerp(bc, slerp(c, d, u), u), u);
+}
+
+/** The forward swing and follow-through as one continuous movement, from the top of the backswing to the finish. */
+function swing(keys: Key[], t: number): Pose {
+  const ts = keys.map((k) => k.t);
+  let i = 0;
+  while (i < ts.length - 2 && t > ts[i + 1]) i++;
+  const num = (f: (p: Pose) => number) => through(ts, keys.map((k) => f(k.pose)), i, t);
+  const round = (pivot: V3, f: (p: Pose) => V3): V3 => {
+    const off = (p: Pose): V3 => add(f(p), scale(pivot, -1));
+    return add(pivot, scale(sweep(ts, keys.map((k) => unit(off(k.pose))), i, t), num((p) => Math.hypot(...off(p)))));
+  };
+  // Everything the blend knows how to default (toes, heels, look), then the moving parts on the spline.
+  const base = lerpPose(keys[i].pose, keys[i + 1].pose, EASE.inout((t - ts[i]) / (ts[i + 1] - ts[i])));
+  const hand = round(SHOULDER, (p) => p.hand);
+  const turn = (f: (p: Pose) => V3) => sweep(ts, keys.map((k) => unit(f(k.pose))), i, t);
+  const dir = turn((p) => add(p.aim, scale(p.hand, -1)));
+  return {
+    ...base,
+    crouch: num((p) => p.crouch),
+    lean: num((p) => p.lean),
+    torsoYaw: num((p) => p.torsoYaw),
+    hipYaw: num((p) => p.hipYaw ?? p.torsoYaw * 0.5),
+    side: num((p) => p.side ?? 0),
+    elbow: num((p) => p.elbow ?? 0),
+    hand,
+    aim: add(hand, scale(dir, 0.6)),
+    face: turn((p) => p.face),
+    free: round(FREE_SHOULDER, (p) => p.free),
+  };
+}
+
 /** The clip's pose at time t (relative to contact), without the chain. */
 function sample(clip: Clip, t: number): Pose {
   const k = clip.keys;
+  if (t > clip.top && t < k[k.length - 1].t) return swing(k.filter((key) => key.t >= clip.top), t);
   if (t <= k[0].t) return k[0].pose;
   for (let i = 1; i < k.length; i++) {
     if (t <= k[i].t) {
