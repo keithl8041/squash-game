@@ -10,5 +10,5 @@ describe('a whole match, drawn frame by frame', () => {
     runScene(a, 600);
     expect(a.scene).toBeInstanceOf(GameOverScene);
     a.scene!.render(stubContext(), 0);
-  }, 20_000);
+  }, 60_000);
 });

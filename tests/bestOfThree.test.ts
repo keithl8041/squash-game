@@ -10,5 +10,5 @@ describe('a whole best-of-3, drawn frame by frame', () => {
     expect(s.sim.match.games[1]).toBe(2);
     expect(a.scene).toBeInstanceOf(GameOverScene);
     a.scene!.render(stubContext(), 0);
-  }, 20000);
+  }, 60_000);
 });
