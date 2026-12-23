@@ -7,6 +7,11 @@ const KEEP_EVERY = 2;
 /** Longest stretch kept per rally (frames at 60 Hz). */
 const MAX_FRAMES = 60 * 45;
 
+/** After the point ends, this much more is kept (s): the reactions, not the walk to fetch the ball. */
+export const KEEP_AFTER = 1;
+/** ...and this much of the wait before the serve (frames): someone may bounce the ball for a while. */
+const KEEP_WAIT = 60;
+
 /** One moment of a rally: what's drawn, and the sounds that happened since the last frame. */
 export interface Frame {
   ball: Ball;
@@ -23,6 +28,7 @@ function clonePlayer(p: Player, prev: Player | undefined): Player {
   const c = Object.assign(Object.create(Player.prototype) as Player, p);
   c.anim = p.anim ? { ...p.anim } : null;
   c.dive = p.dive ? { ...p.dive } : null;
+  c.act = p.act ? { ...p.act, prev: p.act.prev && { ...p.act.prev } } : null;
   // Interpolate from the previous kept frame, not the previous sim step.
   c.px = prev ? prev.x : p.x;
   c.pz = prev ? prev.z : p.z;
@@ -50,12 +56,16 @@ export class RallyRecorder {
 
   /** Call after every sim step with that step's events. */
   record(sim: MatchSim, events: readonly SimEvent[]): void {
+    const over = sim.sincePoint > KEEP_AFTER;
     for (const ev of events) {
       if (ev.type === 'serveReady') this.finish();
       else if (ev.type === 'strike') this.current.shots++;
-      if (ev.type === 'strike' || ev.type === 'ball' || ev.type === 'rallyEnd') this.pending.push(ev);
+      if (!over && (ev.type === 'strike' || ev.type === 'ball' || ev.type === 'rallyEnd')) this.pending.push(ev);
     }
-    if (this.step++ % KEEP_EVERY !== 0 || this.current.frames.length >= MAX_FRAMES) return;
+    if (this.step++ % KEEP_EVERY !== 0 || over) return;
+    const waiting = sim.state === 'serve' && sim.toss === null;
+    if (waiting && this.current.frames.length >= KEEP_WAIT) this.current.frames.shift();
+    if (this.current.frames.length >= MAX_FRAMES) return;
     const last = this.current.frames[this.current.frames.length - 1];
     this.current.frames.push({
       ball: cloneBall(sim.ball, last?.ball),

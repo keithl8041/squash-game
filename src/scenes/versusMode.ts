@@ -163,7 +163,7 @@ export class VersusMode implements MatchMode {
     const { app, sim } = this.host;
     this.recorder.record(sim, this.stepEvents);
     this.stepEvents = [];
-    if (this.nickReplay && !this.host.online && !this.replayed && sim.state === 'point' && sim.stateTimer < 1.2) {
+    if (this.nickReplay && !this.host.online && !this.replayed && sim.sincePoint > 0.5) {
       // Let the ball roll out a moment, then show it again, slowly.
       this.nickReplay = false;
       const clip = this.recorder.tail(NICK_REPLAY_SECONDS);

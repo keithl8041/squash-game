@@ -195,6 +195,20 @@ The checklist every animation in the game, procedural or hand-made, is reviewed 
 - **Going back:** turn sideways and side-step or crossover, keeping an eye on the front wall over the shoulder, with the racket up throughout.
 - The racket stays up in front of the body while moving, with a small vertical bob, and the free arm moves with the steps.
 
+### Between points
+Drawn from key poses in `src/render/gestures.ts`, laid over standing or running. The racquet stays in the racket hand; the free hand does the work.
+
+| Gesture | When | Pose |
+|---|---|---|
+| `fist` / `bigFist` | A point that mattered / a game won | Free fist pulled down by the shoulder once / wound up high, two hard pumps |
+| `strings` | Tin, out, down or a fault | Racquet up in front, picking at the strings |
+| `headDown` / `slump` | A big point lost / a game lost | Shoulders dropped, arms hanging / bent over, hands on knees |
+| `applaud` | Beaten by something special | Free hand against the strings |
+| `argue` / `shrug` | Stroke or no let against them / a let | Turned to the camera, arms out wide / a smaller version |
+| `armsUp` / `despair` / `shake` | Match over | Both arms up / hands on head / hands clasped, facing each other |
+| `scoop` / `throw` / `catch` | Fetching the ball | Knees bent, free hand to the floor / underarm / free hand out in front |
+| `bounce` | Waiting to serve | Leaning over it, racquet flat and face down, patting the ball |
+
 ### Where the game exaggerates
 - The shoulder turn in the backswing (+15–20%), and the height of the racket at the top, so the preparation reads from the camera behind the court.
 - A slightly fuller follow-through, which shows the shot's direction.

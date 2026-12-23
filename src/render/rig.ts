@@ -7,6 +7,8 @@ import { Head } from './head';
 import { MEMBERS, type Look } from './looks';
 import { RACQUETS, drawRacquet, type Racquet } from './racquet';
 import { closedSpline, limb } from './shape';
+import type { Act } from '../game/reactions';
+import { withAct } from './gestures';
 import { CLIPS, atHeight, backhandPose, clipEnd, clipPose, clipStart } from './clips';
 
 /**
@@ -278,6 +280,16 @@ export interface RigInput {
   hop?: number;
   /** Which foot leads (from the stepper): the arms swing against it. */
   gait?: number;
+  /** A reaction, or handling the ball, over the top of the rest. */
+  act?: Act | null;
+  /** The free hand reaches here (world), this much (0..1). */
+  handAt?: V3 | null;
+  handHold?: number;
+  /** The strings wait here, face down (world): bouncing the ball. */
+  stringsAt?: V3 | null;
+  /** Internal: those two in body space. */
+  handLocal?: V3;
+  stringsLocal?: V3;
 }
 
 export function evalPose(inp: RigInput): Pose {
@@ -331,31 +343,38 @@ function carryArms(p: Pose, inp: RigInput, amt: number, gait: number): Pose {
 export function stanceFeet(inp: RigInput): [V3, V3] {
   const still: RigInput = { ...inp, speed: 0, vx: 0, vz: 0, feet: undefined };
   if (!inp.lefty) {
-    const p = evalPoseRaw({ ...still, contactLocal: inp.contactAt ? toLocal(inp, inp.contactAt) : undefined });
+    const p = evalPoseRaw(withLocals(still));
     return [p.footL, p.footR];
   }
-  const local = inp.contactAt ? toLocal(inp, inp.contactAt) : undefined;
-  const p = evalPoseRaw(mirrorInput(still, local));
+  const p = evalPoseRaw(mirrorInput(withLocals(still)));
   return [flip(p.footR), flip(p.footL)];
 }
 
 const flip = (v: V3): V3 => [-v[0], v[1], v[2]];
 
 /** A left-hander's input, as the right-hander it's drawn from (mirrored back afterwards). */
-function mirrorInput(inp: RigInput, local: V3 | undefined): RigInput {
+function mirrorInput(inp: RigInput): RigInput {
   return {
     ...inp,
     facing: -inp.facing,
     vx: inp.vx === undefined ? undefined : -inp.vx,
     anim: inp.anim ? { ...inp.anim, side: (inp.anim.side === 1 ? -1 : 1) as 1 | -1 } : null,
-    contactLocal: local ? [-local[0], local[1], local[2]] : undefined,
+    contactLocal: inp.contactLocal && flip(inp.contactLocal),
+    handLocal: inp.handLocal && flip(inp.handLocal),
+    stringsLocal: inp.stringsLocal && flip(inp.stringsLocal),
     gait: inp.gait === undefined ? undefined : -inp.gait,
     feet: inp.feet ? { L: flip(inp.feet.R), R: flip(inp.feet.L) } : undefined,
   };
 }
 
+/** The world points the hands go to, in body space. */
+function withLocals(inp: RigInput): RigInput {
+  const at = (w: V3 | null | undefined) => (w ? toLocal(inp, w) : undefined);
+  return { ...inp, contactLocal: at(inp.contactAt), handLocal: at(inp.handAt), stringsLocal: at(inp.stringsAt) };
+}
+
 function evalPoseRaw(inp: RigInput): Pose {
-  const shot = shotPose(inp);
+  const shot = withAct(shotPose(inp), inp);
   if (inp.dive == null) return shot;
   const t = inp.dive;
   let dive = DIVE;
@@ -688,9 +707,8 @@ interface DrawItem {
 /** The skeleton for these inputs. A left-hander is a right-hander in a mirrored world, mirrored back. */
 export function skeletonFor(inp: RigInput): Skeleton {
   if (inp.pose) return inp.lefty ? mirrorSkeleton(buildSkeleton(inp.pose)) : buildSkeleton(inp.pose);
-  const local = inp.contactAt ? toLocal(inp, inp.contactAt) : undefined;
-  if (!inp.lefty) return buildSkeleton(evalPose({ ...inp, contactLocal: local }));
-  return mirrorSkeleton(buildSkeleton(evalPose(mirrorInput(inp, local))));
+  if (!inp.lefty) return buildSkeleton(evalPose(withLocals(inp)));
+  return mirrorSkeleton(buildSkeleton(evalPose(mirrorInput(withLocals(inp)))));
 }
 
 export function drawRig(ctx: CanvasRenderingContext2D, cam: Camera, inp: RigInput, colors: RigColors): void {

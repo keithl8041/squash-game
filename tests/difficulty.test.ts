@@ -29,12 +29,13 @@ function play(ballIndex: number, matches: number) {
 
 describe('difficulty ladder (human-like bot vs CPU)', () => {
   it('blue dot is winnable for a decent player', () => {
-    const r = play(0, 3);
+    // Enough matches that a few lucky rallies can't settle it.
+    const r = play(0, 12);
     expect(r.human).toBeGreaterThan(r.cpu);
   }, 30000);
 
   it('double yellow is still hard', () => {
-    const r = play(3, 3);
+    const r = play(3, 12);
     expect(r.cpu).toBeGreaterThan(r.human * 1.5);
   }, 30000);
 });

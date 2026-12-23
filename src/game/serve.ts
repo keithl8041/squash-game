@@ -89,3 +89,45 @@ export function servePressure(miss: number): number {
 export function serveError(miss: number): number {
   return 0.4 + 1.4 * miss * miss;
 }
+
+/**
+ * Waiting to serve, the server bounces the ball on the floor with their
+ * racquet. It's let go from the hand, then patted back down each time it
+ * comes up to the strings.
+ */
+export const BOUNCE_AFTER = 0.7;
+/** Getting the ball back into the hand takes this long (s). */
+export const GATHER = 0.18;
+/** How high it comes up to the strings (m). */
+export const PAT_HEIGHT = 0.62;
+const FLOOR = 0.02;
+const BOUNCE_G = 9.81;
+const LET_GO = Math.sqrt((2 * (TOSS_FROM - FLOOR)) / BOUNCE_G);
+const COME_UP = Math.sqrt((2 * (PAT_HEIGHT - FLOOR)) / BOUNCE_G);
+const GO_DOWN = 0.17;
+const PAT_SPEED = (PAT_HEIGHT - FLOOR) / GO_DOWN - 0.5 * BOUNCE_G * GO_DOWN;
+const BOUNCE_PERIOD = GO_DOWN + COME_UP;
+
+/** When the ball hits the floor for the nth time (s after bouncing starts). */
+export const nthBounce = (n: number) => LET_GO + (n - 1) * BOUNCE_PERIOD;
+
+/** Height of the bouncing ball, and of the strings waiting for it (they follow it down a little on each pat). */
+export function bounceAt(t: number): { y: number; strings: number } {
+  const rest = PAT_HEIGHT + 0.03;
+  if (t < LET_GO) return { y: TOSS_FROM - 0.5 * BOUNCE_G * t * t, strings: rest };
+  const u = (t - LET_GO) % BOUNCE_PERIOD;
+  if (u < COME_UP) {
+    const left = COME_UP - u;
+    return { y: PAT_HEIGHT - 0.5 * BOUNCE_G * left * left, strings: rest };
+  }
+  const d = u - COME_UP;
+  return { y: PAT_HEIGHT - PAT_SPEED * d - 0.5 * BOUNCE_G * d * d, strings: rest - 0.1 * Math.sin((Math.PI * d) / GO_DOWN) };
+}
+
+/** What the bouncing ball touched between these two moments. */
+export function bounceTouch(from: number, to: number): 'bounce' | 'tap' | null {
+  if (from < LET_GO) return to >= LET_GO ? 'bounce' : null;
+  const n = (t: number, off: number) => Math.floor((t - LET_GO - off) / BOUNCE_PERIOD);
+  if (n(to, 0) > n(from, 0)) return 'bounce';
+  return n(to, COME_UP) > n(from, COME_UP) ? 'tap' : null;
+}

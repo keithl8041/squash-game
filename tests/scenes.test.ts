@@ -70,7 +70,7 @@ describe('match scene, every mode, headless', () => {
     expect(replaying()).toBeNull();
     // The sim was paused during the replay, and resumes into the next serve.
     expect(scene.sim.match.scores).toEqual(scores);
-    for (let i = 0; i < 120 * 3 && scene.sim.state === 'point'; i++) step();
+    for (let i = 0; i < 120 * 6 && scene.sim.state === 'point'; i++) step();
     expect(scene.sim.state).toBe('serve');
   });
 

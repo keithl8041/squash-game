@@ -99,6 +99,14 @@ export class MatchAudio {
         if (ev.dropped) this.at('floor_bounce', p.x, p.z, 0.25);
         break;
       }
+      case 'handle': {
+        const p = players[ev.player];
+        if (ev.what === 'bounce') this.at('floor_bounce', p.x, p.z, 0.22);
+        else if (ev.what === 'tap') this.at('racket_soft', p.x, p.z, 0.12);
+        // Into the hand: barely a pat.
+        else if (ev.what !== 'throw') this.at('racket_soft', p.x, p.z, 0.07, 0.8);
+        break;
+      }
       case 'rallyEnd': {
         this.sound.play(CALL[ev.result.call], { vol: 0.9, wet: 0.3 });
         if (ev.outcome.matchWon) this.sound.play('match_won', { vol: 0.8, wet: 0.2 });

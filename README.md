@@ -90,6 +90,10 @@ With Direction, pressing a shot key **commits** the shot and starts your backswi
 
 The easier the ball, the wider the green. If you don't hit it, the ball drops and you throw it again.
 
+Take your time: until you tap, your player bounces the ball on the floor with the racquet. Tap at any point and they gather it and throw it up.
+
+**Between points** the players see to themselves for two or three seconds. Whoever can get to the ball first picks it up and carries it, or throws it over, to the server, and you're back in control once both are in place. They react to how the point went: a clenched fist after a long rally or a saved game ball, a hard look at the strings after a tin, arms out to the referee over a stroke or no let. After most points they just get on with it. When the match is won they celebrate, then shake hands.
+
 Where you stand in the box picks your stance: step left and the ball goes to your left (a backhand for a right-hander), step right and it goes to your right (a forehand). Left-handers are the other way round.
 
 While serving you can walk around, and shuffle a little once the ball is up (it stays where you threw it). Hit it with your feet outside the service box and it's a FOOT FAULT: the point goes to your opponent.

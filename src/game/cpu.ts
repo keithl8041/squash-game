@@ -6,7 +6,7 @@ import { forecast } from './interference';
 import type { CpuStyle } from './ladder';
 import { PLAYER, type Player, type ShotAnim } from './player';
 import type { Referee } from './referee';
-import { TOSS_END, strikeTime } from './serve';
+import { BOUNCE_AFTER, TOSS_END, nthBounce, strikeTime } from './serve';
 import { intentForServe, intentForShot, shotSpec, type RallyShot, type ServeKind, type ShotKind } from './shots';
 import { clamp, gaussian, lerp, weightedPick, type Rng } from '../engine/math';
 
@@ -17,11 +17,9 @@ export interface CpuWorld {
   referee: Referee;
   state: RallyState;
   serverId: number;
-  /** Seconds since the server threw the ball up, or null while it's in their hand. */
+  /** Seconds since the server threw the ball up, or null while it's in their hand (0 while it's being gathered to throw). */
   toss: number | null;
   opponent: Player;
-  /** Between points, where to stand for the next serve; null once the match is over; absent in practice. */
-  next?: { x: number; z: number } | null;
 }
 
 const PREDICT_DT = 1 / 120;
@@ -189,7 +187,8 @@ export class CpuController {
     this.oppBall = null;
     this.fake = null;
     this.serving = null;
-    this.serveDelay = 0.8 + this.rng() * 0.6;
+    // Bounce it once, twice or three times, then serve.
+    this.serveDelay = BOUNCE_AFTER + nthBounce(1 + Math.floor(this.rng() * 3)) + 0.2;
   }
 
   onStrike(byId: number): void {
@@ -236,11 +235,8 @@ export class CpuController {
       return intent;
     }
 
-    // Point over: walk to where the next serve starts, or stay put once the match is won.
-    if (w.state === 'point' && w.next !== undefined) {
-      if (w.next) this.steer(intent, w.next.x, w.next.z);
-      return intent;
-    }
+    // Between points the sim walks everyone about (between.ts).
+    if (w.state === 'point') return intent;
 
     if (w.state === 'rally' && w.referee.awaiting(me.id)) {
       if (this.react > 0) {

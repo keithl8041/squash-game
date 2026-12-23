@@ -38,6 +38,12 @@ export class Match {
 
   private setTwo = false;
 
+  /** Would winning the next point win this player the game? */
+  gameBall(p: number): boolean {
+    if (this.scoring === 'english') return p === this.server && this.scores[p] + 1 >= this.pointsToWin;
+    return this.scores[p] + 1 >= this.pointsToWin && this.scores[p] > this.scores[1 - p];
+  }
+
   pointWon(w: number): PointOutcome {
     const l = 1 - w;
     if (w !== this.server) {

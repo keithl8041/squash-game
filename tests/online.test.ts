@@ -64,7 +64,7 @@ class Client {
   }
 }
 
-function playOnline(oneWayMs: number, jitterMs: number) {
+function playOnline(oneWayMs: number, jitterMs: number, onStep: (a: Client, b: Client) => void = () => {}) {
   const net = new Net(oneWayMs / 1000, jitterMs / 1000, mulberry32(3));
   const room = new MatchRoom(() => net.now * 1000, () => 1234);
   const a = new Client(net, room, 'a');
@@ -81,6 +81,7 @@ function playOnline(oneWayMs: number, jitterMs: number) {
     a.step();
     b.step();
     room.tick();
+    onStep(a, b);
   }
   // Let the last messages land.
   for (let t = 0; t < 1; t += DT) {
@@ -112,6 +113,31 @@ describe('online play', () => {
       expect(c.session!.sim.matchOver).toBe(true);
       expect(c.rallyEnds).toBe(total);
     }
+  }, 60000);
+
+  it('between points, the ball and players move smoothly on both screens', () => {
+    const last = new Map<string, number[]>();
+    let steps = 0;
+    const jumps: number[] = [];
+    playOnline(40, 15, (...clients) => {
+      for (const c of clients) {
+        const sim = c.session?.sim;
+        // Give the server's call (and any correction that comes with it) time to arrive.
+        if (!sim || sim.sincePoint < 0.4) {
+          last.delete(c.name);
+          continue;
+        }
+        const now = [sim.ball.x, sim.ball.y, sim.ball.z, ...sim.players.flatMap((p) => [p.x, p.z])];
+        const was = last.get(c.name);
+        last.set(c.name, now);
+        if (!was) continue;
+        steps++;
+        const d = (...i: number[]) => Math.hypot(...i.map((k) => now[k] - was[k]));
+        if (d(0, 1, 2) > 0.2 || d(3, 4) > 0.13 || d(5, 6) > 0.13) jumps.push(sim.sincePoint);
+      }
+    });
+    expect(steps).toBeGreaterThan(2000);
+    expect(jumps).toEqual([]);
   }, 60000);
 
   it('sends inputs in batches: about 30 messages a second, not 120', () => {

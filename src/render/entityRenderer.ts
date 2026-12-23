@@ -114,7 +114,7 @@ export function rigInputFor(p: Player, contact: ContactGuess | null, x = p.x, z 
   } else lastPrep.delete(p);
   const vx = p.vx + p.slideVx;
   const vz = p.vz + p.slideVz;
-  const inp: RigInput = { x, z, facing: p.facing, speed: Math.hypot(vx, vz), vx, vz, runPhase: p.runPhase, anim: p.anim, dive: p.dive?.t ?? null, lefty: p.lefty, toContact, contactAt, timed };
+  const inp: RigInput = { x, z, facing: p.facing, speed: Math.hypot(vx, vz), vx, vz, runPhase: p.runPhase, anim: p.anim, dive: p.dive?.t ?? null, lefty: p.lefty, toContact, contactAt, timed, act: p.act, handAt: p.handAt ?? p.handWas, handHold: p.handHold, stringsAt: p.stringsAt };
   if (time === undefined || p.dive) {
     steppers.delete(p);
     return inp;
@@ -140,6 +140,8 @@ export function rigInputFor(p: Player, contact: ContactGuess | null, x = p.x, z 
 
 /** Is this player standing between us and the ball? Then they're drawn see-through. */
 export function hidesBall(cam: Camera, p: Player, ball: Ball, alpha: number): boolean {
+  // In their own hand, or being bounced: nothing to see past.
+  if (ball.held && (p.handAt || p.stringsAt)) return false;
   const b = ballPos(ball, alpha);
   const { x, z } = playerPos(p, alpha);
   if (z <= b.z) return false;

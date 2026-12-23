@@ -1,6 +1,7 @@
 import { COURT } from './court';
 import type { Ball } from './ball';
 import type { PlayerIntent } from './controls';
+import { ACT_TIME, type Act, type ActKind } from './reactions';
 import type { Referee } from './referee';
 import { LATE_SOFT, LEAD, arrivals, depthOf, judge, timedShot, type Depth, type Timing } from './timing';
 import { chooseShot, isServe, type RallyShot, type ShotKind } from './shots';
@@ -167,6 +168,18 @@ export class Player {
   depth: Depth = null;
   /** Timing control: just swung at nothing, too early or too late. The sim reports it and clears it. */
   mistimed: 'early' | 'late' | null = null;
+  /** Reacting to a point, or handling the ball between points (drawn over whatever the legs are doing). */
+  act: Act | null = null;
+  /** The free hand is on this (world): the ball, or the opponent's hand. `handHold` (0..1) eases it there and away. */
+  handAt: [number, number, number] | null = null;
+  handHold = 0;
+  /** Where the free hand last was, while it lets go. */
+  handWas: [number, number, number] | null = null;
+  /** Bouncing the ball: where the strings are waiting for it (world). */
+  stringsAt: [number, number, number] | null = null;
+  /** Between points: free to turn right round, toward `faceAt` (yaw) if there's something to look at. */
+  relaxed = false;
+  faceAt: number | null = null;
 
   constructor(
     public readonly id: number,
@@ -178,11 +191,21 @@ export class Player {
     this.x = this.px = x;
     this.z = this.pz = z;
     this.vx = this.vz = 0;
+    this.facing = 0;
+    this.act = null;
+    this.handAt = this.handWas = this.stringsAt = null;
+    this.handHold = 0;
+    this.newRally();
+  }
+
+  /** Forget the last rally, staying where they are. */
+  newRally(): void {
+    this.relaxed = false;
+    this.faceAt = null;
     this.anim = null;
     this.mistimed = null;
     this.depth = null;
     this.dive = null;
-    this.facing = 0;
     this.readyTimer = 0;
     this.readyReach = false;
     this.burstReady = false;
@@ -195,6 +218,26 @@ export class Player {
     this.readyTimer = PLAYER.readyTime;
     this.readyReach = true;
     this.burstReady = true;
+  }
+
+  startAct(kind: ActKind): void {
+    this.act = { kind, t: 0, prev: this.act ? { kind: this.act.kind, t: this.act.t } : null };
+  }
+
+  /** Let go of whatever the hands were doing. */
+  endAct(): void {
+    if (this.act && this.act.kind !== 'none') this.startAct('none');
+  }
+
+  private advanceAct(dt: number): void {
+    if (this.act) {
+      this.act.t += dt;
+      if (this.act.prev) this.act.prev.t += dt;
+      if (this.act.t >= ACT_TIME[this.act.kind]) this.act = null;
+    }
+    if (this.handAt) this.handWas = this.handAt;
+    this.handHold = Math.max(0, Math.min(1, this.handHold + (this.handAt ? dt : -dt) / 0.12));
+    if (this.handHold === 0) this.handWas = null;
   }
 
   isSwinging(): boolean {
@@ -228,6 +271,7 @@ export class Player {
   move(dt: number, intent: PlayerIntent): void {
     this.px = this.x;
     this.pz = this.z;
+    this.advanceAct(dt);
     if (this.dive) {
       this.stepDive(dt);
       return;
@@ -303,6 +347,13 @@ export class Player {
    */
   private turn(dt: number): void {
     const sp = this.speed();
+    if (this.relaxed && !this.anim) {
+      const want = this.faceAt ?? (sp > 0.6 ? Math.atan2(this.vx, -this.vz) : this.facing);
+      const gap = Math.atan2(Math.sin(want - this.facing), Math.cos(want - this.facing));
+      const f = this.facing + Math.sign(gap) * Math.min(PLAYER.turnRate * dt, Math.abs(gap) * Math.min(1, PLAYER.turnEase * dt));
+      this.facing = Math.atan2(Math.sin(f), Math.cos(f));
+      return;
+    }
     let target = 0;
     let rate: number = PLAYER.turnRate;
     let ease: number = PLAYER.turnEase;

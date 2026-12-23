@@ -432,7 +432,8 @@ export class MatchScene implements Scene, ModeHost {
     ];
     items.sort((a, b) => a.z - b.z);
     for (const it of items) it.draw();
-    if (ball) drawBall(ctx, this.cam, ball, ballType, alpha, true);
+    // The outline that shows through players: not needed for a ball being carried between points.
+    if (ball && !(ball.held && this.sim.state === 'point')) drawBall(ctx, this.cam, ball, ballType, alpha, true);
   }
 
   /** A replay: the recorded frame, a caption and the skip hint. */

@@ -5,9 +5,9 @@ import type { Player } from '../game/player';
 import type { SimEvent } from '../game/sim';
 import type { MatchMode, ModeHost } from './matchMode';
 
-/** Before the first ball, and between a rally ending and the next ball (s). */
+/** Your partner holds the ball this long before the first one, and before each one after (s). */
 const FIRST_FEED = 1.2;
-const NEXT_FEED = 1.4;
+const NEXT_FEED = 0.35;
 
 /**
  * A knock-about while you wait for an online opponent: a club member rallies
@@ -15,7 +15,7 @@ const NEXT_FEED = 1.4;
  */
 export class KnockMode implements MatchMode {
   readonly courtTop = 90;
-  readonly hideHeldBall = true;
+  readonly hideHeldBall = false;
   /** Shots in this rally (or the one just gone), and the most so far. */
   shots = 0;
   best = 0;
@@ -28,7 +28,7 @@ export class KnockMode implements MatchMode {
     sim.warmUp();
     sim.players[0].place(COURT.width / 2 - 1.2, COURT.shortLineZ + 0.9);
     sim.players[1].place(COURT.width / 2 + 1.2, COURT.shortLineZ + 0.9);
-    sim.noBall();
+    sim.partnerHasBall();
   }
 
   get guides(): GuideLevel {
@@ -59,6 +59,8 @@ export class KnockMode implements MatchMode {
   afterStep(dt: number): void {
     const { sim } = this.host;
     if (sim.state === 'rally') return;
+    // Between them they fetch the ball; it always ends up with your partner.
+    if (!sim.partnerReady) return;
     this.wait -= dt;
     if (this.wait <= 0) this.feed();
   }
@@ -67,11 +69,13 @@ export class KnockMode implements MatchMode {
   private feed(): void {
     const { sim } = this.host;
     const [you, partner] = sim.players;
-    const side = partner.x < COURT.width / 2 ? 1 : -1;
-    partner.startSwing('lob', side, 0.9);
+    const { ball } = sim;
+    const side = ball.x >= partner.x ? 1 : -1;
+    partner.startSwing('lob', side, ball.y);
+    partner.anim!.at = [ball.x, ball.y, ball.z];
     this.shots = 0;
     const xLand = you.x < COURT.width / 2 ? 1.4 : COURT.width - 1.4;
-    sim.feed({ kind: 'aim', xLand, zLand: 7, ty: 2.4, err: 0.15 }, partner.x + side * 0.5, partner.z - 0.3);
+    sim.feed({ kind: 'aim', xLand, zLand: 7, ty: 2.4, err: 0.15 }, ball.x, ball.z);
   }
 
   tPlayer(): Player | undefined {

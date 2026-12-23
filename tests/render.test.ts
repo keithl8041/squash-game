@@ -8,6 +8,8 @@ import { Stepper } from '../src/render/footwork';
 import { RACQUETS, drawRacquet } from '../src/render/racquet';
 import { drawRig, stanceFeet, SWING_TIMELINE, type RigInput } from '../src/render/rig';
 import type { ShotAnim } from '../src/game/player';
+import { NO_INTENT } from '../src/game/controls';
+import type { ActKind } from '../src/game/reactions';
 import { SERVES, RALLY_SHOTS, type ShotKind } from '../src/game/shots';
 import { asCtx, RasterContext } from './tools/raster';
 import { CLIPS, backhandPose, clipPose, type Clip } from '../src/render/clips';
@@ -341,7 +343,70 @@ function clubShot(seconds: number, cheering: boolean): RasterContext {
   return r;
 }
 
+/** Every gesture at four moments, from in front (as the camera sees a player who has turned round) and from the side. */
+function gestureSheet(lefty = false): RasterContext {
+  const kinds: ActKind[] = ['fist', 'bigFist', 'headDown', 'strings', 'applaud', 'argue', 'shrug', 'slump', 'armsUp', 'despair', 'shake', 'scoop', 'throw', 'catch', 'bounce'];
+  const [cw, ch] = [125, 185];
+  const r = new RasterContext(cw * 8, ch * kinds.length, '#1b2236');
+  const ctx = asCtx(r);
+  kinds.forEach((kind, j) => [0.1, 0.25, 0.4, 0.7].forEach((t, i) => (['behind', 'side'] as View[]).forEach((view, v) => {
+    const facing = view === 'behind' && !['scoop', 'throw', 'catch', 'bounce'].includes(kind) ? Math.PI : 0;
+    const inp: RigInput = { x: 0, z: 0, facing, speed: 0, runPhase: 0, anim: null, lefty, act: { kind, t, prev: null }, ...(kind === 'bounce' ? { stringsAt: [0.4, 0.65, -0.37] as [number, number, number] } : {}) };
+    drawRig(ctx, orthoCam(view, cw * (i * 2 + v + 0.5), ch * (j + 1) - 14, 72), inp, { shirt: '#3d8bff' });
+  })));
+  return r;
+}
+
+/** A point ending with player `fetcher` by the ball: through the game camera until the serve, then the bounce and the throw. */
+function fetchStrip(lefty = false, matchPoint = false): RasterContext {
+  const sim = newSim(BALL_TYPES[2], mulberry32(3));
+  if (matchPoint) sim.match.scores = [4, 10];
+  sim.state = 'rally';
+  sim.ball.held = false;
+  sim.players[0].place(1.8, 3.4);
+  sim.players[1].place(4.6, 7.4);
+  sim.players.forEach((p) => (p.lefty = lefty));
+  sim.ball.set(1.4, 0.3, 2.2, 0.3, 1, 0.4);
+  (sim as unknown as { endRally(r: unknown, at: unknown): unknown }).endRally({ winner: 1, loser: 0, call: 'STROKE' }, { surface: 'floor', out: false, x: 0, y: 0, z: 0, speed: 0 });
+  const cam = new GameCamera();
+  cam.fit(1280, 720, { top: 24, bottom: 8, side: 40 });
+  const [cw, ch, cols, rows] = [420, 260, 4, 7];
+  const r = new RasterContext(cw * cols, ch * rows, '#1b2236');
+  const ctx = asCtx(r);
+  for (let i = 0; i < cols * rows * 24; i++) {
+    const inputs = sim.players.map((p) => rigInputFor(p, null, p.x, p.z, i * DT));
+    if (i % 24 === 0) {
+      const k = i / 24;
+      ctx.save();
+      ctx.translate((k % cols) * cw, Math.floor(k / cols) * ch);
+      ctx.beginPath();
+      ctx.rect(0, 0, cw, ch);
+      ctx.clip();
+      ctx.scale(0.62, 0.62);
+      ctx.translate(-300, -300);
+      drawCourt(ctx, cam, { tColor: null, time: 0 });
+      inputs.map((inp, n) => ({ inp, color: sim.players[n].color })).sort((a, b) => a.inp.z - b.inp.z).forEach((q) => drawRig(ctx, cam, q.inp, { shirt: q.color }));
+      const b = cam.project(sim.ball.x, sim.ball.y, sim.ball.z);
+      ctx.fillStyle = '#ff2ad4';
+      ctx.beginPath();
+      ctx.ellipse(b.x, b.y, 5, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    sim.step(DT, [NO_INTENT, NO_INTENT]);
+  }
+  return r;
+}
+
 describe.skipIf(!RENDER)('render', () => {
+  it('gestures, and fetching the ball', () => {
+    save('gestures', gestureSheet());
+    save('gestures-lefty', gestureSheet(true));
+    save('fetch', fetchStrip());
+    save('fetch-lefty', fetchStrip(true));
+    save('match-end', fetchStrip(false, true));
+  });
+
   it('a running player, through the game camera', () => {
     save('run', runStrip());
   });

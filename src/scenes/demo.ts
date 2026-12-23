@@ -14,7 +14,7 @@ import { CourtWear } from '../render/wear';
 import { PLAYER_COLORS } from './scene';
 
 /** Pause after a match before the next one starts (s). */
-const BETWEEN = 2.5;
+const BETWEEN = 4.5;
 
 /**
  * Two CPUs playing on the title screen: the yellow-ball and double-yellow
@@ -91,7 +91,7 @@ export class DemoMatch {
     ];
     items.sort((a, b) => a.z - b.z);
     for (const it of items) it.draw();
-    drawBall(ctx, this.cam, ball, ballType, alpha, true);
+    if (!(ball.held && this.sim.state === 'point')) drawBall(ctx, this.cam, ball, ballType, alpha, true);
     drawBackGlass(ctx, this.cam);
   }
 }

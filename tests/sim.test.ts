@@ -36,34 +36,25 @@ describe('CPU vs CPU full match', () => {
 });
 
 describe('between points', () => {
-  it('CPUs walk to their serving spots instead of the T, and stay put once the match is won', () => {
+  it('everyone is on their mark when the serve starts, and stays put once the match is won', () => {
     const type = BALL_TYPES[2];
-    const misses: number[] = [];
-    // Several matches: any one has few enough points for a couple of late arrivals to swing it.
     for (let seed = 8; seed < 14; seed++) {
       const rng = mulberry32(seed);
       const sim = newSim(type, rng);
       const cpus: [Controller, Controller] = [new CpuControl(sim, 0, type.cpu, rng), new CpuControl(sim, 1, type.cpu, rng)];
       for (let t = 0; t < 1500 && !sim.matchOver; t += DT) {
-        const pausing = sim.state === 'point';
-        stepWith(sim, cpus, DT);
-        // The last moment of the pause, before the serve sets them in place.
-        if (pausing && sim.state === 'point' && sim.stateTimer <= DT && !sim.matchOver) {
-          const spots = sim.servePositions();
-          sim.players.forEach((p, i) => misses.push(Math.hypot(p.x - spots[i].x, p.z - spots[i].z)));
-        }
+        if (!stepWith(sim, cpus, DT).some((e) => e.type === 'serveReady')) continue;
+        const spots = sim.servePositions();
+        sim.players.forEach((p, i) => expect(Math.hypot(p.x - spots[i].x, p.z - spots[i].z)).toBeLessThan(0.15));
       }
       expect(sim.matchOver).toBe(true);
-      // Time to pull up (or slide to the end of a dive), then nobody goes anywhere.
+      // Celebrate, shake hands, then nobody goes anywhere.
       const wait = (seconds: number) => {
         for (let t = 0; t < seconds; t += DT) stepWith(sim, cpus, DT);
         return sim.players.map((p) => [p.x, p.z]);
       };
-      const [settled, later] = [wait(1.2), wait(2)];
+      const [settled, later] = [wait(7), wait(2)];
       later.forEach(([x, z], i) => expect(Math.hypot(x - settled[i][0], z - settled[i][1])).toBeLessThan(0.01));
     }
-    expect(misses.length).toBeGreaterThan(60);
-    // Nearly always there; now and then one is still getting up from a dive, and the serve sets them in place.
-    expect(misses.filter((m) => m < 0.1).length / misses.length).toBeGreaterThan(0.9);
   });
 });

@@ -126,7 +126,7 @@ describe('serving: throw, then strike', () => {
       let serves = 0;
       let bad = 0;
       let perfect = 0;
-      for (let seed = 1; seed <= 6; seed++) cpuMatch(b, seed, (ev) => {
+      for (let seed = 1; seed <= 18; seed++) cpuMatch(b, seed, (ev) => {
         if (ev.type === 'strike' && ev.miss !== undefined) {
           serves++;
           if (ev.miss === 0) perfect++;
