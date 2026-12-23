@@ -4,7 +4,7 @@ import { makeLayer, type Layer } from '../engine/layer';
 import { clamp, lerp } from '../engine/math';
 import { VIEW_H, VIEW_W } from '../engine/view';
 import { COURT } from '../game/court';
-import { BarLife, PUMP, type Drink, type Facing, type Seat } from './barLife';
+import { BarLife, COFFEE, PUMP, WINE, type Drink, type Facing, type Seat } from './barLife';
 import { MEMBERS } from './looks';
 import { RACQUETS } from './racquet';
 import { SWING_TIMELINE, drawRig } from './rig';
@@ -87,6 +87,8 @@ interface Doing {
   stride?: number;
   /** In their hand; `sip` 0..1 as it goes up to their mouth. */
   drink?: { drink: Drink; level: number; sip: number };
+  /** Pouring: the near arm is on the tap or the bottle, drawn with it. */
+  pouring?: boolean;
   /** Hand up for the barman. */
   hail?: boolean;
   /** Sitting at a table: leave the near arm and the drink for the caller to draw, on top of it. */
@@ -487,30 +489,91 @@ export class Clubhouse {
   private barCounter(ctx: CanvasRenderingContext2D): void {
     this.box(ctx, -10, -2.3, 0, 1.1, 3.3, 3.8, '#4c3529', '#7d593d', '#3b2a22');
     for (let x = -9.8; x < -3; x += 1.25) this.panel(ctx, x, x + 1, 0.15, 0.9, 3.8, '#573d2f');
-    // Two stouts settling, a wine and somebody's cup.
+    // Two stouts, a wine and somebody's cup.
     for (const [x, drink] of [[-7.7, 'cup'], [-6.65, 'stout'], [-6.4, 'stout'], [-2.75, 'red']] as const) {
       this.glass(ctx, this.P(x, 1.1, 3.6), this.cam.project(x, 1.1, 3.6).scale, drink);
     }
-    // The pump, and whatever's under it.
-    const c = this.cam.project(PUMP.x, 1.1, 3.55);
-    const at = (dx: number, y: number): Pt => ({ x: c.x + dx * c.scale, y: c.y - y * c.scale });
     const pour = this.bar.barman.pouring;
-    line(ctx, at(0.13, 0), at(0.13, 0.32), '#b08d4a', 0.05 * c.scale);
-    line(ctx, at(0.13, 0.3), at(0, 0.3), '#b08d4a', 0.04 * c.scale);
-    line(ctx, at(0.13, 0.34), pour ? at(0.24, 0.42) : at(0.13, 0.48), '#1d1412', 0.04 * c.scale);
-    if (pour) {
-      const flow = { stout: '#140b0a', red: '#a3203f', white: '#e3cf72', cup: '#c9b48a' }[pour.drink];
-      line(ctx, at(0, 0.29), at(0, 0.03 + 0.12 * pour.level), flow, Math.max(1, 0.014 * c.scale));
-      this.glass(ctx, at(0, 0), c.scale, pour.drink, pour.level);
+    /** Points on the counter around `x`, in metres across and up. */
+    const around = (x: number) => {
+      const c = this.cam.project(x, 1.1, 3.55);
+      return { s: c.scale, at: (dx: number, y: number): Pt => ({ x: c.x + dx * c.scale, y: c.y - y * c.scale }) };
+    };
+    /** The barman's arm, out to whatever he's pouring with. */
+    const arm = (hand: Pt) => {
+      const { x, z } = this.bar.barman;
+      const from = this.P(x + 0.17, 1.33, z);
+      const s = this.cam.project(x, 1.33, z).scale;
+      const elbow = { x: (from.x + hand.x) / 2 + 0.06 * s, y: Math.max(from.y, hand.y) + 0.05 * s };
+      line(ctx, from, elbow, BAR_STAFF.shirt, 0.09 * s);
+      line(ctx, elbow, hand, BAR_STAFF.skin ?? SKIN[0], 0.07 * s);
+    };
+    const stream = (from: Pt, to: Pt, color: string, s: number) => line(ctx, from, to, color, Math.max(1, 0.014 * s));
+
+    // The stout tap, and only stout.
+    {
+      const { s, at } = around(PUMP.x);
+      const stout = pour?.drink === 'stout' ? pour : null;
+      const handle = stout?.flowing ? at(0.24, 0.42) : at(0.13, 0.48);
+      line(ctx, at(0.13, 0), at(0.13, 0.32), '#b08d4a', 0.05 * s);
+      line(ctx, at(0.13, 0.3), at(0, 0.3), '#b08d4a', 0.04 * s);
+      line(ctx, at(0.13, 0.34), handle, '#1d1412', 0.04 * s);
+      if (stout) {
+        if (stout.flowing) stream(at(0, 0.29), at(0, 0.03 + 0.12 * stout.level), '#2a1710', s);
+        this.glass(ctx, at(0, 0), s, 'stout', stout.level, 0, stout.cloud);
+        arm(handle);
+      }
+    }
+    // Wine comes out of a bottle: a red and a white standing ready, whichever's wanted in his hand.
+    {
+      const { s, at } = around(WINE.x);
+      const wine = pour && (pour.drink === 'red' || pour.drink === 'white') ? pour : null;
+      for (const [kind, x] of [['red', 0.32], ['white', 0.45]] as const) {
+        const glassy = kind === 'red' ? '#1f3a2a' : '#8a9a5a';
+        const pouring = wine?.drink === kind;
+        // Foot of the bottle and the way it points: up, or tipped over the glass.
+        const [fx, fy, ux, uy] = pouring ? [0.33, 0.36, -0.94, -0.34] : [x, 0, 0, 1];
+        const along = (d: number) => at(fx + ux * d, fy + uy * d);
+        ctx.save();
+        ctx.lineCap = 'butt';
+        line(ctx, along(0), along(0.2), glassy, 0.085 * s);
+        line(ctx, along(0.06), along(0.14), '#d8cfb8', 0.087 * s);
+        line(ctx, along(0.19), along(0.32), glassy, 0.034 * s);
+        ctx.restore();
+        if (pouring) {
+          const lip = along(0.32);
+          const foot = at(0, 0);
+          stream(lip, { x: foot.x + 0.012 * s, y: foot.y - (0.1 + 0.06 * wine.level) * s }, kind === 'red' ? '#a3203f' : '#e3cf72', s);
+          this.glass(ctx, foot, s, kind, wine.level);
+          arm(along(0.1));
+        }
+      }
+    }
+    // The coffee machine.
+    {
+      const { s, at } = around(COFFEE.x);
+      const cup = pour?.drink === 'cup' ? pour : null;
+      poly(ctx, [at(-0.2, 0), at(0.2, 0), at(0.2, 0.42), at(-0.2, 0.42)], '#7d8592');
+      poly(ctx, [at(-0.15, 0.03), at(0.15, 0.03), at(0.15, 0.25), at(-0.15, 0.25)], '#2a2f3b');
+      poly(ctx, [at(-0.2, 0.36), at(0.2, 0.36), at(0.2, 0.42), at(-0.2, 0.42)], '#a4abb6');
+      line(ctx, at(0, 0.27), at(0, 0.21), '#c3c8d0', 0.05 * s);
+      const light = at(0.13, 0.31);
+      ellipse(ctx, light.x, light.y, 0.018 * s, 0.018 * s, cup ? '#5be49b' : '#a3432f');
+      if (cup) {
+        stream(at(0, 0.2), at(0, 0.13), '#5a3a22', s);
+        this.glass(ctx, at(0, 0.03), s, 'cup', cup.level);
+        arm(at(0.2, 0.3));
+      }
     }
   }
 
   /**
    * A drink with its foot at `at`, `level` full and leaning `tilt` (rad,
-   * clockwise): what's in it stays level. A touch over life size, so you can
+   * clockwise): what's in it stays level. `cloud`: how much of a stout has yet
+   * to settle (it clears from the bottom up). A touch over life size, so you can
    * tell what everyone's having.
    */
-  private glass(ctx: CanvasRenderingContext2D, at: Pt, s: number, drink: Drink, level = 1, tilt = 0): void {
+  private glass(ctx: CanvasRenderingContext2D, at: Pt, s: number, drink: Drink, level = 1, tilt = 0, cloud = 0): void {
     const [cos, sin] = [Math.cos(tilt), Math.sin(tilt)];
     const pt = (x: number, y: number): Pt => ({ x: at.x + (x * cos + y * sin) * s, y: at.y - (y * cos - x * sin) * s });
     /** Both sides of a glass, from its half width at each height. */
@@ -535,7 +598,8 @@ export class Clubhouse {
       if (wet) {
         const top = lerp(0.012, 0.155, level);
         fill(pint, top + lerp(0.014, 0.043, level), '#eadcb8');
-        fill(pint, top, '#140b0a');
+        if (cloud > 0) fill(pint, top, '#80573a');
+        if (cloud < 1) fill(pint, top * (1 - cloud), '#140b0a');
       }
       line(ctx, pt(-0.028, 0.045), pt(-0.038, 0.14), 'rgba(255,255,255,0.3)', Math.max(0.7, 0.01 * s));
     } else if (drink === 'red' || drink === 'white') {
@@ -555,7 +619,7 @@ export class Clubhouse {
   private barman(ctx: CanvasRenderingContext2D): void {
     const b = this.bar.barman;
     const held = b.carrying;
-    this.person(ctx, { ...BAR_STAFF, x: b.x, z: b.z, face: b.face }, { stride: b.walking ? b.dist * 4.4 : undefined, drink: held ? { ...held, sip: 0 } : undefined });
+    this.person(ctx, { ...BAR_STAFF, x: b.x, z: b.z, face: b.face }, { stride: b.walking ? b.dist * 4.4 : undefined, drink: held ? { ...held, sip: 0 } : undefined, pouring: b.pouring !== null });
   }
 
   /** Everything on the floor between the bar and the court, furthest first: tables, drinkers, whoever's on their feet. */
@@ -804,7 +868,7 @@ export class Clubhouse {
   }
 
   /** A member, about 1.75 m tall. Returns what draws their near arm, for anyone `atTable`. */
-  private person(ctx: CanvasRenderingContext2D, p: Person, { stride, drink, hail, atTable }: Doing = {}): () => void {
+  private person(ctx: CanvasRenderingContext2D, p: Person, { stride, drink, hail, atTable, pouring }: Doing = {}): () => void {
     const base = this.cam.project(p.x, p.y ?? (p.z < WALL_Z ? GALLERY_Y : 0), p.z);
     const s = base.scale * (p.size ?? 1);
     const t = this.time;
@@ -856,6 +920,7 @@ export class Clubhouse {
     const headX = lean + (side ? dir * (0.03 - 0.02 * sip) : 0);
     /** An arm: at rest, swinging, reacting to a point, or lifting a drink. Side-on, 1 is the near one. */
     const drawArm = (arm: -1 | 1) => {
+      if (pouring && arm === 1) return;
       const from = at(lean + arm * half * (side ? 0.2 : 0.95), shoulder - 0.05);
       const holding = drink !== undefined && arm === 1;
       const swing = stride === undefined ? 0 : 0.5 * arm * Math.sin(stride);

@@ -24,15 +24,23 @@ export interface Seat extends Spot {
   toHere?: Spot[];
 }
 
-/** Length of a sip, and of pouring a drink (s). */
+/** Length of a sip, and of pouring most drinks (s). */
 const SIP = 2;
 const POUR = 3.2;
+/** A stout takes two pours: about half, a wait while it settles, then the rest (s). */
+const FIRST_POUR = 2.2;
+const SETTLE = 4.5;
+const TOP_UP = 1.8;
+const HALF = 0.55;
 const HAND_OVER = 0.7;
 /** Walking speeds (m/s). */
 const STROLL = 1.25;
 const BRISK = 1.6;
-/** Where the barman stands to pour. */
+/** Where the barman stands to pour: the stout tap, the wine bottles, the coffee machine. */
 export const PUMP: Spot = { x: -5.9, z: 2.95 };
+export const WINE: Spot = { x: -5, z: 2.95 };
+export const COFFEE: Spot = { x: -4.15, z: 2.95 };
+const STATION: Record<Drink, Spot> = { stout: PUMP, red: WINE, white: WINE, cup: COFFEE };
 /** Round the open end of the counter. */
 const COUNTER_END: Spot[] = [{ x: -1.85, z: 2.95 }, { x: -1.85, z: 3.95 }];
 
@@ -177,8 +185,26 @@ export class Drinker extends Walker {
   }
 }
 
+/** A drink on its way: how full, whether it's running now, and how much of it is still a swirl of bubbles (stout). */
+export interface Pour {
+  drink: Drink;
+  level: number;
+  flowing: boolean;
+  cloud: number;
+}
+
+/** A drink `t` seconds into being poured, or null once it's ready. */
+export function pourAt(drink: Drink, t: number): Pour | null {
+  if (drink !== 'stout') return t < POUR ? { drink, level: t / POUR, flowing: true, cloud: 0 } : null;
+  if (t < FIRST_POUR) return { drink, level: (HALF * t) / FIRST_POUR, flowing: true, cloud: 1 };
+  const settling = t - FIRST_POUR;
+  if (settling < SETTLE) return { drink, level: HALF, flowing: false, cloud: 1 - settling / SETTLE };
+  const u = (settling - SETTLE) / TOP_UP;
+  return u < 1 ? { drink, level: HALF + (1 - HALF) * u, flowing: true, cloud: 0 } : null;
+}
+
 export class Barman extends Walker {
-  state: 'idle' | 'pouring' | 'carrying' | 'handing' | 'returning' = 'idle';
+  state: 'idle' | 'fetching' | 'pouring' | 'carrying' | 'handing' | 'returning' = 'idle';
   private t = 0;
   private job: Drinker | null = null;
   readonly orders: Drinker[] = [];
@@ -187,9 +213,9 @@ export class Barman extends Walker {
     super(PUMP, 'front');
   }
 
-  /** The drink being poured at the pump: how full so far. */
-  get pouring(): { drink: Drink; level: number } | null {
-    return this.state === 'pouring' && this.job ? { drink: this.job.seat.drink, level: Math.min(1, this.t / POUR) } : null;
+  /** The drink being poured. */
+  get pouring(): Pour | null {
+    return this.state === 'pouring' && this.job ? pourAt(this.job.seat.drink, this.t) : null;
   }
 
   /** What he has in his hand: a fresh one on the way out, the empty on the way back. */
@@ -206,12 +232,19 @@ export class Barman extends Walker {
       case 'idle':
         this.job = this.orders.shift() ?? null;
         if (this.job) {
-          this.state = 'pouring';
-          this.t = 0;
+          this.path = [STATION[this.job.seat.drink]];
+          this.state = 'fetching';
         }
         break;
+      case 'fetching':
+        if (!this.walk(dt, BRISK)) break;
+        this.face = 'front';
+        this.state = 'pouring';
+        this.t = 0;
+        break;
       case 'pouring':
-        if ((this.t += dt) < POUR) break;
+        this.t += dt;
+        if (this.pouring) break;
         this.path = job!.served && job!.seat.toHere ? [...COUNTER_END, ...job!.seat.toHere] : [{ x: job!.x, z: PUMP.z }];
         this.state = 'carrying';
         break;

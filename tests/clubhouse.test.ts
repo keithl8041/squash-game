@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BarLife, type Seat } from '../src/render/barLife';
+import { BarLife, COFFEE, PUMP, WINE, pourAt, type Seat } from '../src/render/barLife';
 import { Camera } from '../src/engine/camera';
 import { VIEW_H, VIEW_W } from '../src/engine/view';
 import { Clubhouse, reactionTo } from '../src/render/clubhouse';
@@ -137,6 +137,35 @@ describe('the bar', () => {
     expect([...wentUp].sort()).toEqual([1, 2]);
     expect(delivered).toBeGreaterThan(2);
     expect(pours).toBeGreaterThanOrEqual(refills.reduce((a, b) => a + b));
+  });
+
+  it('a stout is half poured, left to settle, then topped up; other drinks go in one', () => {
+    const run = (drink: 'stout' | 'red') => {
+      const steps = [];
+      for (let t = 0, p = pourAt(drink, 0); p; t += 1 / 60, p = pourAt(drink, t)) steps.push(p);
+      return steps;
+    };
+    const stout = run('stout');
+    const still = stout.filter((p) => !p.flowing);
+    expect(still.length / 60).toBeGreaterThan(3);
+    for (const p of still) expect(p.level).toBeCloseTo(0.55);
+    // It clears as it stands, and only then gets the rest.
+    expect(still[0].cloud).toBeGreaterThan(0.95);
+    expect(still.at(-1)!.cloud).toBeLessThan(0.05);
+    expect(stout.at(-1)).toMatchObject({ flowing: true });
+    expect(stout.at(-1)!.level).toBeGreaterThan(0.95);
+    expect(run('red').every((p) => p.flowing)).toBe(true);
+  });
+
+  it('stout comes from the tap, wine and coffee from their own places', () => {
+    const bar = new BarLife([...seats, { x: -3.52, z: 8, face: 1, drink: 'cup', toBar: [{ x: -5, z: 4.4 }], toHere: [{ x: -4, z: 6 }] }]);
+    const at: Record<string, Set<number>> = {};
+    for (let t = 0; t < 600; t += 1 / 60) {
+      bar.update(1 / 60);
+      const p = bar.barman.pouring;
+      if (p) (at[p.drink] ??= new Set()).add(bar.barman.x);
+    }
+    expect(at).toEqual({ stout: new Set([PUMP.x]), red: new Set([WINE.x]), cup: new Set([COFFEE.x]) });
   });
 
   it('nobody starts a sip while a point is being celebrated', () => {
