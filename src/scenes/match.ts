@@ -1,5 +1,6 @@
 import { Camera } from '../engine/camera';
-import { roundRect, text } from '../engine/draw';
+import { button } from '../render/button';
+import { ellipse, roundRect, text } from '../engine/draw';
 import { mulberry32, type SeededRng } from '../engine/math';
 import { VIEW_H, VIEW_W } from '../engine/view';
 import { BALL_TYPES } from '../game/ballTypes';
@@ -125,6 +126,7 @@ function onlineSetup(app: App, link: OnlineLink): Setup {
     : [new RemoteControl(), human(app, 0, 'YOU', false)];
   // Your own handedness; the opponent's isn't sent, so they show right-handed.
   link.session.sim.players[you].lefty = app.settings.lefty[0];
+  link.session.setTimed(app.options.shotControl === 'timing');
   return { sim: link.session.sim, controllers };
 }
 
@@ -173,6 +175,10 @@ export class MatchScene implements Scene, ModeHost {
     this.cam.fit(VIEW_W, VIEW_H, { top: this.mode.courtTop, bottom: 8, side: 40 });
   }
 
+  get touchPlay(): boolean {
+    return !this.paused && !this.replaying;
+  }
+
   get online(): boolean {
     return this.link !== null;
   }
@@ -205,6 +211,8 @@ export class MatchScene implements Scene, ModeHost {
       this.paused = !this.paused;
       this.app.sound.play(this.paused ? 'ui_back' : 'ui_select');
     }
+    // Switched away from the page: wait here (online can't).
+    if (inp.wasPressed('AutoPause') && !this.link) this.paused = true;
     if (this.paused) {
       if (inp.wasPressed('KeyQ', 'PadBack')) this.quit();
       // Online, the match carries on underneath the pause screen.
@@ -336,6 +344,7 @@ export class MatchScene implements Scene, ModeHost {
   }
 
   render(ctx: CanvasRenderingContext2D, alpha: number): void {
+    this.app.input.clearZones();
     if (this.replaying) {
       this.renderReplay(ctx);
       return;
@@ -360,7 +369,7 @@ export class MatchScene implements Scene, ModeHost {
     if (mode.guides >= 3) for (const p of shown) if (p.recovering || p === tPlayer) drawTArrow(ctx, this.cam, p, alpha, this.time);
     if (this.landing) drawLandingMarker(ctx, this.cam, this.landing, this.landingHint(), this.time);
     if (mode.guides >= 2 && this.sim.state === 'rally') {
-      for (const p of shown) if (p.timed) drawTimingGuide(ctx, this.cam, ball, this.sim.referee, p, mode.guides >= 3);
+      for (const p of shown) if (p.timed && this.controllers[p.id].kind !== 'remote') drawTimingGuide(ctx, this.cam, ball, this.sim.referee, p, mode.guides >= 3);
     }
     const ballShown = !(mode.hideHeldBall && ball.held);
     drawShadows(ctx, this.cam, shown, ballShown ? ball : null, alpha);
@@ -372,6 +381,7 @@ export class MatchScene implements Scene, ModeHost {
 
     mode.drawHud(ctx, this.time);
     if (this.link) this.drawOnline(ctx);
+    if (this.app.input.touch && !this.paused) this.drawPauseButton(ctx);
     if (this.paused) this.drawPause(ctx);
   }
 
@@ -413,7 +423,9 @@ export class MatchScene implements Scene, ModeHost {
     text(ctx, r.title, 28, 30, { size: 20, align: 'left', color: '#ffffff', weight: '800' });
     drawReplayR(ctx, this.time);
     if (r.speed < 1) text(ctx, 'SLOW MOTION', VIEW_W / 2, 30, { size: 16, color: '#dfe4f2', weight: '700' });
-    text(ctx, 'ENTER / R skip', VIEW_W - 28, 30, { size: 14, align: 'right', color: '#b8c0d6', weight: '600' });
+    this.app.input.zone(-2000, -2000, 6000, 6000, 'Enter');
+    const touch = this.app.input.touch;
+    text(ctx, touch ? 'TAP TO SKIP' : 'ENTER / R skip', VIEW_W - 28, 30, { size: touch ? 20 : 14, align: 'right', color: '#b8c0d6', weight: '600' });
   }
 
   /** Connection status: ping, and a warning when the opponent has gone. */
@@ -421,15 +433,20 @@ export class MatchScene implements Scene, ModeHost {
     const s = this.link!.session;
     const ping = s.rtt === null ? '…' : `${Math.round(s.rtt)} ms`;
     // Under the right-hand score, clear of the front wall.
-    const lines = [`ONLINE  ·  ping ${ping}  ·  C / Back: quick chat`, ...(this.voice ? [this.voiceLabel()] : [])];
+    const lines = [`ONLINE  ·  ping ${ping}  ·  ${this.app.input.touch ? 'tap: quick chat' : 'C / Back: quick chat'}`, ...(this.voice ? [this.voiceLabel()] : [])];
     roundRect(ctx, VIEW_W - 314, 68, 300, 10 + lines.length * 17, 8, 'rgba(10,14,26,0.78)');
     lines.forEach((l, i) => text(ctx, l, VIEW_W - 28, 82 + i * 17, { size: 11, align: 'right', color: '#9aa4bf', weight: '700' }));
+    if (this.app.input.touch) {
+      this.app.input.zone(VIEW_W - 314, 68, 300, 27, 'KeyC');
+      if (this.voice) this.app.input.zone(VIEW_W - 314, 96, 300, 27, 'KeyV');
+    }
     if (this.chatOpen > 0) {
       const w = 300;
       const x = 24;
       const y = VIEW_H - 24 - QUICK_CHAT.length * 34 - 20;
       roundRect(ctx, x, y, w, QUICK_CHAT.length * 34 + 20, 12, 'rgba(10,14,26,0.88)', '#5be49b');
       const pad = ['X', 'Y', 'A', 'B'];
+      QUICK_CHAT.forEach((_, i) => this.app.input.zone(x, y + 9 + i * 34, w, 34, CHAT_PICK[i][0]));
       QUICK_CHAT.forEach((phrase, i) =>
         text(ctx, `${i + 1} / ${pad[i]}   ${phrase}`, x + 20, y + 26 + i * 34, { size: 17, align: 'left', color: '#ffffff', weight: '600' }),
       );
@@ -449,9 +466,29 @@ export class MatchScene implements Scene, ModeHost {
     return `${mine}  ·  their mic ${v.theirMic ? 'on' : 'off'}`;
   }
 
+  private drawPauseButton(ctx: CanvasRenderingContext2D): void {
+    const [x, y, r] = [VIEW_W - 44, 170, 30];
+    ellipse(ctx, x, y, r, r, 'rgba(10,14,26,0.78)', 'rgba(255,255,255,0.5)', 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(x - 10, y - 12, 7, 24);
+    ctx.fillRect(x + 3, y - 12, 7, 24);
+    this.app.input.zone(x - r, y - r, r * 2, r * 2, 'KeyP');
+  }
+
   private drawPause(ctx: CanvasRenderingContext2D): void {
     ctx.fillStyle = 'rgba(6,8,16,0.7)';
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    const inp = this.app.input;
+    if (inp.touch) {
+      roundRect(ctx, VIEW_W / 2 - 260, 130, 520, 460, 16, 'rgba(18,24,42,0.96)', '#5be49b');
+      text(ctx, 'PAUSED', VIEW_W / 2, 182, { size: 46, weight: '900' });
+      text(ctx, 'Serve: one tap throws the ball up, the next hits it', VIEW_W / 2, 232, { size: 19, color: '#dfe4f2', weight: '600' });
+      button(ctx, inp, VIEW_W / 2 - 200, 268, 400, 76, 'CARRY ON', 'KeyP', { primary: true, size: 28 });
+      button(ctx, inp, VIEW_W / 2 - 200, 362, 400, 64, this.app.sound.muted ? 'SOUND IS OFF' : 'SOUND IS ON', 'KeyM');
+      button(ctx, inp, VIEW_W / 2 - 200, 444, 400, 64, 'QUIT', 'KeyQ');
+      if (this.link) text(ctx, 'The match carries on while this is open', VIEW_W / 2, 548, { size: 19, color: '#ffd23a', weight: '600' });
+      return;
+    }
     roundRect(ctx, VIEW_W / 2 - 220, VIEW_H / 2 - 90, 440, 180, 16, 'rgba(18,24,42,0.95)', '#5be49b');
     text(ctx, 'PAUSED', VIEW_W / 2, VIEW_H / 2 - 35, { size: 42, weight: '900' });
     text(ctx, `ESC / Start resume  ·  Q / Back quit  ·  M sound ${this.app.sound.muted ? 'off' : 'on'}`, VIEW_W / 2, VIEW_H / 2 + 30, { size: 18, color: '#b8c0d6', weight: '600' });

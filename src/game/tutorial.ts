@@ -65,10 +65,11 @@ export class TutorialRunner {
   /** The instructions for the current step. */
   lines(): string[] {
     const b = this.keys();
+    const go = b.touch ? 'Tap' : 'ENTER';
     const move = [b.up, b.left, b.down, b.right].map(keyLabel).join(' ');
     switch (this.id) {
       case 'move':
-        return [`Move with ${move} (or the stick).`, 'Run to the yellow ring.'];
+        return [b.touch ? 'Touch the left side of the screen and slide to move.' : `Move with ${move} (or the stick).`, 'Run to the yellow ring.'];
       case 'back':
         return ['Now get back to the T: the ring in the middle.', 'Every shot starts and ends there.'];
       case 'hard':
@@ -84,8 +85,8 @@ export class TutorialRunner {
         return [
           'After you hit, keep out of your opponent\'s way: block them and the point can go to them (a stroke).',
           this.sim.players[0].timed
-            ? 'Swing early for a cross-court, late for a boast; the setup screen has the rest. ENTER to play!'
-            : 'Hold a direction as you hit for cross-courts and boasts; the setup screen has the rest. ENTER to play!',
+            ? `Swing early for a cross-court, late for a boast; the setup screen has the rest. ${go} to play!`
+            : `Hold a direction as you hit for cross-courts and boasts; the setup screen has the rest. ${go} to play!`,
         ];
     }
   }

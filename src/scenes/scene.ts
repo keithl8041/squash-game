@@ -22,6 +22,8 @@ export interface Settings {
 }
 
 export interface Scene {
+  /** Fingers play now: thumb controls are up (a match that isn't paused). */
+  readonly touchPlay?: boolean;
   update(dt: number): void;
   render(ctx: CanvasRenderingContext2D, alpha: number): void;
 }
@@ -34,6 +36,8 @@ export interface App {
   options: Options;
   /** Fixed random seed for matches (tests); otherwise each match is seeded from the clock. */
   seed?: number;
+  /** Go full screen when the finger lifts (browsers only allow it then); undefined if this one can't. */
+  fullscreen?: () => void;
   go(scene: Scene): void;
 }
 

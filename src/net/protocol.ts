@@ -49,6 +49,8 @@ export type ClientMsg =
   /** Inputs for consecutive ticks starting at `from`. */
   | { t: 'in'; from: number; i: WireIntent[] }
   | { t: 'ping'; c: number }
+  /** This player's shot control: by timing, or by direction. Sent once, at the start. */
+  | { t: 'timed'; on: boolean }
   /** A quick-chat phrase (index into QUICK_CHAT). */
   | { t: 'chat'; id: number }
   /** Voice chat setup (private rooms only), passed to the other player as is. */
@@ -78,7 +80,7 @@ export type ServerMsg =
   | { t: 'left' };
 
 /** Room codes: four letters, no look-alikes (I/O/L) or vowels that spell things. */
-const CODE_LETTERS = 'BCDFGHJKMNPQRSTVWXYZ';
+export const CODE_LETTERS = 'BCDFGHJKMNPQRSTVWXYZ';
 
 export function newRoomCode(rng: () => number = Math.random): string {
   let s = '';

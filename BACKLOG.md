@@ -193,8 +193,11 @@ There are three serves: lob (soft), hard (hard) and corner (back + either). Each
 ### CRT-GLS — Glass side walls `done`
 The club watches through glass now, not plaster: `drawSideGlass` in `src/render/courtRenderer.ts` (tint, panel joints, sheen). The front wall stays solid white so the black ball reads; in front of the glass (`overGlass`) the ball gets a thicker white rim. The passer-by walks up to the glass, watches and leaves, instead of passing behind the court.
 
-### CTL-TIM — Timing shot control `experiment`
-`src/game/timing.ts`, option `shotControl`, off by default, not online (the server would need each player's choice). A press is judged by how far it is from the ideal contact: the closest the ball comes to the player, found by running it forward, less a little for "in front". `Player.timed` turns it on; `timedHitCheck` raises the racket (`anim.auto`) and swings 80 ms after the press. Guide: `src/render/timingGuide.ts`. The CPUs choose shots as before, and can't read a timed player's backswing. In bot matches (60 ms wobble) about 85–90% of swings land in the window aimed for, and the bot wins somewhat more points than one using directions, so it may want to be harder. Tests: `tests/timing.test.ts`.
+### MOB-001 — Touch controls `done`
+`src/engine/touch.ts` (stick that appears under the left thumb and trails it; button cluster that creeps toward the right thumb), drawn by `src/render/touchOverlay.ts` over the side bars too. `Input` sends each touch to a tappable zone, the thumb controls, or 'Tap'. Scenes list their zones as they draw (`clearZones` / `zone`, or `button`), so menus work by mouse as well. Upright shows "turn your phone"; switching apps pauses. Small print in the HUD is still small on a phone. Tests: `tests/touch.test.ts`.
+
+### CTL-TIM — Timing shot control `done`
+`src/game/timing.ts`, option `shotControl`, on by default. Online, each client sends its choice at the start (`timed`) and snapshots carry it. A press is judged by how far it is from the ideal contact: the closest the ball comes to the player, found by running it forward, less a little for "in front". `Player.timed` turns it on; `timedHitCheck` raises the racket (`anim.auto`) and swings 80 ms after the press. Guide: `src/render/timingGuide.ts`. The CPUs choose shots as before, and can't read a timed player's backswing. In bot matches (60 ms wobble) about 85–90% of swings land in the window aimed for, and the bot wins somewhat more points than one using directions, so it may want to be harder. Tests: `tests/timing.test.ts`.
 
 ### HUD-GUI — Guides fade with the ball `done`
 `BallType.guides` (3 blue to 0 double yellow) sets how much a match coaches you on the T and the serve; README has the table. Drills and the tutorial always use 3. The landing ring keeps its own level (`landingHint`) and setting. Tests: `tests/guides.test.ts`.
@@ -364,5 +367,5 @@ Chose server-authoritative with client prediction and rewind (see MP-002) over l
 
 ## Later / ideas
 
-- **MOB-001** Touch controls for mobile `later`
+- **MOB-001** Touch controls for mobile `done` (see above)
 - **SET-001** Key rebinding UI `later`

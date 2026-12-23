@@ -1,3 +1,4 @@
+import { button } from '../render/button';
 import { roundRect, text } from '../engine/draw';
 import { VIEW_H, VIEW_W } from '../engine/view';
 import type { BallType } from '../game/ballTypes';
@@ -66,6 +67,8 @@ export class GameOverScene implements Scene {
   }
 
   render(ctx: CanvasRenderingContext2D): void {
+    const inp = this.app.input;
+    inp.clearZones();
     drawBackdrop(ctx, VIEW_W, VIEW_H);
     const w = this.players[this.match.winner];
     text(ctx, w.name === 'YOU' ? 'YOU WIN' : `${w.name} WINS`, VIEW_W / 2, 110, { size: 64, weight: '900', color: w.color, shadow: true });
@@ -88,7 +91,13 @@ export class GameOverScene implements Scene {
 
     text(ctx, 'T control = how often you were on the T when your opponent hit.  Dots = where your shots bounced.', VIEW_W / 2, 580, { size: 15, color: '#dfe4f2', weight: '500' });
     if (this.ladderNote) text(ctx, this.ladderNote.text, VIEW_W / 2, 605, { size: 20, color: this.ladderNote.color, weight: '700' });
-    text(ctx, `ENTER ${this.enterLabel}  ·  ESC setup`, VIEW_W / 2, 650, { size: 18, color: '#9aa4bf', weight: '600' });
+    if (inp.touch) {
+      button(ctx, inp, VIEW_W / 2 - 330, 640, 220, 60, 'SETUP', 'Escape');
+      button(ctx, inp, VIEW_W / 2 - 90, 640, 420, 60, this.enterLabel.toUpperCase(), 'Enter', { primary: true });
+    } else {
+      inp.zone(0, 0, VIEW_W, VIEW_H, 'Enter');
+      text(ctx, `ENTER ${this.enterLabel}  ·  ESC setup`, VIEW_W / 2, 650, { size: 18, color: '#9aa4bf', weight: '600' });
+    }
   }
 
   /** One player's breakdown: T control, winners and errors, best and worst shot, and where their shots landed. */

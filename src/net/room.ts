@@ -116,6 +116,10 @@ export class MatchRoom {
     }
     const me = this.seats.indexOf(seat) as 0 | 1;
     if (msg.t === 'ping') this.send(seat, { t: 'pong', c: msg.c });
+    // Part of the player's state, so snapshots tell both sides.
+    else if (msg.t === 'timed') {
+      if (this.sim) this.sim.players[me].timed = msg.on === true;
+    }
     else if (msg.t === 'chat') {
       const now = this.now();
       if (!Number.isInteger(msg.id) || !QUICK_CHAT[msg.id] || now - seat.lastChat < CHAT_GAP_MS) return;

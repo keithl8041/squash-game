@@ -70,6 +70,12 @@ export class OnlineSession {
     for (let i = 0; i < START_LEAD; i++) this.stepLocal(IDLE);
   }
 
+  /** Play with timing or direction shot control. */
+  setTimed(on: boolean): void {
+    this.sim.players[this.you].timed = on;
+    this.send({ t: 'timed', on });
+  }
+
   onMessage(m: ServerMsg): void {
     switch (m.t) {
       case 'snap':

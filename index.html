@@ -2,11 +2,12 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Back to the T</title>
     <meta name="description" content="Arcade squash. Play your shot, then get back to the T. Club ladder, coaching drills, 2 players or vs CPU." />
     <meta name="theme-color" content="#0b0f1a" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icon-180.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -15,6 +16,14 @@
     <meta property="og:type" content="website" />
     <style>
       html, body { margin: 0; height: 100%; background: #0b0f1a; overflow: hidden; }
+      :root {
+        --safe-left: env(safe-area-inset-left, 0px);
+        --safe-right: env(safe-area-inset-right, 0px);
+        --safe-bottom: env(safe-area-inset-bottom, 0px);
+      }
+      /* Fingers belong to the game: no scrolling, zooming, selecting or long-press menus. */
+      html, body, canvas { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+      body { position: fixed; inset: 0; overscroll-behavior: none; }
       canvas { display: block; }
     </style>
   </head>

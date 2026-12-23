@@ -3,6 +3,7 @@ import { Input } from './engine/input';
 import { startLoop } from './engine/loop';
 import { VIEW_H, VIEW_W } from './engine/view';
 import type { App, Scene } from './scenes/scene';
+import { drawTouchControls, drawTurnPhone } from './render/touchOverlay';
 import { followLastUsed } from './game/controls';
 import { LADDER, loadProgress } from './game/ladder';
 import { loadOptions } from './game/options';
@@ -13,12 +14,16 @@ const ctx = canvas.getContext('2d')!;
 const input = new Input(window);
 const sound = new SoundEngine();
 // Audio can only start after a user gesture.
-for (const ev of ['keydown', 'pointerdown'] as const) window.addEventListener(ev, () => sound.unlock());
+for (const ev of ['keydown', 'pointerdown', 'pointerup', 'touchend'] as const) window.addEventListener(ev, () => sound.unlock());
 
+/** A phone or tablet: start with touch prompts. */
+const coarse = window.matchMedia('(pointer: coarse)').matches;
+input.touch = coarse;
 let view = { scale: 1, ox: 0, oy: 0, dpr: 1 };
 
 function resize(): void {
-  const dpr = window.devicePixelRatio || 1;
+  // Phones pack in more pixels than the game needs, and drawing them all costs frames.
+  const dpr = Math.min(window.devicePixelRatio || 1, coarse ? 2 : Infinity);
   const w = window.innerWidth;
   const h = window.innerHeight;
   canvas.width = Math.round(w * dpr);
@@ -27,7 +32,12 @@ function resize(): void {
   canvas.style.height = `${h}px`;
   const scale = Math.min(w / VIEW_W, h / VIEW_H);
   view = { scale, ox: (w - VIEW_W * scale) / 2, oy: (h - VIEW_H * scale) / 2, dpr };
+  // The thumb controls may use the side bars, but not what's under a notch or the home bar.
+  const css = getComputedStyle(document.documentElement);
+  const inset = (side: string) => (parseFloat(css.getPropertyValue(`--safe-${side}`)) || 0) / scale;
+  input.controls.layout(-view.ox / scale + inset('left'), VIEW_W + view.ox / scale - inset('right'), VIEW_H + view.oy / scale - inset('bottom'));
 }
+input.toView = (x, y) => ({ x: (x - view.ox) / view.scale, y: (y - view.oy) / view.scale });
 window.addEventListener('resize', resize);
 resize();
 
@@ -35,12 +45,31 @@ let scene: Scene;
 const app: App = {
   input,
   sound,
-  settings: { mode: '1p', ballIndex: 0, rung: Math.min(loadProgress().beaten, LADDER.length - 1), drill: 0, devices: ['arrows', 'wasd'], lefty: [false, false] },
+  settings: { mode: '1p', ballIndex: 0, rung: Math.min(loadProgress().beaten, LADDER.length - 1), drill: 0, devices: [coarse ? 'touch' : 'arrows', 'wasd'], lefty: [false, false] },
   options: loadOptions(),
   go(next) {
+    input.clearZones();
     scene = next;
   },
 };
+// Full screen, and locked sideways where the browser allows it. It has to be asked for as a finger lifts.
+let wantFullscreen = false;
+if (document.fullscreenEnabled) app.fullscreen = () => (wantFullscreen = true);
+window.addEventListener('pointerup', () => {
+  if (!wantFullscreen) return;
+  wantFullscreen = false;
+  if (document.fullscreenElement) void document.exitFullscreen();
+  else {
+    const lock = () => (screen.orientation as unknown as { lock?: (o: string) => Promise<void> }).lock?.('landscape');
+    document.documentElement.requestFullscreen().then(lock).catch(() => {});
+  }
+});
+// Switched away on a phone: come back to a paused match.
+document.addEventListener('visibilitychange', () => document.hidden && input.press('AutoPause'));
+window.addEventListener('contextmenu', (e) => input.touch && e.preventDefault());
+/** Held upright, on a touch screen. */
+const upright = () => input.touch && window.innerHeight > window.innerWidth;
+
 sound.volume = app.options.volume / 10;
 scene = new TitleScene(app);
 
@@ -52,9 +81,12 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
 startLoop(
   (dt) => {
     input.pollPads();
-    if (!app.settings.devicesChosen) app.settings.devices = followLastUsed(app.settings.devices, input);
+    const byTouch = input.touch || app.settings.devices[0] === 'touch';
+    if (byTouch || !app.settings.devicesChosen) app.settings.devices = followLastUsed(app.settings.devices, input);
     if (input.wasPressed('KeyM')) sound.toggleMute();
-    scene.update(dt);
+    input.setPlaying(scene.touchPlay === true);
+    // Nothing to see until it's turned round, so wait (an online match can't).
+    if (!upright() || app.settings.mode === 'online') scene.update(dt);
     input.endStep();
   },
   (alpha) => {
@@ -69,5 +101,10 @@ startLoop(
     ctx.clip();
     scene.render(ctx, alpha);
     ctx.restore();
+    if (upright()) {
+      input.clearZones();
+      ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
+      drawTurnPhone(ctx, window.innerWidth, window.innerHeight, performance.now() / 1000);
+    } else if (scene.touchPlay && app.settings.devices[0] === 'touch') drawTouchControls(ctx, input.controls);
   },
 );

@@ -8,14 +8,14 @@ export interface Options {
   landing: 'auto' | 'always' | 'off';
   /** Help for human players (bigger hitting zone, slide to the ball): per ball level, or off. */
   assist: 'auto' | 'off';
-  /** What picks a rally shot's direction: the keys held, or when you swing (`timing.ts`). Not online. */
+  /** What picks a rally shot's direction: the keys held, or when you swing (`timing.ts`). */
   shotControl: 'direction' | 'timing';
   /** Games needed to win the match: 1 = one game, 2 = best of 3, 3 = best of 5. */
   gamesToWin: 1 | 2 | 3;
   scoring: Scoring;
 }
 
-export const DEFAULT_OPTIONS: Readonly<Options> = { volume: 8, landing: 'auto', assist: 'auto', shotControl: 'direction', gamesToWin: 1, scoring: 'par' };
+export const DEFAULT_OPTIONS: Readonly<Options> = { volume: 8, landing: 'auto', assist: 'auto', shotControl: 'timing', gamesToWin: 1, scoring: 'par' };
 
 export interface OptionRow<K extends keyof Options = keyof Options> {
   key: K;
@@ -51,10 +51,10 @@ export const OPTION_ROWS: readonly OptionRow[] = [
     key: 'shotControl',
     label: 'Shot control',
     values: [
+      { value: 'timing', label: 'Timing' },
       { value: 'direction', label: 'Direction' },
-      { value: 'timing', label: 'Timing (experiment)' },
     ],
-    help: 'Direction: hold a direction as you hit. Timing: when you swing picks the shot. Early = cross-court, on time = straight, late = boast. Back + soft is still a lob. Not used online.',
+    help: 'Timing: when you swing picks the shot. Early = cross-court, on time = straight, late = boast; back + soft = lob. Direction: hold a direction as you hit instead.',
   },
   {
     key: 'gamesToWin',

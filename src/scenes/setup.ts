@@ -1,3 +1,4 @@
+import { button } from '../render/button';
 import { roundRect, text } from '../engine/draw';
 import { VIEW_H, VIEW_W } from '../engine/view';
 import { BALL_TYPES } from '../game/ballTypes';
@@ -94,6 +95,8 @@ export class SetupScene implements Scene {
 
   render(ctx: CanvasRenderingContext2D): void {
     const s = this.app.settings;
+    const inp = this.app.input;
+    inp.clearZones();
     drawBackdrop(ctx, VIEW_W, VIEW_H);
     text(ctx, s.mode === 'drills' ? 'DRILL SETUP' : 'MATCH SETUP', VIEW_W / 2, 60, { size: 40, weight: '900' });
 
@@ -103,6 +106,10 @@ export class SetupScene implements Scene {
       if (rows[i] === 'input1' || rows[i] === 'input2') continue;
       const sel = i === this.row;
       roundRect(ctx, 240, rowY[i] - 36, 800, 72, 12, sel ? 'rgba(91,228,155,0.14)' : 'rgba(255,255,255,0.05)', sel ? '#5be49b' : undefined);
+      // Tap the left part of a row for the one before, the right for the next.
+      const change = (key: string) => () => ((this.row = i), inp.press(key));
+      inp.zone(240, rowY[i] - 36, 450, 72, change('ArrowLeft'));
+      inp.zone(690, rowY[i] - 36, 350, 72, change('ArrowRight'));
     }
     text(ctx, 'MODE', 280, rowY[0], { size: 16, align: 'left', color: '#9aa4bf' });
     text(ctx, `◀  ${MODE_LABEL[s.mode]}  ▶`, 680, rowY[0], { size: 24 });
@@ -146,12 +153,26 @@ export class SetupScene implements Scene {
       text(ctx, 'Gets sharper with each ball level.', 845, 420, { size: 15, color: '#b8c0d6', weight: '500' });
     }
 
-    const timing = this.app.options.shotControl === 'timing' && s.mode !== 'online';
+    const timing = this.app.options.shotControl === 'timing';
+    if (inp.touch) {
+      text(ctx, timing ? 'Swing early = cross-court  ·  on time = straight  ·  late = boast  ·  pull back + SOFT = lob' : 'Push the stick as you hit: far side = cross-court  ·  back = boast / lob', VIEW_W / 2, 582, { size: 20, weight: '600' });
+      text(ctx, 'After every shot, get BACK TO THE T', VIEW_W / 2, 612, { size: 20, color: '#5be49b', weight: '700' });
+      this.touchButtons(ctx);
+      return;
+    }
     text(ctx, timing ? 'Your timing picks the shot:  early = cross-court  ·  on time = straight  ·  late = boast  ·  back + soft = lob' : 'Hold a direction as you hit:  neutral = straight  ·  toward far side = cross-court  ·  back = boast / lob', VIEW_W / 2, 590, { size: 15, color: '#dfe4f2', weight: '500' });
     text(ctx, 'After every shot, get BACK TO THE T — being there when your opponent hits gives you a speed + reach boost.', VIEW_W / 2, 618, { size: 15, color: '#5be49b', weight: '600' });
     text(ctx, 'Serving:  tap to pick a serve and throw the ball up  ·  tap again when the needle is in the green  ·  soft = lob, hard = hard, back + either = corner', VIEW_W / 2, 646, { size: 14, color: '#dfe4f2', weight: '500' });
     if (!timing) text(ctx, 'Disguise:  hold the shot key to delay the swing  ·  while holding, press the other key to switch shot late', VIEW_W / 2, 668, { size: 13, color: '#ffd23a', weight: '600' });
-    text(ctx, '↑↓ choose  ·  ←→ change  ·  ENTER start  ·  O settings  ·  ESC back', VIEW_W / 2, 690, { size: 14, color: '#9aa4bf', weight: '500' });
+    if (this.app.input.touch) this.touchButtons(ctx);
+    else text(ctx, '↑↓ choose  ·  ←→ change  ·  ENTER start  ·  O settings  ·  ESC back', VIEW_W / 2, 690, { size: 14, color: '#9aa4bf', weight: '500' });
+  }
+
+  private touchButtons(ctx: CanvasRenderingContext2D): void {
+    const inp = this.app.input;
+    button(ctx, inp, 240, 644, 170, 62, 'BACK', 'Escape');
+    button(ctx, inp, 430, 644, 210, 62, 'SETTINGS', 'KeyO');
+    button(ctx, inp, 660, 644, 380, 62, 'PLAY', 'Enter', { primary: true, size: 28 });
   }
 
   /** Drill mode: which drill, which ball, and how the drill works. */
@@ -179,9 +200,25 @@ export class SetupScene implements Scene {
     const dev = s.devices[0];
     roundRect(ctx, 260, 548, 760, 34, 8, sel ? 'rgba(91,228,155,0.14)' : 'rgba(255,255,255,0.04)', sel ? '#5be49b' : undefined);
     const b = bindingsOf(dev);
-    const how = dev === 'pad' ? 'stick moves  ·  X hard  ·  Y soft' : `${[b.up, b.left, b.down, b.right].map(keyLabel).join(' ')} move  ·  ${keysLabel(b.hard)} hard  ·  ${keysLabel(b.soft)} soft`;
-    text(ctx, `INPUT  ◀ ${DEVICE_LABEL[dev]} ▶   ${how}`, 640, 566, { size: 14, color: '#dfe4f2', weight: '600' });
-    text(ctx, '↑↓ choose  ·  ←→ change  ·  ENTER start  ·  O settings  ·  ESC back', VIEW_W / 2, 690, { size: 14, color: '#9aa4bf', weight: '500' });
+    const how = dev === 'touch' ? 'left thumb moves  ·  right thumb hits' : dev === 'pad' ? 'stick moves  ·  X hard  ·  Y soft' : `${[b.up, b.left, b.down, b.right].map(keyLabel).join(' ')} move  ·  ${keysLabel(b.hard)} hard  ·  ${keysLabel(b.soft)} soft`;
+    if (dev !== 'touch') this.cardZone(260, 548, 760, 34, 'input1');
+    text(ctx, dev === 'touch' ? `${DEVICE_LABEL[dev]}:  ${how}` : `INPUT  ◀ ${DEVICE_LABEL[dev]} ▶   ${how}`, 640, 566, { size: 14, color: '#dfe4f2', weight: '600' });
+    if (this.app.input.touch) this.touchButtons(ctx);
+    else text(ctx, '↑↓ choose  ·  ←→ change  ·  ENTER start  ·  O settings  ·  ESC back', VIEW_W / 2, 690, { size: 14, color: '#9aa4bf', weight: '500' });
+  }
+
+  /** Player 1 on a touch screen: which thumb does what, and handedness to tap. */
+  private touchCard(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+    const s = this.app.settings;
+    text(ctx, 'LEFT THUMB', x + 24, y + 34, { size: 20, align: 'left', color: PLAYER_COLORS[0] });
+    text(ctx, 'touch anywhere, then slide to move', x + 24, y + 62, { size: 19, align: 'left', color: '#dfe4f2', weight: '500' });
+    text(ctx, 'RIGHT THUMB', x + 24, y + 102, { size: 20, align: 'left', color: PLAYER_COLORS[0] });
+    text(ctx, 'HARD, SOFT or DIVE: the buttons', x + 24, y + 130, { size: 19, align: 'left', color: '#dfe4f2', weight: '500' });
+    text(ctx, 'shift to where your thumb likes to be', x + 24, y + 155, { size: 19, align: 'left', color: '#dfe4f2', weight: '500' });
+    button(ctx, this.app.input, x + 24, y + 184, 342, 50, s.lefty[0] ? 'PLAYS LEFT-HANDED' : 'PLAYS RIGHT-HANDED', () => {
+      s.lefty = [!s.lefty[0], s.lefty[1]];
+      this.app.sound.play('ui_move');
+    }, { size: 19 });
   }
 
   /** The ladder, champion at the top; beaten rungs ticked, locked ones dimmed. */
@@ -204,6 +241,15 @@ export class SetupScene implements Scene {
   }
 
   /** A player's input (←→ to change it when the card is selected) and what each control is. */
+  /** Tapping an input card selects it, then goes through the inputs. */
+  private cardZone(x: number, y: number, w: number, h: number, row: Row): void {
+    const inp = this.app.input;
+    inp.zone(x, y, w, h, () => {
+      if (this.selected(row)) inp.press('ArrowRight');
+      else this.row = this.rows().indexOf(row);
+    });
+  }
+
   private controlsCard(ctx: CanvasRenderingContext2D, x: number, y: number, player: 0 | 1): void {
     const s = this.app.settings;
     const two = s.mode === '2p';
@@ -212,6 +258,11 @@ export class SetupScene implements Scene {
     const b = bindingsOf(device, slot);
     const sel = this.selected(player === 0 ? 'input1' : 'input2');
     roundRect(ctx, x, y, 390, 250, 12, sel ? 'rgba(91,228,155,0.1)' : 'rgba(255,255,255,0.05)', sel ? '#5be49b' : undefined);
+    if (device === 'touch') {
+      this.touchCard(ctx, x, y);
+      return;
+    }
+    this.cardZone(x, y, 390, 250, player === 0 ? 'input1' : 'input2');
     text(ctx, `PLAYER ${player + 1}`, x + 24, y + 30, { size: 18, align: 'left', color: PLAYER_COLORS[player] });
     text(ctx, s.lefty[player] ? 'LEFT-HANDED' : 'right-handed', x + 24, y + 48, { size: 11, align: 'left', color: s.lefty[player] ? '#ffd23a' : '#9aa4bf', weight: '600' });
     text(ctx, `◀ ${DEVICE_LABEL[device]} ▶`, x + 366, y + 30, { size: 15, align: 'right', color: sel ? '#ffffff' : '#dfe4f2' });

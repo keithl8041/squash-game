@@ -48,14 +48,16 @@ The site works offline once loaded, and can be added to a phone or desktop home 
 | Menus | Stick or d-pad, A / ✕ to pick, B / ○ back |
 | Pause | Start; Back / Select quits from the pause screen |
 
-Hold a direction as you hit:
+**On a phone or tablet** (held sideways): touch anywhere on the left half and slide to move; the stick appears under your thumb. HARD, SOFT and DIVE are on the right, and shift toward where you actually tap. Menus are all tappable (and clickable with a mouse). For full screen, use the button on the title screen, or on an iPhone add the game to your home screen. To try local changes on a phone, run `npm run dev -- --host` and open the Network address on the same Wi-Fi.
+
+With **Shot control → Direction** in the settings, hold a direction as you hit:
 
 | | Neutral | Toward far side | Back | Back + far side |
 |---|---|---|---|---|
 | **Hard** | Drive | Cross-court drive | Boast | Boast |
 | **Soft** | Drop | Cross-court drop | Lob | Cross-court lob |
 
-**Or let your timing pick the shot** (an experiment: `O` for settings, then Shot control → Timing). The arrows only move you, the racket goes back by itself, and the press is the swing:
+**Your timing picks the shot** (the default). The arrows only move you, the racket goes back by itself, and the press is the swing:
 
 | | Early (out in front) | On time | Late (behind you) |
 |---|---|---|---|
@@ -63,9 +65,9 @@ Hold a direction as you hit:
 | **Soft** | Cross-court drop | Drop | Loose drop |
 | **Back + soft** | Cross-court lob | Lob | Loose lob |
 
-The middle of each window is the most accurate, and far too early or late is a miss. Windows are wider on easier balls. Blue and red paint them on the floor along the ball's path (blue = cross, green = straight, orange = boast) and ring the ball in the colour for right now; yellow only tells you afterwards, and double yellow doesn't. There's no disguise by holding, and online always uses directions.
+The middle of each window is the most accurate, and far too early or late is a miss. Windows are wider on easier balls. Blue and red paint them on the floor along the ball's path (blue = cross, green = straight, orange = boast) and ring the ball in the colour for right now; yellow only tells you afterwards, and double yellow doesn't. There's no disguise by holding. Online, each player uses their own choice.
 
-With the normal control, pressing a shot key **commits** the shot and starts your backswing, which your opponent can read. Press a little before the ball reaches you (up to 0.4 s); the swing fires when the ball is in the sweet spot. If you're on the T when your opponent hits, you get a split-step burst, a speed boost and extra reach. High balls can be volleyed overhead. A direction key you're running with doesn't change the shot, so you can chase a deep ball holding back and still drive. The easier balls help out: a bigger hitting zone, a slide toward the ball once you've committed, and a ring showing where every shot will land. **Dive** (both shot keys) reaches a low ball that's out of reach and digs it back as a loose lob, but it leaves you on the floor for about a second.
+With Direction, pressing a shot key **commits** the shot and starts your backswing, which your opponent can read. Press a little before the ball reaches you (up to 0.4 s); the swing fires when the ball is in the sweet spot. If you're on the T when your opponent hits, you get a split-step burst, a speed boost and extra reach. High balls can be volleyed overhead. A direction key you're running with doesn't change the shot, so you can chase a deep ball holding back and still drive. The easier balls help out: a bigger hitting zone, a slide toward the ball once you've committed, and a ring showing where every shot will land. **Dive** (both shot keys) reaches a low ball that's out of reach and digs it back as a loose lob, but it leaves you on the floor for about a second.
 
 **Volleys:** hit the ball before it bounces and it's a volley: it comes off quicker, taking time away from your opponent, but it's a little less accurate. Standing on the T is what gives you the chance. The results screen counts your volleys.
 

@@ -29,6 +29,8 @@ export interface Bindings {
   soft: readonly string[];
   /** Gamepad slot for this player (first connected pad is 0; -1 = none). See `bindingsFor`. */
   pad: number;
+  /** Plays with the on-screen stick and buttons. */
+  touch?: boolean;
 }
 
 export const BINDINGS: readonly [Bindings, Bindings] = [
@@ -36,15 +38,17 @@ export const BINDINGS: readonly [Bindings, Bindings] = [
   { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', hard: ['Digit1', 'KeyF'], soft: ['Digit2', 'KeyG'], pad: 1 },
 ];
 
-/** What a player plays with: one of the two keyboard sets, or a gamepad. */
-export type InputDevice = 'arrows' | 'wasd' | 'pad';
+/** What a player plays with: one of the two keyboard sets, a gamepad, or (player 1) the touch screen. */
+export type InputDevice = 'arrows' | 'wasd' | 'pad' | 'touch';
 
+/** The ones to choose from; touch comes on by itself when you touch the screen. */
 export const INPUT_DEVICES: readonly InputDevice[] = ['arrows', 'wasd', 'pad'];
 
 export const DEVICE_LABEL: Record<InputDevice, string> = {
   arrows: 'Keyboard: arrows',
   wasd: 'Keyboard: WASD',
   pad: 'Gamepad',
+  touch: 'Touch screen',
 };
 
 /**
@@ -54,6 +58,7 @@ export const DEVICE_LABEL: Record<InputDevice, string> = {
  */
 export function bindingsOf(device: InputDevice, padSlot = 0): Bindings {
   if (device === 'pad') return { up: '', down: '', left: '', right: '', hard: [], soft: [], pad: padSlot };
+  if (device === 'touch') return { up: '', down: 'TouchDown', left: '', right: '', hard: ['TouchHard'], soft: ['TouchSoft'], pad: -1, touch: true };
   return { ...BINDINGS[device === 'arrows' ? 0 : 1], pad: -1 };
 }
 
@@ -63,11 +68,12 @@ export function bindingsOf(device: InputDevice, padSlot = 0): Bindings {
  * the keyboard. Returns the devices to use (unchanged if nothing applies).
  */
 export function followLastUsed(devices: [InputDevice, InputDevice], input: Input): [InputDevice, InputDevice] {
+  if (input.touch) return devices[0] === 'touch' ? devices : ['touch', devices[1]];
   const padUsed = input.pressedAny((c) => c.startsWith('Pad') && c !== 'PadBack');
   if (padUsed && devices[0] !== 'pad') return ['pad', devices[1] === 'pad' ? 'wasd' : devices[1]];
   const arrows = BINDINGS[0];
   const keysUsed = input.pressedAny((c) => [arrows.up, arrows.down, arrows.left, arrows.right, ...arrows.hard, ...arrows.soft].includes(c));
-  if (keysUsed && devices[0] === 'pad') return ['arrows', devices[1] === 'arrows' ? 'wasd' : devices[1]];
+  if ((keysUsed && devices[0] === 'pad') || devices[0] === 'touch') return ['arrows', devices[1] === 'arrows' ? 'wasd' : devices[1]];
   return devices;
 }
 
@@ -96,7 +102,7 @@ export function readIntent(input: Input, b: Bindings): PlayerIntent {
   let mx = axis(held(b.left, 'Left'), held(b.right, 'Right'));
   let mz = axis(held(b.up, 'Up'), held(b.down, 'Down'));
   // The stick wins when it's pushed (it's analog: a gentle push walks).
-  const stick = input.padStick(b.pad);
+  const stick = b.touch ? input.controls.vector() : input.padStick(b.pad);
   if (stick && (stick.x !== 0 || stick.y !== 0)) {
     mx = stick.x;
     mz = stick.y;
@@ -113,7 +119,7 @@ export function readIntent(input: Input, b: Bindings): PlayerIntent {
   };
 }
 
-const ARROWS: Record<string, string> = { ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Comma: '<', Period: '>' };
+const ARROWS: Record<string, string> = { ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Comma: '<', Period: '>', TouchHard: 'HARD', TouchSoft: 'SOFT', TouchDown: '↓' };
 
 export function keyLabel(code: string): string {
   if (ARROWS[code]) return ARROWS[code];

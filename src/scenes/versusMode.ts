@@ -1,4 +1,5 @@
 import type { Camera } from '../engine/camera';
+import { button } from '../render/button';
 import { roundRect, text } from '../engine/draw';
 import { VIEW_W } from '../engine/view';
 import { keyLabel, keysLabel } from '../game/controls';
@@ -206,6 +207,11 @@ export class VersusMode implements MatchMode {
       // Up on the front wall, between the scores, clear of the players.
       drawBanner(ctx, this.banner, BANNER_Y);
       if (!this.host.online && sim.state === 'point' && !sim.matchOver && !this.replayed) {
+        const inp = this.host.app.input;
+        if (inp.touch) {
+          button(ctx, inp, VIEW_W / 2 - 100, BANNER_Y + 52, 200, 48, 'REPLAY', 'KeyR', { size: 20 });
+          return;
+        }
         roundRect(ctx, VIEW_W / 2 - 75, BANNER_Y + 50, 150, 24, 8, 'rgba(10,14,26,0.78)');
         text(ctx, 'R / Back: replay', VIEW_W / 2, BANNER_Y + 62, { size: 14, color: '#dfe4f2', shadow: true, weight: '600' });
       }
@@ -238,6 +244,14 @@ export class VersusMode implements MatchMode {
     roundRect(ctx, VIEW_W / 2 - 290, 74, 580, up ? 38 : pad ? 104 : 82, 10, 'rgba(10,14,26,0.85)');
     text(ctx, title, VIEW_W / 2, 93, { size: 18, color: out ? '#ff5d5d' : up ? '#46d98a' : '#ffffff', alpha: up || out ? 1 : 0.8 + 0.2 * Math.sin(time * 5) });
     if (up) return;
+    if (b.touch) {
+      [['LOB', 'tap SOFT'], ['HARD SERVE', 'tap HARD'], ['CORNER', 'pull back + tap']].forEach(([name, how], i) => {
+        const x = VIEW_W / 2 + (i - 1) * 190;
+        text(ctx, name, x, 118, { size: 19, color: '#ffd23a', weight: '800' });
+        text(ctx, how, x, 142, { size: 18, color: '#dfe4f2', weight: '600' });
+      });
+      return;
+    }
     const picks = [[soft, 'LOB', 'high and safe'], [hard, 'HARD', 'fast, can fault'], [`${down} + either`, 'CORNER', 'tricky, can fault']];
     picks.forEach(([key, name, what], i) => {
       const x = VIEW_W / 2 + (i - 1) * 185;

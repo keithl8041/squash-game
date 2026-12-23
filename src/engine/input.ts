@@ -1,3 +1,5 @@
+import { TouchControls } from './touch';
+
 const PREVENT_DEFAULT = new Set([
   'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab',
 ]);
@@ -46,6 +48,15 @@ function readPads(): (PadState | null)[] {
 export class Input {
   private down = new Set<string>();
   private pressed = new Set<string>();
+  /** Playing by touch: the last thing used was a finger on the screen. */
+  touch = false;
+  /** Fingers drive the thumb controls now (a rally's on), except on a zone. Set by the main loop. */
+  playing = false;
+  readonly controls = new TouchControls();
+  /** Page position to game coordinates. Set by the main loop, which knows the scaling. */
+  toView: (x: number, y: number) => { x: number; y: number } = (x, y) => ({ x, y });
+  /** What can be tapped or clicked on screen now: scenes list these as they draw. */
+  private zones: { x: number; y: number; w: number; h: number; on: string | (() => void) }[] = [];
   private sticks: ({ x: number; y: number } | null)[] = [null, null];
 
   constructor(target: Pick<Window, 'addEventListener'>) {
@@ -53,6 +64,7 @@ export class Input {
       if (PREVENT_DEFAULT.has(e.code)) e.preventDefault();
       if (!e.repeat) this.pressed.add(e.code);
       this.down.add(e.code);
+      this.touch = false;
     });
     target.addEventListener('keyup', (e) => {
       this.down.delete(e.code);
@@ -61,9 +73,66 @@ export class Input {
     // polled, so their state stays (clearing it would fake a fresh press).
     target.addEventListener('blur', () => {
       for (const code of [...this.down]) if (!code.startsWith('Pad')) this.down.delete(code);
+      this.controls.reset();
     });
-    // A tap or click anywhere counts as 'Tap' (menus treat it as confirm).
-    target.addEventListener('pointerdown', () => this.pressed.add('Tap'));
+    target.addEventListener('pointerdown', (e) => this.pointerDown(e));
+    target.addEventListener('pointermove', (e) => {
+      if (!this.controls.stick) return;
+      const p = this.toView(e.clientX, e.clientY);
+      this.controls.move(e.pointerId, p.x, p.y);
+    });
+    for (const type of ['pointerup', 'pointercancel'] as const) {
+      target.addEventListener(type, (e) => {
+        this.controls.up(e.pointerId);
+        this.syncTouch();
+      });
+    }
+  }
+
+  /** A zone if there's one there; else the thumb controls in play; else, on a screen with nothing to aim at, 'Tap' (which counts as confirm). */
+  private pointerDown(e: PointerEvent): void {
+    this.touch = e.pointerType === 'touch';
+    const { x, y } = this.toView(e.clientX, e.clientY);
+    // Fingers are blunt: a little slack round each zone, the latest drawn winning.
+    const slack = this.touch ? 10 : 0;
+    const hit = [...this.zones].reverse().find((z) => x >= z.x - slack && x <= z.x + z.w + slack && y >= z.y - slack && y <= z.y + z.h + slack);
+    if (hit) {
+      if (typeof hit.on === 'string') this.press(hit.on);
+      else hit.on();
+    } else if (this.playing) {
+      if (!this.touch) return;
+      this.controls.down(e.pointerId, x, y);
+      this.syncTouch();
+    } else if (this.zones.length === 0) this.pressed.add('Tap');
+  }
+
+  private syncTouch(): void {
+    const dive = this.controls.isHeld('dive');
+    this.setPad('TouchHard', dive || this.controls.isHeld('hard'));
+    this.setPad('TouchSoft', dive || this.controls.isHeld('soft'));
+  }
+
+  /** Fingers on the court play (or, when paused or in a menu, don't). */
+  setPlaying(on: boolean): void {
+    if (this.playing && !on) {
+      this.controls.reset();
+      this.syncTouch();
+    }
+    this.playing = on;
+  }
+
+  /** As if this key had just been pressed. */
+  press(code: string): void {
+    this.pressed.add(code);
+  }
+
+  /** Scenes call this as they start to draw, then `zone` for everything that can be tapped. */
+  clearZones(): void {
+    this.zones = [];
+  }
+
+  zone(x: number, y: number, w: number, h: number, on: string | (() => void)): void {
+    this.zones.push({ x, y, w, h, on });
   }
 
   isDown(code: string): boolean {
@@ -128,6 +197,7 @@ export class Input {
 
   private setPad(code: string, on: boolean): void {
     if (on && !this.down.has(code)) {
+      if (code.startsWith('Pad')) this.touch = false;
       this.pressed.add(code);
       this.down.add(code);
     } else if (!on) this.down.delete(code);

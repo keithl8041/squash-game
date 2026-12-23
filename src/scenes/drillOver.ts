@@ -1,3 +1,4 @@
+import { button } from '../render/button';
 import { roundRect, text } from '../engine/draw';
 import { VIEW_H, VIEW_W } from '../engine/view';
 import { formatScore, loadBests, recordBest, type DrillDef } from '../game/drills';
@@ -37,6 +38,8 @@ export class DrillOverScene implements Scene {
   }
 
   render(ctx: CanvasRenderingContext2D): void {
+    const inp = this.app.input;
+    inp.clearZones();
     drawBackdrop(ctx, VIEW_W, VIEW_H);
     const d = this.def;
     text(ctx, d.name.toUpperCase(), VIEW_W / 2, 120, { size: 52, weight: '900', shadow: true });
@@ -55,6 +58,12 @@ export class DrillOverScene implements Scene {
       ? 'Ghosting builds the footwork: a quick push to the corner, then straight back to the T.'
       : 'Half the points are for getting back to the T. That habit wins matches.';
     text(ctx, tip, VIEW_W / 2, 510, { size: 16, color: '#dfe4f2', weight: '500' });
-    text(ctx, 'ENTER again  ·  ESC setup', VIEW_W / 2, 620, { size: 18, color: '#9aa4bf', weight: '600' });
+    if (inp.touch) {
+      button(ctx, inp, VIEW_W / 2 - 330, 640, 220, 60, 'SETUP', 'Escape');
+      button(ctx, inp, VIEW_W / 2 - 90, 640, 420, 60, 'again'.toUpperCase(), 'Enter', { primary: true });
+    } else {
+      inp.zone(0, 0, VIEW_W, VIEW_H, 'Enter');
+      text(ctx, 'ENTER again  ·  ESC setup', VIEW_W / 2, 620, { size: 18, color: '#9aa4bf', weight: '600' });
+    }
   }
 }

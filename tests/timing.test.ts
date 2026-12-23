@@ -111,10 +111,11 @@ describe('timing shot control', () => {
   });
 
   it('is only for the humans who chose it', () => {
-    const on = new MatchScene(app('1p', {}, { shotControl: 'timing' }));
+    // Timing is the default.
+    const on = new MatchScene(app('1p'));
     expect(on.sim.players.map((p) => p.timed)).toEqual([true, false]);
     expect(new MatchScene(app('2p', {}, { shotControl: 'timing' })).sim.players.map((p) => p.timed)).toEqual([true, true]);
-    expect(new MatchScene(app('1p')).sim.players.map((p) => p.timed)).toEqual([false, false]);
+    expect(new MatchScene(app('1p', {}, { shotControl: 'direction' })).sim.players.map((p) => p.timed)).toEqual([false, false]);
   });
 
   it.each([0, 1, 2, 3])('the match screen runs and draws with it (ball %i)', (ballIndex) => {

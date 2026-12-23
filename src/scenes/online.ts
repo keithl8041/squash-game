@@ -1,8 +1,9 @@
+import { button } from '../render/button';
 import { roundRect, text } from '../engine/draw';
 import { VIEW_H, VIEW_W } from '../engine/view';
 import { BALL_TYPES } from '../game/ballTypes';
 import { DEVICE_LABEL } from '../game/controls';
-import { isRoomCode, newRoomCode, type MatchConfig, type ServerMsg } from '../net/protocol';
+import { CODE_LETTERS, isRoomCode, newRoomCode, type MatchConfig, type ServerMsg } from '../net/protocol';
 import { OnlineSession } from '../net/session';
 import { LobbySocket, RoomSocket } from '../net/socket';
 import { drawBackdrop } from '../render/courtRenderer';
@@ -180,6 +181,8 @@ export class OnlineScene implements Scene {
   }
 
   render(ctx: CanvasRenderingContext2D): void {
+    const inp = this.app.input;
+    inp.clearZones();
     drawBackdrop(ctx, VIEW_W, VIEW_H);
     text(ctx, 'PLAY ONLINE', VIEW_W / 2, 70, { size: 40, weight: '900' });
     const cx = VIEW_W / 2;
@@ -192,9 +195,15 @@ export class OnlineScene implements Scene {
     } else {
       text(ctx, this.stage === 'joining' ? `Joining${this.dots()}` : 'Type the room code', cx, 200, { size: 20, color: '#b8c0d6', weight: '600' });
       this.drawCode(ctx, this.code.padEnd(4, '·'), 280);
-      if (this.stage === 'typing') text(ctx, 'letters to type  ·  BACKSPACE to fix  ·  ENTER to join', cx, 380, { size: 16, color: '#dfe4f2', weight: '600' });
+      if (this.stage === 'typing') this.drawLetters(ctx);
+      if (this.stage === 'typing' && !inp.touch) text(ctx, 'letters to type  ·  BACKSPACE to fix  ·  ENTER to join', cx, 352, { size: 16, color: '#dfe4f2', weight: '600' });
     }
-    if (this.error) text(ctx, this.error, cx, 600, { size: 17, color: '#ff8a7a', weight: '700' });
+    if (this.error) text(ctx, this.error, cx, inp.touch ? 625 : 600, { size: inp.touch ? 20 : 17, color: '#ff8a7a', weight: '700' });
+    if (inp.touch) {
+      button(ctx, inp, 40, 648, 200, 60, 'BACK', 'Escape');
+      if (this.stage === 'typing' && this.code.length === 4) button(ctx, inp, cx - 130, 648, 260, 60, 'JOIN', 'Enter', { primary: true });
+      return;
+    }
     text(ctx, `You play with: ${DEVICE_LABEL[this.app.settings.devices[0]]} (Player 1's input on the setup screen)  ·  ↑↓ choose  ·  ENTER pick  ·  ESC back`, cx, 690, { size: 14, color: '#9aa4bf', weight: '500' });
   }
 
@@ -205,6 +214,7 @@ export class OnlineScene implements Scene {
       const sel = i === this.choice;
       roundRect(ctx, cx - 320, y - 36, 640, 72, 12, sel ? 'rgba(91,228,155,0.14)' : 'rgba(255,255,255,0.05)', sel ? '#5be49b' : undefined);
       text(ctx, m.label, cx, y - 6, { size: 24 });
+      this.app.input.zone(cx - 320, y - 36, 640, 72, () => ((this.choice = i), this.app.input.press('Enter')));
       let sub = m.sub;
       if (i === 0 && this.counts) {
         const playing = this.counts.playing.reduce((a, b) => a + b, 0);
@@ -230,17 +240,25 @@ export class OnlineScene implements Scene {
       const sel = i === this.ball;
       roundRect(ctx, cx - 320, y - 32, 640, 64, 12, sel ? 'rgba(91,228,155,0.14)' : 'rgba(255,255,255,0.05)', sel ? '#5be49b' : undefined);
       drawBallBadge(ctx, b, cx - 280, y, 14);
+      if (!queued) this.app.input.zone(cx - 320, y - 32, 640, 64, () => ((this.ball = i), this.app.input.press('Enter')));
       text(ctx, b.name.toUpperCase(), cx - 250, y, { size: 20, align: 'left' });
       const playing = this.counts?.playing[i] ?? 0;
       const waiting = this.counts?.waiting[i] ?? 0;
       const label = this.counts ? `${playing} playing  ·  ${waiting} waiting` : 'connecting…';
       text(ctx, label, cx + 296, y, { size: 16, align: 'right', color: waiting > 0 ? '#5be49b' : '#b8c0d6', weight: '600' });
     });
-    text(ctx, queued ? 'ESC to stop looking' : 'One game, point-a-rally. Nobody about? Make a private room and send a friend the code.', cx, 560, {
+    text(ctx, queued ? (this.app.input.touch ? 'BACK to stop looking' : 'ESC to stop looking') : 'One game, point-a-rally. Nobody about? Make a private room and send a friend the code.', cx, 560, {
       size: 14,
       color: '#9aa4bf',
       weight: '500',
     });
+  }
+
+  /** The letters codes use, to tap (there's no keyboard on a phone). */
+  private drawLetters(ctx: CanvasRenderingContext2D): void {
+    const inp = this.app.input;
+    [...CODE_LETTERS].forEach((c, i) => button(ctx, inp, 270 + (i % 10) * 75, 385 + Math.floor(i / 10) * 75, 65, 65, c, `Key${c}`, { size: 28 }));
+    button(ctx, inp, VIEW_W / 2 - 90, 540, 180, 54, '⌫  FIX', 'Backspace', { size: 20 });
   }
 
   private dots(): string {

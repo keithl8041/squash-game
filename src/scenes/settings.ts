@@ -1,3 +1,4 @@
+import { button } from '../render/button';
 import { roundRect, text } from '../engine/draw';
 import { VIEW_H, VIEW_W } from '../engine/view';
 import { OPTION_ROWS, cycle, saveOptions } from '../game/options';
@@ -36,6 +37,8 @@ export class SettingsScene implements Scene {
   }
 
   render(ctx: CanvasRenderingContext2D): void {
+    const inp = this.app.input;
+    inp.clearZones();
     drawBackdrop(ctx, VIEW_W, VIEW_H);
     text(ctx, 'SETTINGS', VIEW_W / 2, 70, { size: 40, weight: '900' });
     const o = this.app.options;
@@ -46,10 +49,18 @@ export class SettingsScene implements Scene {
       text(ctx, row.label.toUpperCase(), 280, y, { size: 16, align: 'left', color: '#9aa4bf' });
       const label = row.values.find((v) => v.value === o[row.key])?.label ?? '';
       text(ctx, `◀  ${label}  ▶`, 760, y, { size: 22 });
+      // Tap a row's left part to go back a value, the right to go on.
+      const change = (key: string) => () => ((this.row = i), inp.press(key));
+      inp.zone(240, y - 28, 520, 56, change('ArrowLeft'));
+      inp.zone(760, y - 28, 280, 56, change('ArrowRight'));
     });
-    wrap(OPTION_ROWS[this.row].help, 100).forEach((line, i) =>
-      text(ctx, line, VIEW_W / 2, TOP + OPTION_ROWS.length * ROW_H + 10 + i * 24, { size: 15, color: '#dfe4f2', weight: '500' }),
+    wrap(OPTION_ROWS[this.row].help, inp.touch ? 76 : 100).forEach((line, i) =>
+      text(ctx, line, VIEW_W / 2, TOP + OPTION_ROWS.length * ROW_H + 6 + i * 26, { size: inp.touch ? 20 : 15, color: '#dfe4f2', weight: '500' }),
     );
+    if (inp.touch) {
+      button(ctx, inp, VIEW_W / 2 - 120, 648, 240, 60, 'DONE', 'Escape', { primary: true });
+      return;
+    }
     text(ctx, '↑↓ choose  ·  ←→ change  ·  saved as you go  ·  ESC back', VIEW_W / 2, 690, { size: 14, color: '#9aa4bf', weight: '500' });
   }
 }

@@ -1,4 +1,5 @@
 import type { Camera } from '../engine/camera';
+import { button } from '../render/button';
 import { roundRect, text } from '../engine/draw';
 import { VIEW_W } from '../engine/view';
 import type { Player } from '../game/player';
@@ -60,7 +61,10 @@ export class TutorialMode implements MatchMode {
     const t = this.tut;
     roundRect(ctx, VIEW_W / 2 - 430, 10, 860, 92, 12, 'rgba(10,14,26,0.85)', '#5be49b');
     text(ctx, `TUTORIAL  ${t.step + 1} / ${t.count}`, VIEW_W / 2 - 410, 30, { size: 13, align: 'left', color: '#5be49b', weight: '800' });
-    text(ctx, 'ESC then Q to skip', VIEW_W / 2 + 410, 30, { size: 12, align: 'right', color: '#9aa4bf', weight: '600' });
+    const inp = this.host.app.input;
+    // The last step waits for you. A button, so a thumb still playing doesn't skip it.
+    if (t.id === 'end' && inp.touch) button(ctx, inp, VIEW_W / 2 - 110, 114, 220, 56, 'PLAY', 'Enter', { primary: true });
+    text(ctx, inp.touch ? 'pause, then quit, to skip' : 'ESC then Q to skip', VIEW_W / 2 + 410, 30, { size: 12, align: 'right', color: '#9aa4bf', weight: '600' });
     t.lines().forEach((line, i) => text(ctx, line, VIEW_W / 2, 58 + i * 26, { size: i === 0 ? 19 : 15, weight: i === 0 ? '700' : '500', color: i === 0 ? '#ffffff' : '#dfe4f2' }));
   }
 }
