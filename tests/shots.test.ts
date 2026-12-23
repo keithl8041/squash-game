@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { Ball, physicsFor, type BallEvent } from '../src/game/ball';
 import { BALL_TYPES } from '../src/game/ballTypes';
 import { COURT } from '../src/game/court';
-import { RALLY_SHOTS, chooseShot, intentForShot, shotSpec, solveShot, type ShotKind } from '../src/game/shots';
+import { mulberry32 } from '../src/engine/math';
+import { RALLY_SHOTS, SERVES, chooseShot, intentForShot, isServe, perturb, shotSpec, solveShot, type ShotKind } from '../src/game/shots';
 
 const XS = [0.4, 1.6, 3.0, 3.4, 4.8, 6.0];
 const ZS = [1.5, 3.5, 5.5, 7.0, 9.2];
@@ -71,6 +72,42 @@ describe('shot solver', () => {
 
   it('respects ball speed: faster balls get there sooner', () => {
     expect(fly('drive', 1.6, 0.6, 7, 3).speed).toBeGreaterThan(fly('drive', 1.6, 0.6, 7, 0).speed);
+  });
+});
+
+describe('nothing leaves the building', () => {
+  it('however badly it is hit, a shot stays under the ceiling and never bounces out of court', () => {
+    const rng = mulberry32(5);
+    for (const type of BALL_TYPES) for (const kind of [...RALLY_SHOTS, ...SERVES]) for (const mul of [0, 1, 3, 6]) {
+      for (let i = 0; i < 150; i++) {
+        const [x, y, z] = isServe(kind) ? [1, 1.2, 6.3] : [0.3 + rng() * 5.8, 0.1 + rng() * 2.2, 0.3 + rng() * 9.2];
+        const ball = new Ball(physicsFor(type));
+        const v = solveShot({ x, y, z }, perturb(shotSpec(kind, x, z), mul, rng), ball.phys.gravity, type.speed);
+        ball.set(x, y, z, v.vx, v.vy, v.vz);
+        const where = `${kind} x${mul} from (${x}, ${y}, ${z}) ball ${type.id}`;
+        let floors = 0;
+        let over = false;
+        for (let s = 0; s < 1200 && !over; s++) {
+          const evs: BallEvent[] = [];
+          ball.step(1 / 120, evs);
+          for (const e of evs) {
+            if (e.surface === 'ceiling') expect.fail(`${where} hit the ceiling`);
+            if (e.out && floors > 0) expect.fail(`${where} bounced out`);
+            if (e.out || e.surface === 'tin' || e.nick || (e.surface === 'floor' && ++floors > 1)) over = true;
+          }
+        }
+        expect(over, where).toBe(true);
+      }
+    }
+  });
+
+  it('a ball that does reach the ceiling is out', () => {
+    const ball = new Ball(physicsFor(BALL_TYPES[2]));
+    ball.set(3, 6, 5, 0, 8, 0);
+    const evs: BallEvent[] = [];
+    for (let i = 0; i < 30; i++) ball.step(1 / 120, evs);
+    expect(evs[0]).toMatchObject({ surface: 'ceiling', out: true });
+    expect(ball.y).toBeLessThan(COURT.ceiling);
   });
 });
 

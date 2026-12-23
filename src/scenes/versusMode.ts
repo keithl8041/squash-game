@@ -13,6 +13,7 @@ import type { SimEvent } from '../game/sim';
 import { MatchStats } from '../game/stats';
 import { drawServeBox, drawServeMeter, drawServeTarget, serveVerdict } from '../render/serveGuide';
 import { drawBanner, drawHud, type Banner } from '../render/hud';
+import { saveWin } from '../game/ladder';
 import { GameOverScene } from './gameOver';
 import type { MatchMode, ModeHost } from './matchMode';
 
@@ -60,6 +61,7 @@ export class VersusMode implements MatchMode {
   private replayed = false;
   private bestShown = false;
   /** A nick just happened: replay it once its frame is recorded. */
+  private ladderUnlocked = false;
   private nickReplay = false;
 
   constructor(private host: ModeHost) {}
@@ -122,6 +124,9 @@ export class VersusMode implements MatchMode {
         if (ev.dropped) effects.float(sim.ball.x, 1.4, sim.ball.z, 'THROW IT AGAIN', '#dfe4f2', 16, 0.9);
         break;
       case 'rallyEnd': {
+        // Saved on the winning point, so closing the game during the replay can't lose it.
+        const { mode, rung } = this.host.app.settings;
+        if (ev.outcome.matchWon && mode === 'ladder' && ev.result.winner === 0) this.ladderUnlocked = saveWin(rung);
         const winner = sim.players[ev.result.winner];
         const call = CALL_TEXT[ev.result.call];
         this.banner = {
@@ -168,7 +173,7 @@ export class VersusMode implements MatchMode {
       }
     }
     if (sim.matchOver && sim.stateTimer <= 0) {
-      const toResults = () => app.go(new GameOverScene(app, sim.players, sim.match, sim.ballType, this.stats));
+      const toResults = () => app.go(new GameOverScene(app, sim.players, sim.match, sim.ballType, this.stats, this.ladderUnlocked));
       this.recorder.finish();
       const best = this.recorder.best;
       if (!this.bestShown && best && best.shots >= BEST_RALLY_MIN_SHOTS) {

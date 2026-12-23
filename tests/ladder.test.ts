@@ -1,12 +1,24 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mulberry32 } from '../src/engine/math';
 import { Ball, physicsFor } from '../src/game/ball';
 import { BALL_TYPES } from '../src/game/ballTypes';
 import { chooseCpuServe, chooseCpuShot } from '../src/game/cpu';
-import { LADDER, isUnlocked, recordWin, rungSkill } from '../src/game/ladder';
+import { LADDER, isUnlocked, loadProgress, recordWin, rungSkill, saveWin } from '../src/game/ladder';
 import { Player } from '../src/game/player';
 
+afterEach(() => vi.unstubAllGlobals());
+
 describe('club ladder', () => {
+  it('wins are kept in the browser, and only a new one counts as an unlock', () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v) });
+    expect(loadProgress().beaten).toBe(0);
+    expect(saveWin(0)).toBe(true);
+    expect(saveWin(1)).toBe(true);
+    expect(saveWin(0)).toBe(false);
+    expect(loadProgress().beaten).toBe(2);
+  });
+
   it('climbs through every ball level, easiest first', () => {
     const balls = LADDER.map((r) => r.ballIndex);
     expect(balls).toEqual([...balls].sort((a, b) => a - b));

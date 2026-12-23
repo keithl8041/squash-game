@@ -11,11 +11,11 @@ const BOUNCE_MIN_SPEED = 0.25;
 export const NICK_GAP = 0.012;
 export const NICK_HEIGHT = 0.045;
 
-export type Surface = 'front' | 'back' | 'left' | 'right' | 'floor' | 'tin';
+export type Surface = 'front' | 'back' | 'left' | 'right' | 'floor' | 'tin' | 'ceiling';
 
 export interface BallEvent {
   surface: Surface;
-  /** Touched a wall above its out line. */
+  /** Touched a wall above its out line, or the ceiling. */
   out: boolean;
   x: number;
   y: number;
@@ -118,6 +118,12 @@ export class Ball {
       emit('right', this.y > sideOutHeight(this.z), Math.abs(this.vx));
       this.vx = -Math.abs(this.vx) * WALL_RESTITUTION;
       lowSideWall = !this.rolling && this.y < r + NICK_HEIGHT && this.vy < -BOUNCE_MIN_SPEED;
+    }
+
+    if (this.y > COURT.ceiling - r) {
+      this.y = COURT.ceiling - r;
+      emit('ceiling', true, Math.abs(this.vy));
+      this.vy = -Math.abs(this.vy) * WALL_RESTITUTION;
     }
 
     const inJoin = this.x - r < NICK_GAP || W - r - this.x < NICK_GAP;

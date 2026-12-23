@@ -3,6 +3,8 @@ export const COURT = {
   width: 6.4,
   length: 9.75,
   wallHeight: 5.64,
+  /** The club's roof. A ball that touches it is out. */
+  ceiling: 6.5,
   frontOut: 4.57,
   backOut: 2.13,
   tin: 0.48,

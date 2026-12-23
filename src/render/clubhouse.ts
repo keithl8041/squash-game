@@ -20,7 +20,7 @@ import { SWING_TIMELINE, drawRig } from './rig';
 
 /** The hall's far wall. The court's front wall hides where it would pass through. */
 const WALL_Z = 2.4;
-const CEILING = 6.5;
+const CEILING = COURT.ceiling;
 /** Window panes over the bar. */
 const PANES = Array.from({ length: 6 }, (_, i) => ({ x0: -12 + i * 1.75, x1: -10.4 + i * 1.75 }));
 const PANE_Y0 = 2.2;

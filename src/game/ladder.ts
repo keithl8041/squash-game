@@ -107,6 +107,15 @@ export function loadProgress(): LadderProgress {
   }
 }
 
+/** Save a win on this rung. True if it unlocked something new. */
+export function saveWin(rung: number): boolean {
+  const before = loadProgress();
+  const after = recordWin(before, rung);
+  if (after.beaten === before.beaten) return false;
+  saveProgress(after);
+  return true;
+}
+
 export function saveProgress(p: LadderProgress): void {
   try {
     localStorage.setItem(KEY, JSON.stringify(p));

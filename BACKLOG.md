@@ -208,8 +208,13 @@ The club watches through glass now, not plaster: `drawSideGlass` in `src/render/
 ### RUL-006 — Lets and strokes `done`
 If the player due to hit is held up for 0.25 s, the referee stops play. Held up means touching the opponent, who stands between them and the ball, while they head for it and are not getting through (moving toward the ball at under 60% of running speed). No call if they can still play it: the ball spot is within reach + 0.3 m, or they're already preparing the shot. (Tightened after players found lets called on balls they could still reach: bot matches went from about 5–17 lets per 90 rallies to about 1.) A ball forecast decides the call: unreachable anyway is **no let**; the opponent in the line from the ball to the front wall is a **stroke**; anything else is a **let** (point replayed). The CPU now clears after hitting: it steps out of the opponent's path and shot lane before going to the T. In bot matches, about 1–2 lets a match and no strokes, so the calls mostly land on humans who don't clear, which is the lesson. Rules live in `src/game/interference.ts`; tests in `tests/interference.test.ts`.
 
+### PHY-CEIL — Nothing leaves the building `done`
+Shots struck hard and close to the front wall could fly 10-25 m up, or bounce out of court over the back wall. `solveShot` now limits every shot's height to 5 m (`MAX_APEX`), which also limits the bounce. A ball that still reaches the 6.5 m ceiling (`COURT.ceiling`) is out.
+
 ### PRG-001 — Club ladder `done`
 A third mode on the setup screen. There are eight opponents (`src/game/ladder.ts`), two per ball level. Each takes its ball level's CPU skill with multipliers, plus a style that scales its shot and serve weights. Beating a rung unlocks the next, saved in `localStorage` with a fallback when storage is blocked. The game-over screen shows the unlock and ENTER plays the next rung. Human-like bot point share by rung: Newbie 0.69, Lobber 0.59, Boaster 0.49, Retriever 0.43, Shot-Maker 0.41, Grinder 0.38, Captain 0.29, Champion 0.20. Needs a human playtest.
+
+The win is saved on the winning point, so closing the game during the closing replay doesn't lose it.
 
 ### TRN-001 — Coaching drills `done`
 A fourth setup mode with three drills (`src/game/drills.ts`): Length & Recover, Drop & Recover and Ghosting. Drills run on a `MatchSim` in practice mode, where player 2 is an unseen feeder and `feed()` plays any shot spec. The ball drills score the shot (bounce zone) and the recovery (on the T within 2 s); ghosting is timed. Floor guides show the target zone or spot. Bests are saved in `localStorage`.

@@ -31,7 +31,8 @@ function knock(ball: number, seconds: number, play: boolean) {
 describe('the knock-about while you wait online', () => {
   it.each([0, 1, 2, 3])('ball %i: a rally you can keep going, with no score', (ball) => {
     const { s, fed, closest } = knock(ball, 60, true);
-    expect(fed).toBeGreaterThan(1);
+    // Can be one long rally: a good player may never miss.
+    expect(fed).toBeGreaterThan(0);
     expect(s.rally!.best).toBeGreaterThanOrEqual(5);
     expect(s.sim.match.scores).toEqual([0, 0]);
     expect(s.sim.matchOver).toBe(false);

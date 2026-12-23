@@ -2,7 +2,7 @@ import { button } from '../render/button';
 import { roundRect, text } from '../engine/draw';
 import { VIEW_H, VIEW_W } from '../engine/view';
 import type { BallType } from '../game/ballTypes';
-import { LADDER, loadProgress, recordWin, saveProgress } from '../game/ladder';
+import { LADDER } from '../game/ladder';
 import type { Match } from '../game/match';
 import type { Player } from '../game/player';
 import { SHOT_LABEL } from '../game/shots';
@@ -27,6 +27,8 @@ export class GameOverScene implements Scene {
     private match: Match,
     private ballType: BallType,
     private stats: MatchStats,
+    /** The ladder win was saved as the match ended: did it unlock a new rung? */
+    ladderUnlocked = false,
   ) {
     const s = app.settings;
     if (s.mode !== 'ladder') return;
@@ -35,16 +37,12 @@ export class GameOverScene implements Scene {
       this.ladderNote = { text: `${rung.name} holds their place. Have another go.`, color: '#b8c0d6' };
       return;
     }
-    const before = loadProgress();
-    const after = recordWin(before, s.rung);
-    saveProgress(after);
     const next = LADDER[s.rung + 1];
     if (!next) {
       this.ladderNote = { text: 'You beat the Club Champion. Top of the ladder!', color: '#ffd23a' };
     } else {
-      const fresh = after.beaten > before.beaten;
       this.ladderNote = {
-        text: fresh ? `You beat ${rung.name}. Unlocked: ${next.name}!` : `You beat ${rung.name} again.`,
+        text: ladderUnlocked ? `You beat ${rung.name}. Unlocked: ${next.name}!` : `You beat ${rung.name} again.`,
         color: '#5be49b',
       };
       s.rung++;

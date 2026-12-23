@@ -34,8 +34,6 @@ export interface AimSpec {
   zLand: number;
   ty: number;
   err: number;
-  /** Highest the ball may fly (keeps front-court lobs under the out lines). */
-  maxApex?: number;
 }
 
 /** Boast: off the nearer side wall first, onto the front wall at (tx, ty). */
@@ -77,7 +75,11 @@ export interface Launch {
 
 const W = COURT.width;
 const MAX_SPEED = 26;
-const LOB_APEX = 5.0;
+/**
+ * Highest any shot may fly (m). It also limits how hard a ball can come down,
+ * so even the bounciest ball can't bounce out of court over the back wall.
+ */
+const MAX_APEX = 5.0;
 
 export function isOnLeft(x: number): boolean {
   return x < W / 2;
@@ -133,11 +135,11 @@ export function shotSpec(kind: ShotKind, bx: number, bz: number): ShotSpec {
     case 'crossDrive': return { kind: 'aim', xLand: far(1.0), zLand: 7.4, ty: 1.95, err: 0.12 };
     case 'drop': return { kind: 'aim', xLand: near(0.45), zLand: 1.0, ty: 0.74, err: 0.07 };
     case 'crossDrop': return { kind: 'aim', xLand: far(0.55), zLand: 1.0, ty: 0.78, err: 0.08 };
-    case 'lob': return { kind: 'aim', xLand: near(0.6), zLand: 8.6, ty: lobHeight, err: 0.14, maxApex: LOB_APEX };
-    case 'crossLob': return { kind: 'aim', xLand: far(1.3), zLand: 8.6, ty: lobHeight, err: 0.14, maxApex: LOB_APEX };
+    case 'lob': return { kind: 'aim', xLand: near(0.6), zLand: 8.6, ty: lobHeight, err: 0.14 };
+    case 'crossLob': return { kind: 'aim', xLand: far(1.3), zLand: 8.6, ty: lobHeight, err: 0.14 };
     case 'boast': return { kind: 'boast', wall: onLeft ? 'left' : 'right', tx: far(2.1), ty: 0.95, hspeed: 12, err: 0.08 };
     // Serves go to the far back quarter.
-    case 'lobServe': return { kind: 'aim', xLand: far(0.75), zLand: 8.7, ty: 4.0, err: 0.05, maxApex: LOB_APEX };
+    case 'lobServe': return { kind: 'aim', xLand: far(0.75), zLand: 8.7, ty: 4.0, err: 0.05 };
     case 'hardServe': return { kind: 'aim', xLand: far(1.0), zLand: 9.1, ty: 2.0, err: 0.13 };
     case 'cornerServe': return { kind: 'side', wall: onLeft ? 'right' : 'left', ty: 2.0, sz: 7.4, sy: 0.75, err: 0.13 };
   }
@@ -158,6 +160,18 @@ export function perturb(spec: ShotSpec, mul: number, rng: Rng): ShotSpec {
     zLand: spec.zLand + gaussian(rng) * e * 4,
     ty: spec.ty + gaussian(rng) * e,
   };
+}
+
+/**
+ * Range of flight times to the front wall (from height y to ty) that keep the
+ * ball under `MAX_APEX`: any quicker and it's blasted steeply up or down, any
+ * slower and it's a moon ball. A target above the limit gets a flat path there.
+ */
+function flightTimes(y: number, ty: number, g: number): [number, number] {
+  const top = Math.max(MAX_APEX, y + 0.05, ty + 0.05);
+  const v = Math.sqrt(2 * g * (top - y));
+  const root = Math.sqrt(v * v - 2 * g * (ty - y));
+  return [Math.abs(v - root) / g, (v + root) / g];
 }
 
 /**
@@ -187,7 +201,7 @@ export function solveShot(from: Vec3, spec: ShotSpec, g: number, speedMul: numbe
     // (time (1+k)·T1, since after the wall |vz| is scaled by e). Solve for T1.
     const k = (spec.sz - r) / (e * d);
     const num = 2 * ((1 + k) * (spec.ty - from.y) - (spec.sy - from.y));
-    const T1 = Math.sqrt(Math.max(0.0025, num / (g * k * (1 + k))));
+    const T1 = clamp(Math.sqrt(Math.max(0.0025, num / (g * k * (1 + k)))), ...flightTimes(from.y, spec.ty, g));
     const sideX = spec.wall === 'left' ? r : W - r;
     return { vx: (sideX - from.x) / ((1 + k) * T1), vy: vyFor(spec.ty, T1), vz: -d / T1 };
   }
@@ -217,15 +231,7 @@ export function solveShot(from: Vec3, spec: ShotSpec, g: number, speedMul: numbe
 
   const vmax = MAX_SPEED * speedMul;
   while (T < 3 && Math.hypot(d / T, vyFor(ty, T)) > vmax) T *= 1.04;
-  if (spec.maxApex !== undefined) {
-    const apex = (T: number) => {
-      const vy0 = vyFor(ty, T);
-      if (vy0 / g < T) return from.y + (vy0 * vy0) / (2 * g);
-      const vyWall = vy0 - g * T;
-      return ty + (vyWall > 0 ? (vyWall * vyWall) / (2 * g) : 0);
-    };
-    while (T < 3 && apex(T) > spec.maxApex) T *= 1.03;
-  }
+  T = clamp(T, ...flightTimes(from.y, ty, g));
 
   // x travels linearly; after the front wall |vz| shrinks by e, so the
   // sideways drift per metre of depth grows by 1/e.
