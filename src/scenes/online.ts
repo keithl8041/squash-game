@@ -46,6 +46,8 @@ export class OnlineScene implements Scene {
   private lobby: LobbySocket | null = null;
   private counts: { waiting: number[]; playing: number[] } | null = null;
   private error = '';
+  /** While you wait: a knock-about on the ball you'll play with. */
+  private knock: MatchScene | null = null;
 
   constructor(
     private app: App,
@@ -57,11 +59,26 @@ export class OnlineScene implements Scene {
     this.lobby = new LobbySocket();
   }
 
-  update(): void {
+  /** Thumb controls are up during the knock-about. */
+  get touchPlay(): boolean {
+    return this.knock !== null;
+  }
+
+  /** On court while waiting for someone (and for the moment it takes to join them). */
+  private updateKnock(dt: number): void {
+    const waiting = this.stage === 'queued' || this.stage === 'hosting' || (this.stage === 'joining' && this.knock !== null);
+    if (!waiting) this.knock = null;
+    else this.knock ??= new MatchScene(this.app, null, this.stage === 'queued' ? this.ball : this.app.settings.ballIndex);
+    this.knock?.update(dt);
+  }
+
+  update(dt = 1 / 120): void {
     const inp = this.app.input;
-    if (inp.wasPressed(...BACK_KEYS)) {
+    // On court, only keys that don't also play a shot.
+    if (inp.wasPressed(...(this.knock ? ['Escape', 'PadBack'] : BACK_KEYS))) {
       this.app.sound.play('ui_back');
       this.back();
+      this.updateKnock(dt);
       return;
     }
     const up = inp.wasPressed(...UP_KEYS);
@@ -105,6 +122,7 @@ export class OnlineScene implements Scene {
     }
     this.pollLobby();
     if (this.room) this.pollRoom(this.room);
+    this.updateKnock(dt);
   }
 
   /** ESC: one step back (cancelling a queue or a room), and from the menu to setup. */
@@ -176,23 +194,26 @@ export class OnlineScene implements Scene {
       this.room = null;
       this.lobby?.close();
       this.app.settings.mode = 'online';
+      this.knock = null;
+      this.app.sound.play('point_won');
       this.app.go(new MatchScene(this.app, { session, socket }));
     }
   }
 
-  render(ctx: CanvasRenderingContext2D): void {
+  render(ctx: CanvasRenderingContext2D, alpha = 0): void {
     const inp = this.app.input;
+    if (this.knock) {
+      this.knock.render(ctx, alpha);
+      this.drawWaiting(ctx, this.knock);
+      return;
+    }
     inp.clearZones();
     drawBackdrop(ctx, VIEW_W, VIEW_H);
     text(ctx, 'PLAY ONLINE', VIEW_W / 2, 70, { size: 40, weight: '900' });
     const cx = VIEW_W / 2;
     if (this.stage === 'menu') this.drawMenu(ctx);
-    else if (this.stage === 'balls' || this.stage === 'queued') this.drawBalls(ctx);
-    else if (this.stage === 'hosting') {
-      text(ctx, 'Your room code', cx, 200, { size: 20, color: '#b8c0d6', weight: '600' });
-      this.drawCode(ctx, this.code, 280);
-      text(ctx, `Send it to your friend. Waiting for them to join${this.dots()}`, cx, 380, { size: 18, color: '#dfe4f2', weight: '600' });
-    } else {
+    else if (this.stage === 'balls') this.drawBalls(ctx);
+    else if (this.stage !== 'hosting') {
       text(ctx, this.stage === 'joining' ? `Joining${this.dots()}` : 'Type the room code', cx, 200, { size: 20, color: '#b8c0d6', weight: '600' });
       this.drawCode(ctx, this.code.padEnd(4, '·'), 280);
       if (this.stage === 'typing') this.drawLetters(ctx);
@@ -205,6 +226,25 @@ export class OnlineScene implements Scene {
       return;
     }
     text(ctx, `You play with: ${DEVICE_LABEL[this.app.settings.devices[0]]} (Player 1's input on the setup screen)  ·  ↑↓ choose  ·  ENTER pick  ·  ESC back`, cx, 690, { size: 14, color: '#9aa4bf', weight: '500' });
+  }
+
+  /** Over the knock-about: who we're waiting for (or the code to send), the rally, and the way out. */
+  private drawWaiting(ctx: CanvasRenderingContext2D, knock: MatchScene): void {
+    const cx = VIEW_W / 2;
+    const { shots, best } = knock.rally!;
+    const rally = `Knock-about while you wait  ·  rally ${shots}  ·  best ${best}`;
+    roundRect(ctx, cx - 330, 8, 660, 82, 12, 'rgba(10,14,26,0.88)', '#5be49b');
+    if (this.stage === 'hosting') {
+      text(ctx, 'ROOM CODE', cx - 304, 28, { size: 17, align: 'left', color: '#b8c0d6', weight: '700' });
+      text(ctx, [...this.code].join(' '), cx - 304, 60, { size: 40, align: 'left', color: '#ffd23a', weight: '900' });
+      text(ctx, `Send it to your friend${this.dots()}`, cx + 304, 34, { size: 20, align: 'right', weight: '700' });
+      text(ctx, `Rally ${shots}  ·  best ${best}`, cx + 304, 64, { size: 18, align: 'right', color: '#5be49b', weight: '700' });
+    } else {
+      const name = BALL_TYPES[this.ball].name;
+      text(ctx, this.stage === 'joining' ? 'Opponent found!' : `Looking for an opponent on ${name}${this.dots()}`, cx, 34, { size: 23, color: '#ffd23a', weight: '800' });
+      text(ctx, rally, cx, 65, { size: 18, color: '#5be49b', weight: '700' });
+    }
+    button(ctx, this.app.input, 40, 18, 210, 60, this.app.input.touch ? 'BACK' : 'ESC  STOP WAITING', 'Escape', { size: this.app.input.touch ? 22 : 17 });
   }
 
   private drawMenu(ctx: CanvasRenderingContext2D): void {
@@ -229,10 +269,9 @@ export class OnlineScene implements Scene {
   /** Quick match: each ball with how many are playing and waiting; the chosen one highlighted. */
   private drawBalls(ctx: CanvasRenderingContext2D): void {
     const cx = VIEW_W / 2;
-    const queued = this.stage === 'queued';
-    text(ctx, queued ? `Looking for an opponent on ${BALL_TYPES[this.ball].name}${this.dots()}` : 'QUICK MATCH: pick a ball', cx, 140, {
+    text(ctx, 'QUICK MATCH: pick a ball', cx, 140, {
       size: 20,
-      color: queued ? '#ffd23a' : '#dfe4f2',
+      color: '#dfe4f2',
       weight: '700',
     });
     BALL_TYPES.forEach((b, i) => {
@@ -240,14 +279,14 @@ export class OnlineScene implements Scene {
       const sel = i === this.ball;
       roundRect(ctx, cx - 320, y - 32, 640, 64, 12, sel ? 'rgba(91,228,155,0.14)' : 'rgba(255,255,255,0.05)', sel ? '#5be49b' : undefined);
       drawBallBadge(ctx, b, cx - 280, y, 14);
-      if (!queued) this.app.input.zone(cx - 320, y - 32, 640, 64, () => ((this.ball = i), this.app.input.press('Enter')));
+      this.app.input.zone(cx - 320, y - 32, 640, 64, () => ((this.ball = i), this.app.input.press('Enter')));
       text(ctx, b.name.toUpperCase(), cx - 250, y, { size: 20, align: 'left' });
       const playing = this.counts?.playing[i] ?? 0;
       const waiting = this.counts?.waiting[i] ?? 0;
       const label = this.counts ? `${playing} playing  ·  ${waiting} waiting` : 'connecting…';
       text(ctx, label, cx + 296, y, { size: 16, align: 'right', color: waiting > 0 ? '#5be49b' : '#b8c0d6', weight: '600' });
     });
-    text(ctx, queued ? (this.app.input.touch ? 'BACK to stop looking' : 'ESC to stop looking') : 'One game, point-a-rally. Nobody about? Make a private room and send a friend the code.', cx, 560, {
+    text(ctx, 'One game, point-a-rally. You can have a knock-about while you wait. Nobody about? Make a private room and send a friend the code.', cx, 560, {
       size: 14,
       color: '#9aa4bf',
       weight: '500',

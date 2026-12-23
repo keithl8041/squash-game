@@ -193,6 +193,9 @@ There are three serves: lob (soft), hard (hard) and corner (back + either). Each
 ### CRT-GLS — Glass side walls `done`
 The club watches through glass now, not plaster: `drawSideGlass` in `src/render/courtRenderer.ts` (tint, panel joints, sheen). The front wall stays solid white so the black ball reads; in front of the glass (`overGlass`) the ball gets a thicker white rim. The passer-by walks up to the glass, watches and leaves, instead of passing behind the court.
 
+### MP-KNOCK — Knock-about while waiting online `done`
+`OnlineScene` runs a `MatchScene` with a `KnockMode` (`src/scenes/knockMode.ts`) while queued, hosting or joining from the queue: a practice sim with a partner (`sim.partner`) who feeds each rally. No score, serving or calls. Tests: `tests/knock.test.ts`.
+
 ### MOB-001 — Touch controls `done`
 `src/engine/touch.ts` (stick that appears under the left thumb and trails it; button cluster that creeps toward the right thumb), drawn by `src/render/touchOverlay.ts` over the side bars too. `Input` sends each touch to a tappable zone, the thumb controls, or 'Tap'. Scenes list their zones as they draw (`clearZones` / `zone`, or `button`), so menus work by mouse as well. Upright shows "turn your phone"; switching apps pauses. Small print in the HUD is still small on a phone. Tests: `tests/touch.test.ts`.
 

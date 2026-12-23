@@ -135,7 +135,7 @@ Brushing past each other is fine. The call only comes if you're really held up: 
 
 **Tutorial:** the first time you press Enter on the title, a one-minute tutorial runs: move, back to the T, a hard shot, a soft shot, then hit and recover. Press `T` on the title to play it again, or Esc then Q to skip it.
 
-**Online:** pick *Play Online* on the setup screen.
+**Online:** pick *Play Online* on the setup screen. While you wait for an opponent you're on court for a knock-about with a club member, on the ball you'll be playing with; the match starts as soon as someone joins.
 - **Quick match:** pick a ball. Each one shows how many people are playing and waiting on it, live. You're paired with the next person who picks the same ball. One game, point-a-rally.
 - **Private room:** *Create a private room* gives you a four-letter code to send a friend; they choose *Join a private room* and type it. Whoever creates the room picks the ball and the match settings.
 - **Quick chat** (any online match): `C` (or Back on a pad) opens it, `1`–`4` (or X / Y / A / B) sends *Nice shot!*, *Sorry!*, *Let?* or *Good game!*. The phrase pops up over your player on both screens. Fixed phrases only.

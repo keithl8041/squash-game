@@ -27,6 +27,7 @@ import { CourtWear } from '../render/wear';
 import { Effects } from '../render/effects';
 import { predictContact } from '../render/contact';
 import { drawBall, drawLandingMarker, drawPlayer, drawShadows, drawTArrow, drawTrail, hidesBall } from '../render/entityRenderer';
+import { KnockMode } from './knockMode';
 import { DrillMode } from './drillMode';
 import { MatchAudio } from './matchAudio';
 import type { MatchMode, ModeHost } from './matchMode';
@@ -100,6 +101,22 @@ function setUp(app: App, rng: SeededRng): Setup {
   return { sim, controllers: humansOff([p1, new CpuControl(sim, 1, skill, rng, rung?.style)]) };
 }
 
+/** A knock-about with a club member: steady, friendly hitting on this ball. */
+function knockSetup(app: App, ballIndex: number, rng: SeededRng): Setup {
+  const ballType = BALL_TYPES[ballIndex];
+  // Gets to most things and hits it back tidily, whatever the ball.
+  const skill = { ...ballType.cpu, reaction: 0.15, speed: 0.95, posError: 0.35, aimError: 1.2, shotSense: 0, disguise: 0 };
+  newOpponents();
+  const sim = new MatchSim(ballType, ['YOU', 'CPU'], PLAYER_COLORS, [1, skill.aimError], rng);
+  const you = sim.players[0];
+  you.lefty = app.settings.lefty[0];
+  you.timed = app.options.shotControl === 'timing';
+  if (app.options.assist === 'off') you.assist = 0;
+  // Keeps it going rather than going for winners.
+  const partner = new CpuControl(sim, 1, skill, rng, { shots: { drop: 0.15, crossDrop: 0.1, boast: 0.15 } }, 'CLUBMATE');
+  return { sim, controllers: [human(app, 0, 'YOU', false), partner] };
+}
+
 /** An online match in progress: the predicting session and its connection. */
 export interface OnlineLink {
   session: OnlineSession;
@@ -108,6 +125,8 @@ export interface OnlineLink {
 
 /** After the opponent leaves (or the connection drops), back to the lobby after this long. */
 const LEFT_DELAY = 2.5;
+/** Online: how long the match opens with "opponent found" (you may have been mid-rally in a knock-about). */
+const FOUND_SHOWN = 2.5;
 /** Quick chat: the menu closes by itself after this long. Picks: keys 1–4, or pad X / Y / A / B. */
 const CHAT_OPEN = 3;
 const CHAT_OPEN_KEYS = ['KeyC', 'PadBack'];
@@ -164,12 +183,15 @@ export class MatchScene implements Scene, ModeHost {
   constructor(
     readonly app: App,
     private link: OnlineLink | null = null,
+    /** A knock-about on this ball instead of a match (the online lobby runs it, and handles leaving). */
+    private knockBall: number | null = null,
   ) {
-    const { sim, controllers, drill, tutorial } = link ? onlineSetup(app, link) : setUp(app, mulberry32(app.seed ?? Date.now() & 0xffffffff));
+    const rng = mulberry32(app.seed ?? Date.now() & 0xffffffff);
+    const { sim, controllers, drill, tutorial } = link ? onlineSetup(app, link) : knockBall !== null ? knockSetup(app, knockBall, rng) : setUp(app, rng);
     this.sim = sim;
     this.controllers = controllers;
     this.audio = new MatchAudio(app.sound, sim.ballType);
-    this.mode = drill ? new DrillMode(this, drill) : tutorial ? new TutorialMode(this, tutorial) : new VersusMode(this);
+    this.mode = knockBall !== null ? new KnockMode(this) : drill ? new DrillMode(this, drill) : tutorial ? new TutorialMode(this, tutorial) : new VersusMode(this);
     // Voice is for friends who shared a code; quick matches are with strangers.
     if (link?.session.isPrivate) this.voice = new VoiceChat((d) => link.session.signal(d), link.session.you === 0);
     this.cam.fit(VIEW_W, VIEW_H, { top: this.mode.courtTop, bottom: 8, side: 40 });
@@ -177,6 +199,11 @@ export class MatchScene implements Scene, ModeHost {
 
   get touchPlay(): boolean {
     return !this.paused && !this.replaying;
+  }
+
+  /** The knock-about's rally: shots so far, and the best. */
+  get rally(): { shots: number; best: number } | null {
+    return this.mode instanceof KnockMode ? this.mode : null;
   }
 
   get online(): boolean {
@@ -207,12 +234,14 @@ export class MatchScene implements Scene, ModeHost {
   update(dt: number): void {
     const inp = this.app.input;
     this.time += dt;
-    if (inp.wasPressed('Escape', 'KeyP', 'PadStart')) {
+    // Nothing to pause in a knock-about: someone may turn up any moment.
+    const canPause = this.knockBall === null;
+    if (canPause && inp.wasPressed('Escape', 'KeyP', 'PadStart')) {
       this.paused = !this.paused;
       this.app.sound.play(this.paused ? 'ui_back' : 'ui_select');
     }
     // Switched away from the page: wait here (online can't).
-    if (inp.wasPressed('AutoPause') && !this.link) this.paused = true;
+    if (canPause && inp.wasPressed('AutoPause') && !this.link) this.paused = true;
     if (this.paused) {
       if (inp.wasPressed('KeyQ', 'PadBack')) this.quit();
       // Online, the match carries on underneath the pause screen.
@@ -381,7 +410,7 @@ export class MatchScene implements Scene, ModeHost {
 
     mode.drawHud(ctx, this.time);
     if (this.link) this.drawOnline(ctx);
-    if (this.app.input.touch && !this.paused) this.drawPauseButton(ctx);
+    if (this.app.input.touch && !this.paused && this.knockBall === null) this.drawPauseButton(ctx);
     if (this.paused) this.drawPause(ctx);
   }
 
@@ -450,6 +479,13 @@ export class MatchScene implements Scene, ModeHost {
       QUICK_CHAT.forEach((phrase, i) =>
         text(ctx, `${i + 1} / ${pad[i]}   ${phrase}`, x + 20, y + 26 + i * 34, { size: 17, align: 'left', color: '#ffffff', weight: '600' }),
       );
+    }
+    if (this.time < FOUND_SHOWN && this.leftFor < 0) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, (FOUND_SHOWN - this.time) / 0.4);
+      roundRect(ctx, VIEW_W / 2 - 230, 196, 460, 62, 14, 'rgba(18,24,42,0.95)', '#5be49b');
+      text(ctx, 'OPPONENT FOUND: GAME ON!', VIEW_W / 2, 228, { size: 27, weight: '900', color: '#5be49b', alpha: ctx.globalAlpha });
+      ctx.restore();
     }
     if (this.leftFor >= 0) {
       roundRect(ctx, VIEW_W / 2 - 220, VIEW_H / 2 - 40, 440, 80, 14, 'rgba(18,24,42,0.95)', '#ff8a7a');

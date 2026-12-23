@@ -218,6 +218,7 @@ describe('match scene, every mode, headless', () => {
         a.input.endStep();
         scene.render(ctx);
       };
+      const onCourt = () => scene.touchPlay;
       const lobby = sockets[0];
       expect(lobby.url).toBe('ws://localhost:8787/api/lobby');
       lobby.push({ t: 'counts', waiting: [0, 0, 0, 0], playing: [0, 0, 0, 0] });
@@ -226,11 +227,21 @@ describe('match scene, every mode, headless', () => {
       frame('ArrowDown');
       frame('Enter'); // queue for the next ball
       expect(lobby.sent.at(-1)).toMatchObject({ t: 'queue' });
+      // Waiting: on court for a knock-about. ESC stops looking; queue again.
+      frame();
+      expect(onCourt()).toBe(true);
+      frame('Escape');
+      expect(onCourt()).toBe(false);
+      expect(lobby.sent.at(-1)).toEqual({ t: 'cancel' });
+      frame('Enter');
+      frame('KeyP'); // nothing to pause
       lobby.push({ t: 'counts', waiting: [0, 0, 1, 0], playing: [0, 0, 0, 0] });
       frame();
       lobby.push({ t: 'matched', code: 'BCDF', ball: (lobby.sent.at(-1) as { ball: number }).ball });
       frame();
       const room = sockets[1];
+      // Still hitting while it joins.
+      expect(onCourt()).toBe(true);
       expect(room.url).toContain('/api/rooms/BCDF?role=auto');
       room.push({ t: 'joined', you: 1 });
       room.push({ t: 'start', you: 1, config: { seed: 5, ball: 2, gamesToWin: 1, scoring: 'par' }, tick: 0 });

@@ -75,6 +75,8 @@ export class MatchSim {
    * feeder who never moves, blocks or hits. Balls come from `feed`.
    */
   practice = false;
+  /** Practice with someone real: player 2 moves and hits, so the two can't stand in the same spot. */
+  partner = false;
   /** Events raised between steps (a feed), handed out by the next `step`. */
   private queued: SimEvent[] = [];
 
@@ -161,7 +163,7 @@ export class MatchSim {
     } else {
       p0.move(dt, intents[0]);
       p1.move(dt, intents[1]);
-      if (!this.practice) separatePlayers(p0, p1);
+      if (!this.practice || this.partner) separatePlayers(p0, p1);
       for (const p of this.players) {
         const live = this.state === 'rally' && this.referee.canHit(p.id);
         p.assistToward(this.ball, live, dt);
