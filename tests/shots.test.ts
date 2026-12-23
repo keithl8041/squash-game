@@ -14,7 +14,7 @@ function fly(kind: ShotKind, x: number, y: number, z: number, typeIndex: number)
   const type = BALL_TYPES[typeIndex];
   const ball = new Ball(physicsFor(type));
   ball.set(x, y, z);
-  const v = solveShot(ball, shotSpec(kind, x, z), ball.phys.gravity, type.speed);
+  const v = solveShot(ball, shotSpec(kind, x, z), ball.phys, type.speed);
   ball.set(x, y, z, v.vx, v.vy, v.vz);
   const events: BallEvent[] = [];
   let floors = 0;
@@ -57,6 +57,19 @@ describe('shot solver', () => {
     expect(firstFloor('boast').z).toBeLessThan(4);
   });
 
+  it('lands where it was aimed, air resistance and all', () => {
+    for (let t = 0; t < BALL_TYPES.length; t++) for (const kind of ['drive', 'crossDrive', 'lob', 'drop'] as const) {
+      const spec = shotSpec(kind, 1.6, 6);
+      if (spec.kind !== 'aim') throw new Error(kind);
+      const { events } = fly(kind, 1.6, 0.8, 6, t);
+      const where = `${kind} ball ${BALL_TYPES[t].id}`;
+      const land = events.find((e) => e.surface === 'floor')!;
+      expect(Math.abs(events[0].y - spec.ty), where).toBeLessThan(0.12);
+      expect(Math.abs(land.x - spec.xLand), where).toBeLessThan(0.15);
+      expect(Math.abs(land.z - spec.zLand), where).toBeLessThan(0.3);
+    }
+  });
+
   it('kills stay short and get to the front wall well before a drop', () => {
     for (let t = 0; t < BALL_TYPES.length; t++) for (const kind of ['kill', 'crossKill'] as const) {
       const k = fly(kind, 1.6, 0.8, 5.5, t);
@@ -83,6 +96,34 @@ describe('shot solver', () => {
   });
 });
 
+describe('off the back wall', () => {
+  it('even the bounciest ball stays in the back of the court', () => {
+    const rng = mulberry32(5);
+    const type = BALL_TYPES[0];
+    let seen = 0;
+    for (const kind of ['drive', 'crossDrive', 'lob'] as const) for (let i = 0; i < 1000; i++) {
+      const [x, y, z] = [0.4 + rng() * 5.6, 0.2 + rng() * 1.3, 1.5 + rng() * 7.5];
+      const ball = new Ball(physicsFor(type));
+      const v = solveShot({ x, y, z }, perturb(shotSpec(kind, x, z), 1.5, rng), ball.phys, type.speed);
+      ball.set(x, y, z, v.vx, v.vy, v.vz);
+      let floors = 0;
+      let back = false;
+      for (let s = 0; s < 1200 && floors < 2; s++) {
+        const evs: BallEvent[] = [];
+        ball.step(1 / 120, evs);
+        for (const e of evs) {
+          if (e.surface === 'back') back = true;
+          if (e.surface === 'floor' && ++floors === 2 && back) {
+            seen++;
+            expect(e.z, `${kind} from (${x}, ${y}, ${z})`).toBeGreaterThan(4.5);
+          }
+        }
+      }
+    }
+    expect(seen).toBeGreaterThan(2000);
+  });
+});
+
 describe('nothing leaves the building', () => {
   it('however badly it is hit, a shot stays under the ceiling and never bounces out of court', () => {
     const rng = mulberry32(5);
@@ -90,7 +131,7 @@ describe('nothing leaves the building', () => {
       for (let i = 0; i < 150; i++) {
         const [x, y, z] = isServe(kind) ? [1, 1.2, 6.3] : [0.3 + rng() * 5.8, 0.1 + rng() * 2.2, 0.3 + rng() * 9.2];
         const ball = new Ball(physicsFor(type));
-        const v = solveShot({ x, y, z }, perturb(shotSpec(kind, x, z), mul, rng), ball.phys.gravity, type.speed);
+        const v = solveShot({ x, y, z }, perturb(shotSpec(kind, x, z), mul, rng), ball.phys, type.speed);
         ball.set(x, y, z, v.vx, v.vy, v.vz);
         const where = `${kind} x${mul} from (${x}, ${y}, ${z}) ball ${type.id}`;
         let floors = 0;

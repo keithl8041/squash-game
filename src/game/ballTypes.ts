@@ -35,7 +35,7 @@ export interface BallType {
   dotColor: string;
   dots: number;
   floorRestitution: number;
-  /** Global time-scale for the ball: launch speeds × speed, gravity × speed². */
+  /** Global time-scale for the ball: launch speeds × speed, gravity × speed², drag × speed. */
   speed: number;
   blurb: string;
   /** 0..1 strength of the floor marker showing where a high ball will land. */

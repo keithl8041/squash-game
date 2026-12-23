@@ -286,6 +286,12 @@ In `Ball.step`, a floor touch within 1.2 cm of a side wall, or a side-wall touch
 ### DEP-004 — Ball warm-up `done`
 `BallType.cold` is the floor bounce lost when cold (blue 0.02 … double 0.07); `MatchSim.warmth` rises over 45 s of rally play and sets the ball's restitution, which predictions share. Drills start warm. The HUD shows "cold ball" / "warming up" and a thin bar until warm.
 
+### DEP-005 — Deader back glass `done`
+Every wall gave back 72% of the ball's speed, so a hard shot could come off the back wall and land its second bounce near the front. The back wall now has its own rebound (`backRestitution` in `ball.ts`): 60% for a gentle touch down to 40% for a hard hit. In simulated mishit drives, cross-courts and lobs, the shortest second bounce on the blue ball went from 2.5 m to 5.3 m from the front wall (yellow 5.1 → 7.0 m). The front and side walls stay at 72%, which the shot solver aims with. CPU difficulty barely moved. Feel needs a human playtest.
+
+### DEP-006 — Air resistance and more floor friction `done`
+The ball loses 15% of its speed per second to the air (`AIR_DRAG`, scaled by ball speed), and a floor bounce takes 20% of its speed along the floor (was 14%). Drag goes with speed, not its square as in life, so `solveShot` still aims exactly: shots land where and when they did, launched about 7% harder. After the bounce the ball is slower: a typical yellow drive reaches the back wall at 7.4 m/s (was 8.9) and its second bounce is about 0.4 m deeper. Over 60 matches per ball, the human-like bot's share of points moved by 3 points at most.
+
 ---
 
 ## Epic: Sharing & polish

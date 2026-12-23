@@ -14,7 +14,7 @@ function serveFrom(kind: ServeKind, right: boolean, typeIndex: number) {
   const pz = COURT.shortLineZ + 0.8;
   const ball = new Ball(physicsFor(type));
   ball.set(px + (right ? -0.3 : 0.3), 1.0, pz - 0.25);
-  const v = solveShot(ball, shotSpec(kind, ball.x, ball.z), ball.phys.gravity, type.speed);
+  const v = solveShot(ball, shotSpec(kind, ball.x, ball.z), ball.phys, type.speed);
   ball.set(ball.x, ball.y, ball.z, v.vx, v.vy, v.vz);
   const ref = new Referee();
   ref.onStrike(0, true, right);

@@ -1,10 +1,23 @@
+import { clamp } from '../engine/math';
 import { COURT, sideOutHeight } from './court';
 import type { BallType } from './ballTypes';
 
 export const GRAVITY = 9.81;
 export const BALL_RADIUS = 0.02;
+/** Front and side walls. A constant, so the shot solver can aim exactly. */
 export const WALL_RESTITUTION = 0.72;
-const FLOOR_FRICTION = 0.86;
+/** The back glass is deader, and the harder the ball hits it the less it keeps: a drive shouldn't fly back up the court. */
+const BACK_SOFT = 0.65;
+const BACK_LOSS = 0.022;
+const BACK_MIN = 0.4;
+const BACK_MAX = 0.6;
+/**
+ * Light air resistance: the share of its speed a ball loses per second. In
+ * proportion to speed (not its square, as in life), so the solver can still aim exactly.
+ */
+const AIR_DRAG = 0.15;
+/** Share of its speed along the floor the ball keeps through a bounce. */
+const FLOOR_FRICTION = 0.8;
 const ROLL_FRICTION = 1.6;
 const BOUNCE_MIN_SPEED = 0.25;
 /** The nick: landing this close to a side wall (gap, m), or meeting the wall this low, kills the ball. */
@@ -27,16 +40,23 @@ export interface BallEvent {
 
 export interface BallPhysics {
   gravity: number;
+  /** Speed lost to the air, per second, as a share of the speed. */
+  drag: number;
   floorRestitution: number;
 }
 
 export function physicsFor(type: BallType): BallPhysics {
-  return { gravity: GRAVITY * type.speed * type.speed, floorRestitution: type.floorRestitution };
+  return { gravity: GRAVITY * type.speed * type.speed, drag: AIR_DRAG * type.speed, floorRestitution: type.floorRestitution };
+}
+
+/** Share of its speed the ball keeps off the back wall, hitting it at `speed` (m/s). */
+export function backRestitution(speed: number): number {
+  return clamp(BACK_SOFT - BACK_LOSS * speed, BACK_MIN, BACK_MAX);
 }
 
 /**
- * Walls only flip and damp the normal velocity component, so trajectories stay
- * analytic and the shot solver can aim exactly.
+ * Walls only flip and damp the normal velocity component, and drag goes with
+ * speed, so trajectories stay analytic and the shot solver can aim exactly.
  */
 export class Ball {
   x = 0;
@@ -85,7 +105,10 @@ export class Ball {
       events?.push({ surface, out, x: this.x, y: this.y, z: this.z, speed, ...(nick ? { nick } : {}) });
     let lowSideWall = false;
 
-    this.vy -= this.phys.gravity * dt;
+    const slow = Math.exp(-this.phys.drag * dt);
+    this.vx *= slow;
+    this.vy = this.vy * slow - this.phys.gravity * dt;
+    this.vz *= slow;
     this.x += this.vx * dt;
     this.y += this.vy * dt;
     this.z += this.vz * dt;
@@ -104,8 +127,9 @@ export class Ball {
       }
     } else if (this.z > L - r) {
       this.z = L - r;
-      emit('back', this.y > COURT.backOut, Math.abs(this.vz));
-      this.vz = -Math.abs(this.vz) * WALL_RESTITUTION;
+      const speed = Math.abs(this.vz);
+      emit('back', this.y > COURT.backOut, speed);
+      this.vz = -speed * backRestitution(speed);
     }
 
     if (this.x < r) {

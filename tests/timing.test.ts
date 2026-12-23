@@ -65,7 +65,8 @@ describe('timing shot control', () => {
 
   it('forward and back count even at a run that way, but not a slight tilt of the stick', () => {
     expect(shot(swing(0, { hard: true, mz: -1 }, 1, -5))?.kind).toBe('kill');
-    expect(shot(swing(0, { soft: true, mz: 1 }, 1, 5))?.kind).toBe('lob');
+    // Slower than the ball, so it still comes past.
+    expect(shot(swing(0, { soft: true, mz: 1 }, 1, 3.5))?.kind).toBe('lob');
     expect(shot(swing(0, { hard: true, mz: -0.4 }))?.kind).toBe('drive');
     expect([-1, -0.4, 0, 0.4, 1].map(depthOf)).toEqual(['forward', null, null, null, 'back']);
   });

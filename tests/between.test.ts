@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { mulberry32 } from '../src/engine/math';
+import { NICK_HEIGHT } from '../src/game/ball';
 import { BALL_TYPES } from '../src/game/ballTypes';
 import { GIVE_UP, whoCanFetch } from '../src/game/between';
 import { CpuControl, stepWith, type Controller } from '../src/game/controllers';
@@ -43,7 +44,8 @@ function toServe(sim: MatchSim, intent: PlayerIntent = NO_INTENT, onStep: () => 
 describe('between points', () => {
   it.each([0, 1, 2, 3])('ball %i: nothing jumps, from the first serve to the handshake', (ball) => {
     const gaps: number[] = [];
-    for (let seed = 1; seed <= 3; seed++) {
+    // Enough matches that one or two long fetches don't decide the 95% mark.
+    for (let seed = 1; seed <= 8; seed++) {
       const { sim, pair } = cpus(ball, seed * 31);
       let gap = 0;
       let last = { b: [sim.ball.x, sim.ball.y, sim.ball.z], p: sim.players.map((p) => [p.x, p.z]) };
@@ -54,8 +56,12 @@ describe('between points', () => {
         const evs = stepWith(sim, pair, DT);
         const now = { b: [sim.ball.x, sim.ball.y, sim.ball.z], p: sim.players.map((p) => [p.x, p.z]) };
         const moved = Math.hypot(...now.b.map((v, i) => v - last.b[i]));
-        const v = Math.max(v0, sim.ball.held ? 0 : sim.ball.speed(), 14);
-        if (moved > v * DT * 1.05) expect(moved, `ball at ${t.toFixed(2)}s, ${was} -> ${sim.state}`).toBeLessThanOrEqual(v * DT * 1.05);
+        // In hand it's slower than this; a long throw to someone on the move is a bit quicker.
+        const v = Math.max(v0, sim.ball.held ? 0 : sim.ball.speed(), was === 'point' && sim.between?.phase === 'throw' ? 16 : 14);
+        // A nick drops the ball from the side wall into the join in one step.
+        const nick = evs.some((e) => e.type === 'ball' && e.e.nick);
+        const most = v * DT * 1.05 + (nick ? NICK_HEIGHT : 0);
+        if (moved > most) expect(moved, `ball at ${t.toFixed(2)}s, ${was} -> ${sim.state}`).toBeLessThanOrEqual(most);
         now.p.forEach((q, i) => {
           const d = Math.hypot(q[0] - last.p[i][0], q[1] - last.p[i][1]);
           if (d > 0.13) expect(d, `player ${i} at ${t.toFixed(2)}s, ${was} -> ${sim.state}`).toBeLessThanOrEqual(0.13);

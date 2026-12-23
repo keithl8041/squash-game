@@ -1,4 +1,4 @@
-import { BALL_RADIUS, WALL_RESTITUTION } from './ball';
+import { BALL_RADIUS, WALL_RESTITUTION, type BallPhysics } from './ball';
 import { COURT } from './court';
 import { clamp, gaussian, type Rng } from '../engine/math';
 
@@ -177,7 +177,8 @@ export function perturb(spec: ShotSpec, mul: number, rng: Rng): ShotSpec {
 /**
  * Range of flight times to the front wall (from height y to ty) that keep the
  * ball under `MAX_APEX`: any quicker and it's blasted steeply up or down, any
- * slower and it's a moon ball. A target above the limit gets a flat path there.
+ * slower and it's a moon ball. (Drag barely changes these: it asks for a harder
+ * launch, but takes the height back off.) A target above the limit gets a flat path there.
  */
 function flightTimes(y: number, ty: number, g: number): [number, number] {
   const top = Math.max(MAX_APEX, y + 0.05, ty + 0.05);
@@ -187,68 +188,79 @@ function flightTimes(y: number, ty: number, g: number): [number, number] {
 }
 
 /**
- * Solve the launch velocity. With no drag and walls that only scale the normal
- * component, the path to the front wall and on to the first bounce is analytic.
- * `g` is the ball's gravity; `speedMul` its time-scale.
+ * Solve the launch velocity. Walls only scale the normal component and drag
+ * goes with speed, so the path to the front wall and on to the first bounce is
+ * analytic: after time t a ball has gone `reach(t)` times its launch speed.
+ * `speedMul` is the ball's time-scale.
  */
-export function solveShot(from: Vec3, spec: ShotSpec, g: number, speedMul: number): Launch {
+export function solveShot(from: Vec3, spec: ShotSpec, phys: Pick<BallPhysics, 'gravity' | 'drag'>, speedMul: number): Launch {
   const r = BALL_RADIUS;
   const e = WALL_RESTITUTION;
+  const { gravity: g, drag: k } = phys;
   const d = Math.max(0.05, from.z - r);
-  const vyFor = (ty: number, T: number) => (ty - from.y + 0.5 * g * T * T) / T;
+  const reach = (t: number) => (1 - Math.exp(-k * t)) / k;
+  /** The time to go this many times the launch speed (no ball gets past 1/k). */
+  const timeTo = (s: number) => -Math.log(1 - Math.min(k * s, 0.95)) / k;
+  const fall = g / k;
+  const vyFor = (ty: number, T: number) => (ty - from.y + fall * T) / reach(T) - fall;
+  const heightAt = (y: number, vy: number, t: number) => y + (vy + fall) * reach(t) - fall * t;
 
   if (spec.kind === 'boast') {
     const left = spec.wall === 'left';
     const tx = clamp(spec.tx, 0.3, W - 0.3);
     const mirrorX = left ? 2 * r - tx : 2 * (W - r) - tx;
-    const T = Math.hypot(from.x - mirrorX, d) / (spec.hspeed * speedMul);
+    const T = timeTo(Math.hypot(from.x - mirrorX, d) / (spec.hspeed * speedMul));
     const toWall = Math.max(0.01, left ? from.x - r : W - r - from.x);
     const wallToTarget = left ? tx - r : W - r - tx;
-    const v = (toWall + wallToTarget / e) / T;
-    return { vx: left ? -v : v, vy: vyFor(spec.ty, T), vz: -d / T };
+    const v = (toWall + wallToTarget / e) / reach(T);
+    return { vx: left ? -v : v, vy: vyFor(spec.ty, T), vz: -d / reach(T) };
   }
 
   if (spec.kind === 'side') {
-    // y(t) passes ty at the front wall (time T1) and sy at the side wall
-    // (time (1+k)·T1, since after the wall |vz| is scaled by e). Solve for T1.
-    const k = (spec.sz - r) / (e * d);
-    const num = 2 * ((1 + k) * (spec.ty - from.y) - (spec.sy - from.y));
-    const T1 = clamp(Math.sqrt(Math.max(0.0025, num / (g * k * (1 + k)))), ...flightTimes(from.y, spec.ty, g));
+    // The ball passes ty at the front wall (time T1) and sy at the side wall,
+    // (1+a) times as far on, since after the wall |vz| is scaled by e.
+    const a = (spec.sz - r) / (e * d);
+    const atSide = (T1: number) => heightAt(from.y, vyFor(spec.ty, T1), timeTo((1 + a) * reach(T1)));
+    // The slower the serve, the lower it is by the side wall: bisect.
+    const T1 = clamp(bisect(0.05, 3, (T) => atSide(T) > spec.sy), ...flightTimes(from.y, spec.ty, g));
     const sideX = spec.wall === 'left' ? r : W - r;
-    return { vx: (sideX - from.x) / ((1 + k) * T1), vy: vyFor(spec.ty, T1), vz: -d / T1 };
+    return { vx: (sideX - from.x) / ((1 + a) * reach(T1)), vy: vyFor(spec.ty, T1), vz: -d / reach(T1) };
   }
 
   const ty = spec.ty;
   const zTarget = clamp(spec.zLand, 0.3, COURT.length - 0.3);
   const landZ = (T: number) => {
-    const vyWall = (ty - from.y) / T - 0.5 * g * T;
-    const tl = (vyWall + Math.sqrt(Math.max(0, vyWall * vyWall + 2 * g * (ty - r)))) / g;
-    return r + e * (d / T) * tl;
+    const slowed = Math.exp(-k * T);
+    const vyWall = (vyFor(ty, T) + fall) * slowed - fall;
+    // From the wall to the floor: the drag-free time, then Newton's method.
+    let tl = (vyWall + Math.sqrt(Math.max(0, vyWall * vyWall + 2 * g * (ty - r)))) / g;
+    for (let i = 0; i < 4; i++) tl += (heightAt(ty, vyWall, tl) - r) / (fall - (vyWall + fall) * Math.exp(-k * tl));
+    return r + ((e * d) / reach(T)) * slowed * reach(tl);
   };
 
-  // landZ decreases monotonically with flight time T: bisect.
-  let lo = 0.06;
-  let hi = 3.0;
-  let T: number;
-  if (landZ(lo) <= zTarget) T = lo;
-  else if (landZ(hi) >= zTarget) T = hi;
-  else {
-    for (let i = 0; i < 40; i++) {
-      const mid = (lo + hi) / 2;
-      if (landZ(mid) > zTarget) lo = mid;
-      else hi = mid;
-    }
-    T = (lo + hi) / 2;
-  }
+  // landZ decreases monotonically with flight time T.
+  let T = bisect(0.06, 3, (t) => landZ(t) > zTarget);
 
   const vmax = MAX_SPEED * speedMul;
-  while (T < 3 && Math.hypot(d / T, vyFor(ty, T)) > vmax) T *= 1.04;
+  while (T < 3 && Math.hypot(d / reach(T), vyFor(ty, T)) > vmax) T *= 1.04;
   T = clamp(T, ...flightTimes(from.y, ty, g));
 
-  // x travels linearly; after the front wall |vz| shrinks by e, so the
+  // x and z slow down together; after the front wall |vz| shrinks by e, so the
   // sideways drift per metre of depth grows by 1/e.
   const zl = landZ(T);
   const A = (zl - r) / (e * d);
   const tx = clamp((spec.xLand + from.x * A) / (1 + A), r + 0.05, W - r - 0.05);
-  return { vx: (tx - from.x) / T, vy: vyFor(ty, T), vz: -d / T };
+  return { vx: (tx - from.x) / reach(T), vy: vyFor(ty, T), vz: -d / reach(T) };
+}
+
+/** Where `more` turns from true to false between lo and hi (or the end it never gets past). */
+function bisect(lo: number, hi: number, more: (t: number) => boolean): number {
+  if (!more(lo)) return lo;
+  if (more(hi)) return hi;
+  for (let i = 0; i < 40; i++) {
+    const mid = (lo + hi) / 2;
+    if (more(mid)) lo = mid;
+    else hi = mid;
+  }
+  return (lo + hi) / 2;
 }

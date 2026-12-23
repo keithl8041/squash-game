@@ -310,7 +310,7 @@ export class MatchSim {
       p.relaxed = false;
       p.handAt = null;
     }
-    const v = solveShot(b, perturb(spec, errMul, this.rng), b.phys.gravity, this.ballType.speed);
+    const v = solveShot(b, perturb(spec, errMul, this.rng), b.phys, this.ballType.speed);
     b.set(b.x, b.y, b.z, v.vx, v.vy, v.vz);
     this.referee.reset();
     this.referee.onStrike(1, false);
@@ -509,7 +509,7 @@ export class MatchSim {
 
   private launchAt(spec: ShotSpec, errMul: number, pace = 1): void {
     const b = this.ball;
-    const v = solveShot(b, perturb(spec, errMul, this.rng), b.phys.gravity, this.ballType.speed * pace);
+    const v = solveShot(b, perturb(spec, errMul, this.rng), b.phys, this.ballType.speed * pace);
     b.set(b.x, b.y, b.z, v.vx, v.vy, v.vz);
   }
 

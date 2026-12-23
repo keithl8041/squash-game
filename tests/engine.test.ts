@@ -55,6 +55,39 @@ describe('ball physics', () => {
     for (let i = 1; i < peaks.length; i++) expect(peaks[i]).toBeLessThan(peaks[i - 1]);
   });
 
+  it('the back wall takes more out of a hard hit; the front wall always gives back the same', () => {
+    const kept = (from: number, dir: number, speed: number) => {
+      const b = new Ball(physicsFor(BALL_TYPES[2]));
+      b.set(3, 1.5, from, 0, 0, dir * speed);
+      for (let i = 0; i < 30 && Math.sign(b.vz) === dir; i++) b.step(1 / 120, null);
+      expect(Math.sign(b.vz)).toBe(-dir);
+      return Math.abs(b.vz) / speed;
+    };
+    const back = [2, 8, 14].map((v) => kept(COURT.length - 0.1, 1, v));
+    // Within a little: the air takes some on the way.
+    expect(back[0]).toBeCloseTo(0.6, 1);
+    expect(back[1]).toBeLessThan(back[0]);
+    expect(back[2]).toBeLessThan(back[1]);
+    expect(back[2]).toBeCloseTo(0.4, 1);
+    for (const v of [2, 8, 14]) expect(kept(0.1, -1, v)).toBeCloseTo(0.72, 1);
+  });
+
+  it('the air slows the ball a little, and a floor bounce takes a fifth of its speed along the floor', () => {
+    const b = new Ball(physicsFor(BALL_TYPES[2]));
+    b.set(3, 2, 1, 0, 0, 8);
+    for (let i = 0; i < 60; i++) b.step(1 / 120, null);
+    expect(b.vz / 8).toBeGreaterThan(0.9);
+    expect(b.vz / 8).toBeLessThan(0.95);
+    const evs: BallEvent[] = [];
+    let before = b.vz;
+    while (!evs.length) {
+      before = b.vz;
+      b.step(1 / 120, evs);
+    }
+    expect(evs[0].surface).toBe('floor');
+    expect(b.vz / before).toBeCloseTo(0.8, 2);
+  });
+
   it('tin hits are reported as tin, not front', () => {
     const b = new Ball(physicsFor(BALL_TYPES[2]));
     b.set(3, 0.3, 1, 0, 0, -10);
