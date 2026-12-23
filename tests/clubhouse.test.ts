@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { BarLife, type Seat } from '../src/render/barLife';
 import { Camera } from '../src/engine/camera';
 import { VIEW_H, VIEW_W } from '../src/engine/view';
 import { Clubhouse, reactionTo } from '../src/render/clubhouse';
@@ -97,5 +98,50 @@ describe('a partisan crowd', () => {
     };
     expect(after([0])).not.toEqual(after([1]));
     expect(after([0])).not.toEqual(after([1, 0]));
+  });
+});
+
+describe('the bar', () => {
+  const seats: Seat[] = [
+    { x: -3.4, z: 4.3, face: -1, drink: 'stout' },
+    { x: -4.6, z: 6, face: 1, drink: 'stout', toBar: [{ x: -5.5, z: 4.4 }], toHere: [{ x: -4.2, z: 5.2 }] },
+    { x: -2.9, z: 6, face: -1, drink: 'red', toBar: [{ x: -4.6, z: 4.4 }], toHere: [{ x: -2.2, z: 5.5 }] },
+  ];
+
+  it('drinks go down only by sipping, then people go up for more or have it brought over', () => {
+    const bar = new BarLife(seats);
+    const was = bar.drinkers.map((d) => ({ level: d.level, state: d.state }));
+    const refills = seats.map(() => 0);
+    const wentUp = new Set<number>();
+    let delivered = 0;
+    let pours = 0;
+    let last = bar.barman.state;
+    for (let t = 0; t < 600; t += 1 / 60) {
+      bar.update(1 / 60);
+      bar.drinkers.forEach((d, i) => {
+        if (d.level < was[i].level) expect(d.state === 'drinking' || d.state === 'empty').toBe(true);
+        if (d.level > was[i].level) {
+          expect(was[i]).toMatchObject({ level: 0, state: 'waiting' });
+          refills[i]++;
+        }
+        if (d.state === 'toBar') wentUp.add(i);
+        if (d.state === 'drinking') expect([d.x, d.z]).toEqual([seats[i].x, seats[i].z]);
+        was[i] = { level: d.level, state: d.state };
+      });
+      const now = bar.barman.state;
+      if (now === 'pouring' && last !== 'pouring') pours++;
+      if (now === 'handing' && last !== 'handing' && bar.barman.z > 3.8) delivered++;
+      last = now;
+    }
+    expect(Math.min(...refills)).toBeGreaterThan(2);
+    expect([...wentUp].sort()).toEqual([1, 2]);
+    expect(delivered).toBeGreaterThan(2);
+    expect(pours).toBeGreaterThanOrEqual(refills.reduce((a, b) => a + b));
+  });
+
+  it('nobody starts a sip while a point is being celebrated', () => {
+    const bar = new BarLife(seats);
+    bar.update(30, true);
+    for (const d of bar.drinkers) expect(d.sip).toBe(0);
   });
 });

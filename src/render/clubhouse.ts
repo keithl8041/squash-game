@@ -4,6 +4,7 @@ import { makeLayer, type Layer } from '../engine/layer';
 import { clamp, lerp } from '../engine/math';
 import { VIEW_H, VIEW_W } from '../engine/view';
 import { COURT } from '../game/court';
+import { BarLife, PUMP, type Drink, type Facing, type Seat } from './barLife';
 import { MEMBERS } from './looks';
 import { RACQUETS } from './racquet';
 import { SWING_TIMELINE, drawRig } from './rig';
@@ -60,15 +61,13 @@ export function reactionTo(winner: 0 | 1, fan: 0 | 1 | undefined, roll: number):
   return 'nothing';
 }
 
-type Drink = 'stout' | 'red' | 'white' | 'cup';
-
 interface Person {
   x: number;
   z: number;
   /** Floor height under them (the gallery is upstairs). */
   y?: number;
   /** Which way they face: at us, away, or side-on to the left or right. */
-  face: 'front' | 'back' | -1 | 1;
+  face: Facing;
   sit?: boolean;
   shirt: string;
   legs?: string;
@@ -76,38 +75,51 @@ interface Person {
   skin?: string;
   /** Overall size (juniors are smaller). */
   size?: number;
-  /** Holds a drink and sips it now and then. */
-  drink?: Drink;
   /** Who they support: 0 = the near side of the scoreboard (you), 1 = the other; nobody if left out. */
   fan?: 0 | 1;
   /** Offsets their timing, so nobody moves in step. */
   phase: number;
 }
 
+/** What someone at the bar is up to, beyond standing about. */
+interface Doing {
+  /** Walk cycle phase, if they're walking. */
+  stride?: number;
+  /** In their hand; `sip` 0..1 as it goes up to their mouth. */
+  drink?: { drink: Drink; level: number; sip: number };
+  /** Hand up for the barman. */
+  hail?: boolean;
+}
+
 const SKIN = ['#b98f72', '#8a6048', '#c49a7c', '#6b4a38'];
 
 const BAR_STAFF: Person = { x: -5.9, z: 2.95, face: 'front', shirt: '#8b8f9c', hair: '#2a1d18', skin: SKIN[1], phase: 0.4 };
-const DRINKERS: Person[] = [
-  { x: -7.2, z: 4.3, face: 'back', shirt: '#7c4a3a', hair: '#574334', skin: SKIN[0], fan: 0, phase: 2.1 },
+/** At the bar with nothing on the go. */
+const LEANER: Person = { x: -7.2, z: 4.3, face: 'back', shirt: '#7c4a3a', hair: '#574334', skin: SKIN[0], fan: 0, phase: 2.1 };
+/** Two tables on the bar side. */
+const TABLES: { x: number; z: number }[] = [{ x: -3.75, z: 6 }, { x: -2.7, z: 8 }];
+/** Everyone with a drink: one standing at the bar, two at each table. */
+const DRINKERS: (Person & Seat)[] = [
   { x: -3.4, z: 4.3, face: -1, shirt: '#3f6b62', hair: '#1f1a1a', skin: SKIN[3], drink: 'stout', fan: 1, phase: 5.3 },
-];
-/** Two tables on the bar side, the people at each drawn around it. */
-const TABLES: { x: number; z: number; people: Person[] }[] = [
   {
-    x: -3.75,
-    z: 6,
-    people: [
-      { x: -4.6, z: 6, face: 1, sit: true, shirt: '#8a6a3a', hair: '#6d6a68', skin: SKIN[2], drink: 'stout', fan: 0, phase: 1.2 },
-      { x: -2.9, z: 6, face: -1, sit: true, shirt: '#5a4a80', hair: '#4a2c1c', skin: SKIN[0], drink: 'red', fan: 1, phase: 3.9 },
-    ],
+    x: -4.6, z: 6, face: 1, sit: true, shirt: '#8a6a3a', hair: '#6d6a68', skin: SKIN[2], drink: 'stout', fan: 0, phase: 1.2,
+    toBar: [{ x: -5.2, z: 5.7 }, { x: -5.5, z: 4.4 }],
+    toHere: [{ x: -1.85, z: 5 }, { x: -4.25, z: 5.2 }],
   },
   {
-    x: -2.7,
-    z: 8,
-    people: [
-      { x: -3.52, z: 8, face: 1, sit: true, shirt: '#35597f', hair: '#231a17', skin: SKIN[3], drink: 'cup', fan: 0, phase: 6.6 },
-      { x: -1.88, z: 8, face: -1, sit: true, shirt: '#8a4350', hair: '#8c6a3c', skin: SKIN[2], drink: 'white', fan: 1, phase: 0.3 },
-    ],
+    x: -2.9, z: 6, face: -1, sit: true, shirt: '#5a4a80', hair: '#4a2c1c', skin: SKIN[0], drink: 'red', fan: 1, phase: 3.9,
+    toBar: [{ x: -2.4, z: 5.4 }, { x: -2.7, z: 4.9 }, { x: -4.6, z: 4.75 }, { x: -4.6, z: 4.4 }],
+    toHere: [{ x: -2.25, z: 5.5 }],
+  },
+  {
+    x: -3.52, z: 8, face: 1, sit: true, shirt: '#35597f', hair: '#231a17', skin: SKIN[3], drink: 'cup', fan: 0, phase: 6.6,
+    toBar: [{ x: -4.2, z: 7.3 }, { x: -5.4, z: 6.8 }, { x: -5.4, z: 5 }, { x: -5.05, z: 4.4 }],
+    toHere: [{ x: -1.5, z: 5.2 }, { x: -1.5, z: 7.1 }, { x: -3.15, z: 7.2 }],
+  },
+  {
+    x: -1.88, z: 8, face: -1, sit: true, shirt: '#8a4350', hair: '#8c6a3c', skin: SKIN[2], drink: 'white', fan: 1, phase: 0.3,
+    toBar: [{ x: -1.4, z: 7.4 }, { x: -1.5, z: 5.2 }, { x: -4.05, z: 4.85 }, { x: -4.05, z: 4.4 }],
+    toHere: [{ x: -1.4, z: 5.2 }, { x: -1.3, z: 7.5 }],
   },
 ];
 const GALLERY: Person[] = [
@@ -145,12 +157,14 @@ export class Clubhouse {
   /** Who won the last point, and how many there have been (each gets fresh reactions). */
   private winner: 0 | 1 = 0;
   private points = 0;
+  private bar = new BarLife(DRINKERS);
 
   constructor(private readonly cam: Camera) {}
 
   update(dt: number): void {
     this.time += dt;
     this.cheerLeft = Math.max(0, this.cheerLeft - dt);
+    this.bar.update(dt, this.cheering);
   }
 
   /** A point was won, and the club takes it in its own ways. `winner`: 0 = the player at home here (you), 1 = the other. */
@@ -191,17 +205,15 @@ export class Clubhouse {
     this.courtTwo(ctx);
     for (const p of GALLERY) this.person(ctx, p);
     this.galleryRail(ctx);
-    this.person(ctx, BAR_STAFF);
+    const { barman } = this.bar;
+    const behindBar = barman.z < 3.3;
+    if (behindBar) this.barman(ctx);
     this.barCounter(ctx);
     this.barLamps(ctx);
-    for (const p of DRINKERS) this.person(ctx, p);
-    this.passerBy(ctx);
+    this.person(ctx, LEANER);
+    this.barSide(ctx, behindBar);
     this.bench(ctx);
     for (const p of BENCH) this.person(ctx, p);
-    for (const t of TABLES) {
-      for (const p of t.people) this.chairAndPerson(ctx, p);
-      this.table(ctx, t.x, t.z);
-    }
     this.person(ctx, JUNIOR);
     this.plant(ctx, 9.1, 9.3);
     this.dog(ctx);
@@ -474,34 +486,94 @@ export class Clubhouse {
     this.box(ctx, -10, -2.3, 0, 1.1, 3.3, 3.8, '#4c3529', '#7d593d', '#3b2a22');
     for (let x = -9.8; x < -3; x += 1.25) this.panel(ctx, x, x + 1, 0.15, 0.9, 3.8, '#573d2f');
     // Two stouts settling, a wine and somebody's cup.
-    for (const [x, drink] of [[-7.7, 'cup'], [-5.1, 'stout'], [-4.85, 'stout'], [-4.3, 'red']] as const) {
+    for (const [x, drink] of [[-7.7, 'cup'], [-6.65, 'stout'], [-6.4, 'stout'], [-2.75, 'red']] as const) {
       this.glass(ctx, this.P(x, 1.1, 3.6), this.cam.project(x, 1.1, 3.6).scale, drink);
+    }
+    // The pump, and whatever's under it.
+    const c = this.cam.project(PUMP.x, 1.1, 3.55);
+    const at = (dx: number, y: number): Pt => ({ x: c.x + dx * c.scale, y: c.y - y * c.scale });
+    const pour = this.bar.barman.pouring;
+    line(ctx, at(0.13, 0), at(0.13, 0.32), '#b08d4a', 0.05 * c.scale);
+    line(ctx, at(0.13, 0.3), at(0, 0.3), '#b08d4a', 0.04 * c.scale);
+    line(ctx, at(0.13, 0.34), pour ? at(0.24, 0.42) : at(0.13, 0.48), '#1d1412', 0.04 * c.scale);
+    if (pour) {
+      const flow = { stout: '#140b0a', red: '#a3203f', white: '#e3cf72', cup: '#c9b48a' }[pour.drink];
+      line(ctx, at(0, 0.29), at(0, 0.03 + 0.12 * pour.level), flow, Math.max(1, 0.014 * c.scale));
+      this.glass(ctx, at(0, 0), c.scale, pour.drink, pour.level);
     }
   }
 
-  /** A drink standing at `at`, a touch over life size so you can tell what everyone's having. */
-  private glass(ctx: CanvasRenderingContext2D, at: Pt, s: number, drink: Drink): void {
-    const pt = (x: number, y: number): Pt => ({ x: at.x + x * s, y: at.y - y * s });
-    /** A slice of a glass, from height y0 (half width w0) to y1 (w1). */
-    const slice = (y0: number, w0: number, y1: number, w1: number, fill: string) => poly(ctx, [pt(-w0, y0), pt(w0, y0), pt(w1, y1), pt(-w1, y1)], fill);
+  /**
+   * A drink with its foot at `at`, `level` full and leaning `tilt` (rad,
+   * clockwise): what's in it stays level. A touch over life size, so you can
+   * tell what everyone's having.
+   */
+  private glass(ctx: CanvasRenderingContext2D, at: Pt, s: number, drink: Drink, level = 1, tilt = 0): void {
+    const [cos, sin] = [Math.cos(tilt), Math.sin(tilt)];
+    const pt = (x: number, y: number): Pt => ({ x: at.x + (x * cos + y * sin) * s, y: at.y - (y * cos - x * sin) * s });
+    /** Both sides of a glass, from its half width at each height. */
+    const outline = (half: [number, number][]) => [...half.map(([y, w]): [number, number] => [w, y]), ...[...half].reverse().map(([y, w]): [number, number] => [-w, y])];
+    /** Fill the glass up to a surface that crosses its middle at height `top`. */
+    const fill = (shape: [number, number][], top: number, color: string) => {
+      const over = ([x, y]: [number, number]) => (y - top) * cos - x * sin;
+      const pts: Pt[] = [];
+      shape.forEach((a, i) => {
+        const b = shape[(i + 1) % shape.length];
+        const [ha, hb] = [over(a), over(b)];
+        if (ha <= 0) pts.push(pt(...a));
+        if (ha * hb < 0) pts.push(pt(lerp(a[0], b[0], ha / (ha - hb)), lerp(a[1], b[1], ha / (ha - hb))));
+      });
+      if (pts.length > 2) poly(ctx, pts, color);
+    };
+    const wet = level > 0.01;
     if (drink === 'stout') {
-      // Tulip pint: nearly black, ruby at the foot, thick cream head.
-      slice(0, 0.036, 0.03, 0.037, '#4a1c14');
-      slice(0.03, 0.037, 0.12, 0.054, '#140b0a');
-      slice(0.12, 0.054, 0.155, 0.055, '#140b0a');
-      slice(0.155, 0.056, 0.198, 0.053, '#eadcb8');
+      // Tulip pint: nearly black under a thick cream head, which thins as it goes down.
+      const pint = outline([[0, 0.036], [0.12, 0.054], [0.155, 0.055], [0.198, 0.053]]);
+      poly(ctx, pint.map(([x, y]) => pt(x, y)), 'rgba(205,218,235,0.32)');
+      if (wet) {
+        const top = lerp(0.012, 0.155, level);
+        fill(pint, top + lerp(0.014, 0.043, level), '#eadcb8');
+        fill(pint, top, '#140b0a');
+      }
       line(ctx, pt(-0.028, 0.045), pt(-0.038, 0.14), 'rgba(255,255,255,0.3)', Math.max(0.7, 0.01 * s));
     } else if (drink === 'red' || drink === 'white') {
       // Foot, stem, and a bowl a bit under half full.
-      const glass = 'rgba(205,218,235,0.75)';
-      line(ctx, pt(-0.036, 0.004), pt(0.036, 0.004), glass, Math.max(1, 0.014 * s));
-      line(ctx, pt(0, 0), pt(0, 0.09), glass, Math.max(1, 0.012 * s));
-      poly(ctx, [pt(-0.014, 0.088), pt(0.014, 0.088), pt(0.048, 0.125), pt(0.05, 0.16), pt(0.038, 0.215), pt(-0.038, 0.215), pt(-0.05, 0.16), pt(-0.048, 0.125)], 'rgba(205,218,235,0.3)');
-      poly(ctx, [pt(-0.014, 0.09), pt(0.014, 0.09), pt(0.047, 0.125), pt(0.049, 0.155), pt(-0.049, 0.155), pt(-0.047, 0.125)], drink === 'red' ? '#a3203f' : '#e3cf72');
+      const clear = 'rgba(205,218,235,0.75)';
+      line(ctx, pt(-0.036, 0.004), pt(0.036, 0.004), clear, Math.max(1, 0.014 * s));
+      line(ctx, pt(0, 0), pt(0, 0.09), clear, Math.max(1, 0.012 * s));
+      const bowl = outline([[0.088, 0.014], [0.125, 0.048], [0.16, 0.05], [0.215, 0.038]]);
+      poly(ctx, bowl.map(([x, y]) => pt(x, y)), 'rgba(205,218,235,0.3)');
+      if (wet) fill(bowl, lerp(0.097, 0.157, level), drink === 'red' ? '#a3203f' : '#e3cf72');
     } else {
-      slice(0, 0.035, 0.13, 0.05, '#a9b7c4');
+      poly(ctx, [pt(-0.035, 0), pt(0.035, 0), pt(0.05, 0.13), pt(-0.05, 0.13)], '#a9b7c4');
       line(ctx, pt(-0.05, 0.14), pt(0.05, 0.14), '#b9b3a4', Math.max(1, 0.03 * s));
     }
+  }
+
+  private barman(ctx: CanvasRenderingContext2D): void {
+    const b = this.bar.barman;
+    const held = b.carrying;
+    this.person(ctx, { ...BAR_STAFF, x: b.x, z: b.z, face: b.face }, { stride: b.walking ? b.dist * 4.4 : undefined, drink: held ? { ...held, sip: 0 } : undefined });
+  }
+
+  /** Everything on the floor between the bar and the court, furthest first: tables, drinkers, whoever's on their feet. */
+  private barSide(ctx: CanvasRenderingContext2D, barmanDrawn: boolean): void {
+    const things: { z: number; draw: () => void }[] = TABLES.map((t) => ({ z: t.z + 0.02, draw: () => this.table(ctx, t.x, t.z) }));
+    this.bar.drinkers.forEach((d, i) => {
+      const p = DRINKERS[i];
+      if (p.sit) things.push({ z: p.z, draw: () => this.chair(ctx, p) });
+      const who = { ...p, x: d.x, z: d.z, face: d.face, sit: p.sit && d.seated };
+      const doing: Doing = {
+        stride: d.walking ? d.dist * 4.4 : undefined,
+        drink: { drink: p.drink, level: d.level, sip: d.sip },
+        hail: d.state === 'waiting' && d.served && !!p.sit,
+      };
+      things.push({ z: d.z + 0.01, draw: () => this.person(ctx, who, doing) });
+    });
+    if (!barmanDrawn) things.push({ z: this.bar.barman.z, draw: () => this.barman(ctx) });
+    things.push(this.passerBy(ctx));
+    things.sort((a, b) => a.z - b.z);
+    for (const t of things) t.draw();
   }
 
   private table(ctx: CanvasRenderingContext2D, x: number, z: number): void {
@@ -516,7 +588,7 @@ export class Clubhouse {
     ellipse(ctx, top.x, top.y - 0.01 * s, 0.09 * s, 0.035 * s, '#a67c3c');
   }
 
-  private chairAndPerson(ctx: CanvasRenderingContext2D, p: Person): void {
+  private chair(ctx: CanvasRenderingContext2D, p: Person): void {
     const dir = p.face === 1 ? 1 : -1;
     const c = this.cam.project(p.x, 0, p.z);
     const at = (dx: number, y: number): Pt => ({ x: c.x + dx * dir * c.scale, y: c.y - y * c.scale });
@@ -525,7 +597,6 @@ export class Clubhouse {
     line(ctx, at(-0.2, 0), at(-0.24, 0.95), '#5b412f', w);
     line(ctx, at(0.2, 0), at(0.18, 0.45), '#5b412f', w);
     line(ctx, at(-0.22, 0.45), at(0.2, 0.45), '#6d4d36', w * 1.4);
-    this.person(ctx, p);
   }
 
   private bench(ctx: CanvasRenderingContext2D): void {
@@ -537,7 +608,7 @@ export class Clubhouse {
   }
 
   /** Someone wanders up to the glass, watches for a while and goes off again: one side of the court, then the other. */
-  private passerBy(ctx: CanvasRenderingContext2D): void {
+  private passerBy(ctx: CanvasRenderingContext2D): { z: number; draw: () => void } {
     const d = this.time * 1.35 + 5;
     const lap = Math.floor(d / VISIT);
     const right = lap % 2 === 1;
@@ -548,11 +619,8 @@ export class Clubhouse {
     const gone = u < walk ? u : watching ? walk : VISIT - u;
     const dir = Math.sign(to - from) as 1 | -1;
     const looks = lap % 3;
-    this.person(
-      ctx,
-      { x: from + dir * gone, z, face: u > VISIT - walk ? (-dir as 1 | -1) : dir, shirt: ['#5f7f8a', '#8a6a3a', '#7a4a68'][looks], hair: ['#2a1d18', '#7a7774', '#59402c'][looks], skin: SKIN[looks], phase: 0 },
-      watching ? undefined : u * 4.4,
-    );
+    const who: Person = { x: from + dir * gone, z, face: u > VISIT - walk ? (-dir as 1 | -1) : dir, shirt: ['#5f7f8a', '#8a6a3a', '#7a4a68'][looks], hair: ['#2a1d18', '#7a7774', '#59402c'][looks], skin: SKIN[looks], phase: 0 };
+    return { z, draw: () => this.person(ctx, who, watching ? {} : { stride: u * 4.4 }) };
   }
 
   /** The club dog, asleep by the tables with one ear on the match. Yours, whatever anyone says. */
@@ -688,8 +756,8 @@ export class Clubhouse {
     }
   }
 
-  /** A member, about 1.75 m tall. `stride` is the walk cycle's phase, if they're walking. */
-  private person(ctx: CanvasRenderingContext2D, p: Person, stride?: number): void {
+  /** A member, about 1.75 m tall. */
+  private person(ctx: CanvasRenderingContext2D, p: Person, { stride, drink, hail }: Doing = {}): void {
     const base = this.cam.project(p.x, p.y ?? (p.z < WALL_Z ? GALLERY_Y : 0), p.z);
     const s = base.scale * (p.size ?? 1);
     const t = this.time;
@@ -715,6 +783,13 @@ export class Clubhouse {
         line(ctx, at(0, hip), at(dir * (0.4 - d), 0.5), legs, 0.14 * s);
         line(ctx, at(dir * (0.4 - d), 0.5), at(dir * (0.42 - d * 2), 0.06), legs, 0.11 * s);
       }
+    } else if (stride !== undefined && !side) {
+      // Coming or going: the feet just lift in turn.
+      for (const d of [-0.09, 0.09]) {
+        const lift = Math.max(0, Math.sin(stride) * Math.sign(d)) * 0.12;
+        line(ctx, at(d * 0.7, hip), at(d, 0.45 + lift * 0.7), legs, 0.13 * s);
+        line(ctx, at(d, 0.45 + lift * 0.7), at(d * 0.9, 0.05 + lift), legs, 0.11 * s);
+      }
     } else if (stride !== undefined) {
       for (const k of [0, Math.PI]) {
         const a = Math.sin(stride + k);
@@ -728,8 +803,52 @@ export class Clubhouse {
     const shoulder = hip + 0.52;
     const half = side ? 0.13 : 0.19;
     const lean = sway + (p.sit ? dir * 0.05 : 0);
+    const lead = Math.floor(p.phase * 10) % 2 ? 1 : -1;
+    const sip = drink ? drink.sip * (1 - react) : 0;
+    // Head back for the last of it.
+    const headX = lean + (side ? dir * (0.03 - 0.02 * sip) : 0);
+    /** An arm: at rest, swinging, reacting to a point, or lifting a drink. Side-on, 1 is the near one. */
+    const drawArm = (arm: -1 | 1) => {
+      const from = at(lean + arm * half * (side ? 0.2 : 0.95), shoulder - 0.05);
+      const holding = drink !== undefined && arm === 1;
+      const swing = stride === undefined ? 0 : 0.5 * arm * Math.sin(stride);
+      const rest = holding && (stride !== undefined || !side || !p.sit)
+        ? side
+          ? { ex: dir * 0.06, ey: -0.25, hx: dir * 0.28, hy: -0.2 }
+          : { ex: 0.08, ey: -0.24, hx: 0.14, hy: -0.12 }
+        : side && stride !== undefined
+          ? { ex: dir * 0.26 * Math.sin(swing), ey: -0.26 * Math.cos(swing), hx: dir * (0.26 * Math.sin(swing) + 0.23 * Math.sin(swing + 0.4)), hy: -0.26 * Math.cos(swing) - 0.23 * Math.cos(swing + 0.4) }
+          : side
+            ? { ex: dir * (p.sit ? 0.12 : 0.02), ey: -0.25, hx: dir * (p.sit ? 0.36 : 0.16), hy: p.sit ? -0.24 : -0.46 }
+            : p.z < WALL_Z
+              ? { ex: arm * 0.1, ey: -0.24, hx: arm * -0.02, hy: -0.44 }
+              : { ex: arm * 0.05, ey: -0.27, hx: arm * 0.02, hy: -0.5 };
+      // Someone with a drink raises it to good news, and keeps that arm out of everything else.
+      // One-armed reactions use their favourite arm, or the free one.
+      const one = arm === (drink ? -1 : lead);
+      const a = this.armFor(how, arm, one, side ? dir : 0, t * pace + p.phase * 3);
+      const up = hail && arm === -1 && react < 0.1;
+      const act = up
+        ? { ex: dir * 0.1, ey: 0.14, hx: dir * (0.12 + 0.03 * Math.sin(t * 5)), hy: 0.4 }
+        : holding ? (joy ? { ex: arm * 0.12, ey: 0.16, hx: arm * 0.17, hy: 0.42 } : null) : a;
+      // Tipped further the less there is left, until the near side of the rim is at their lips.
+      const tilt = holding ? -dir * sip * lerp(1.45, 0.75, drink.level) : 0;
+      const [c, n] = [Math.cos(tilt), Math.sin(tilt)];
+      const [gx, gy] = [dir * 0.05, -0.115];
+      const lips = { x: headX + dir * 0.09 - (lean + arm * half * 0.2), y: 0.185 };
+      const mouth = { ex: dir * 0.2, ey: -0.1, hx: lips.x + gx * c + gy * n, hy: lips.y + gy * c - gx * n };
+      const lift = holding ? sip : 0;
+      const mix = (k: 'ex' | 'ey' | 'hx' | 'hy') => lerp(lerp(rest[k], mouth[k], lift), act ? act[k] : rest[k], act ? (up ? 1 : react) : 0);
+      const elbow = { x: from.x + mix('ex') * s, y: from.y - mix('ey') * s };
+      const hand = { x: from.x + mix('hx') * s, y: from.y - mix('hy') * s };
+      // Held most of the way up, so the foot is below the hand.
+      if (holding) this.glass(ctx, { x: hand.x - 0.08 * n * s, y: hand.y + 0.08 * c * s }, s, drink.drink, drink.level, tilt);
+      line(ctx, from, elbow, p.shirt, 0.09 * s);
+      line(ctx, elbow, hand, skin, 0.07 * s);
+    };
+    // The far arm goes behind them.
+    if (side) drawArm(-1);
     poly(ctx, [at(-half * 0.8, hip - 0.04), at(half * 0.8, hip - 0.04), at(half + lean, shoulder - 0.04), at(half * 0.6 + lean, shoulder + 0.03), at(-half * 0.6 + lean, shoulder + 0.03), at(-half + lean, shoulder - 0.04)], p.shirt, p.shirt, 0.03 * s);
-    const headX = lean + (side ? dir * 0.03 : 0);
     line(ctx, at(lean, shoulder), at(headX, shoulder + 0.1), skin, 0.09 * s);
     const nod = -0.05 * sink;
     const head = at(headX + (side ? dir * 0.04 * sink : 0), shoulder + 0.2 + nod);
@@ -744,30 +863,7 @@ export class Clubhouse {
       this.face(ctx, head, s, side ? dir : 0, mood, p, skin);
     }
 
-    // Arms: at rest, reacting to a point, or lifting a drink.
-    const lead = Math.floor(p.phase * 10) % 2 ? 1 : -1;
-    const sip = p.drink ? nowAndThen(t, p.phase, 9 + p.phase, 1.8) * (1 - react) : 0;
-    for (const arm of [-1, 1]) {
-      const from = at(lean + arm * half * (side ? 0.2 : 0.95), shoulder - 0.05);
-      const rest = side
-        ? { ex: dir * (p.sit ? 0.12 : 0.02), ey: -0.25, hx: dir * (p.sit ? 0.36 : stride !== undefined ? 0.06 + arm * Math.sin(stride) * 0.2 : 0.16), hy: p.sit ? -0.24 : -0.46 }
-        : p.z < WALL_Z
-          ? { ex: arm * 0.1, ey: -0.24, hx: arm * -0.02, hy: -0.44 }
-          : { ex: arm * 0.05, ey: -0.27, hx: arm * 0.02, hy: -0.5 };
-      // Holding a drink: that arm raises it to the good news, and stays out of everything else.
-      const holding = p.drink !== undefined && arm === 1;
-      // One-armed reactions use their favourite arm, or the free one.
-      const one = arm === (p.drink ? -1 : lead);
-      const a = this.armFor(how, arm, one, side ? dir : 0, t * pace + p.phase * 3);
-      const act = holding ? (joy ? { ex: arm * 0.12, ey: 0.16, hx: arm * 0.17, hy: 0.42 } : null) : a;
-      const mouth = { ex: dir * 0.24, ey: -0.12, hx: dir * 0.17, hy: 0.17 };
-      const lift = arm === 1 ? sip : 0;
-      const mix = (k: 'ex' | 'ey' | 'hx' | 'hy') => lerp(lerp(rest[k], mouth[k], lift), act ? act[k] : rest[k], act ? react : 0);
-      const elbow = { x: from.x + mix('ex') * s, y: from.y - mix('ey') * s };
-      const hand = { x: from.x + mix('hx') * s, y: from.y - mix('hy') * s };
-      line(ctx, from, elbow, p.shirt, 0.09 * s);
-      line(ctx, elbow, hand, skin, 0.07 * s);
-      if (p.drink && arm === 1) this.glass(ctx, { x: hand.x, y: hand.y + 0.05 * s }, s, p.drink);
-    }
+    drawArm(1);
+    if (!side) drawArm(-1);
   }
 }
