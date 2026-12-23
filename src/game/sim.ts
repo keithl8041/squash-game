@@ -9,11 +9,18 @@ import { Match, type PointOutcome } from './match';
 import { PLAYER, Player, separatePlayers, type HitResult } from './player';
 import { Referee, type RallyResult } from './referee';
 import { SERVE_SHUFFLE, SERVE_WALK, TOSS_END, mistiming, serveError, servePressure, strayed, strikeTime, tossHeight } from './serve';
+import type { Zone } from './timing';
 import { chooseServe, perturb, shotSpec, solveShot, type ServeKind, type ShotKind, type ShotSpec } from './shots';
 
 const POINT_PAUSE = 1.7;
 const GAME_PAUSE_EXTRA = 0.8;
 const RECOVERED_DIST = 0.6;
+/** Serving: step this far (m) past the middle of the box and the ball changes to that side of you. */
+const SERVE_SWITCH = 0.12;
+/** ...taking about this long (s) to cross in front of you. */
+const SERVE_SWITCH_TIME = 0.2;
+/** Serving beside a wall, the ball stays this far off it. */
+const WALL_ROOM = 0.14;
 /** A volley (struck before the bounce) comes off quicker, but with more aim error. */
 export const VOLLEY_PACE = 1.08;
 export const VOLLEY_ERROR = 1.3;
@@ -23,9 +30,11 @@ const RUSHED_MAX = 9;
 export const WARM_UP_TIME = 45;
 
 export type SimEvent =
-  | { type: 'strike'; player: number; kind: ShotKind; quality: number; speed: number; x: number; y: number; z: number; volley: boolean; /** Serves: how mistimed (0 = perfect, negative = early, positive = late). */ miss?: number; /** Serves: when it was struck (s after the throw). */ tossT?: number }
+  | { type: 'strike'; player: number; kind: ShotKind; quality: number; speed: number; x: number; y: number; z: number; volley: boolean; /** Timing control: when it was met. */ zone?: Zone; /** Serves: how mistimed (0 = perfect, negative = early, positive = late). */ miss?: number; /** Serves: when it was struck (s after the throw). */ tossT?: number }
   /** The server threw the ball up, or let it drop (they throw it again). */
   | { type: 'toss'; player: number; dropped: boolean }
+  /** Timing control: swung too early or too late, and missed. */
+  | { type: 'mistime'; player: number; early: boolean }
   | { type: 'ball'; e: BallEvent }
   | { type: 'rallyEnd'; result: RallyResult; outcome: PointOutcome; at: BallEvent }
   | { type: 'serveReady' };
@@ -53,6 +62,10 @@ export class MatchSim {
   pressure = 1;
   /** Where the server stood when they threw it: the ball stays there if they move. */
   thrownFrom: { x: number; z: number } | null = null;
+  /** The side the server holds the ball: 1 = right, -1 = left. Follows where they stand in the box, so it sets forehand or backhand. */
+  serveSide: 1 | -1 = 1;
+  /** Eases to `serveSide`: where the ball actually is between the two. */
+  serveLean = 1;
   /** 0 = cold ball .. 1 = warm. Rises with time in rallies. */
   warmth = 0;
   /** How long the striker has been held up by the opponent. */
@@ -123,6 +136,7 @@ export class MatchSim {
       const tapped = serveIntent.hard || serveIntent.soft;
       const kind = chooseServe(serveIntent.hard ? 'hard' : 'soft', serveIntent.mz);
       if (this.toss !== null) this.toss += dt;
+      this.chooseServeSide(dt);
       this.holdBall();
       if (this.toss === null) {
         if (tapped) {
@@ -130,7 +144,7 @@ export class MatchSim {
           this.toss = 0;
           this.tossKind = kind;
           this.thrownFrom = { x: srv.x, z: srv.z };
-          srv.anim = { kind, shown: kind, side: this.ball.x >= srv.x ? 1 : -1, phase: 'prep', t: 0, contactY: 1 };
+          srv.anim = { kind, shown: kind, side: this.serveSide, phase: 'prep', t: 0, contactY: 1 };
           out.push({ type: 'toss', player: server, dropped: false });
         }
       } else if (tapped && Math.hypot(this.ball.x - srv.x, this.ball.z - srv.z) <= srv.reach()) {
@@ -151,8 +165,12 @@ export class MatchSim {
       for (const p of this.players) {
         const live = this.state === 'rally' && this.referee.canHit(p.id);
         p.assistToward(this.ball, live, dt);
-        const hit = p.hitCheck(intents[p.id], this.ball, live);
+        const hit = p.hitCheck(intents[p.id], this.ball, live, this.referee);
         if (hit) out.push(this.strike(p, hit));
+        if (p.mistimed) {
+          out.push({ type: 'mistime', player: p.id, early: p.mistimed === 'early' });
+          p.mistimed = null;
+        }
       }
       const blocked = this.practice ? null : this.checkInterference(dt, intents);
       if (blocked) out.push(blocked);
@@ -252,19 +270,35 @@ export class MatchSim {
     this.referee.reset();
     this.ball.held = true;
     this.toss = null;
+    // To begin with, on the side nearer the middle of the court.
+    this.serveSide = this.match.box[this.match.server] === 'R' ? -1 : 1;
+    this.serveLean = this.serveSide;
     this.holdBall();
     this.state = 'serve';
     this.lastStriker = -1;
+  }
+
+  /** Before the throw, stepping left in the box moves the ball to the server's left, and right to their right. */
+  private chooseServeSide(dt: number): void {
+    const s = this.match.server;
+    const middle = this.match.box[s] === 'R' ? COURT.width - COURT.boxSize / 2 : COURT.boxSize / 2;
+    const off = this.players[s].x - middle;
+    if (this.toss === null && Math.abs(off) > SERVE_SWITCH) this.serveSide = off > 0 ? 1 : -1;
+    const step = (2 * dt) / SERVE_SWITCH_TIME;
+    this.serveLean += Math.max(-step, Math.min(step, this.serveSide - this.serveLean));
   }
 
   /** The ball in the server's hand, or in the air after the throw (drifting out to where the racket meets it). */
   private holdBall(): void {
     if (this.toss === null) this.thrownFrom = null;
     const p = this.thrownFrom ?? this.players[this.match.server];
-    const toward = this.match.box[this.match.server] === 'R' ? -1 : 1;
     const t = this.toss ?? 0;
     const k = Math.min(1, t / strikeTime('hardServe'));
-    this.ball.set(p.x + toward * (0.3 + 0.2 * k), tossHeight(t), p.z - 0.25 - 0.2 * k);
+    const want = p.x + this.serveLean * (0.3 + 0.2 * k);
+    const x = Math.max(WALL_ROOM, Math.min(COURT.width - WALL_ROOM, want));
+    // Tight to a wall, or changing sides, it's held further in front instead.
+    const infront = Math.max(0, 0.3 + 0.2 * k - Math.abs(x - p.x));
+    this.ball.set(x, tossHeight(t), p.z - 0.25 - 0.2 * k - 0.4 * infront);
   }
 
   private serve(kind: ServeKind, t: number): SimEvent {
@@ -278,7 +312,7 @@ export class MatchSim {
     // CPU rally error is tuned high; serves are a set piece, so cap it.
     this.launchAt(strayed(kind, shotSpec(kind, b.x, b.z), miss), serveError(miss) * Math.min(this.aimErrorMul[p.id], 1.5));
     this.referee.onStrike(p.id, true, this.match.box[p.id] === 'R');
-    p.startSwing(kind, b.x >= p.x ? 1 : -1, b.y, shown);
+    p.startSwing(kind, this.serveSide, b.y, shown);
     p.anim!.at = at;
     p.recovering = true;
     this.lastStriker = p.id;
@@ -308,7 +342,8 @@ export class MatchSim {
     p.recovering = true;
     opp.recovering = false;
     this.lastStriker = p.id;
-    return this.strikeEvent(p.id, hit.kind, hit.quality, volley);
+    const ev = this.strikeEvent(p.id, hit.kind, hit.quality, volley);
+    return hit.zone ? ({ ...ev, zone: hit.zone } as SimEvent) : ev;
   }
 
   private strikeEvent(player: number, kind: ShotKind, quality: number, volley = false): SimEvent {

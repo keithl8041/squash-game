@@ -4,8 +4,8 @@ import { OPTION_ROWS, cycle, saveOptions } from '../game/options';
 import { drawBackdrop } from '../render/courtRenderer';
 import { BACK_KEYS, CONFIRM_KEYS, DOWN_KEYS, LEFT_KEYS, RIGHT_KEYS, UP_KEYS, type App, type Scene } from './scene';
 
-const ROW_H = 70;
-const TOP = 150;
+const ROW_H = 68;
+const TOP = 140;
 
 /** Options: ←→ changes, saved as you go; ESC (or ENTER) goes back. */
 export class SettingsScene implements Scene {

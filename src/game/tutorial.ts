@@ -72,7 +72,10 @@ export class TutorialRunner {
       case 'back':
         return ['Now get back to the T: the ring in the middle.', 'Every shot starts and ends there.'];
       case 'hard':
-        return [`A ball is coming. Press ${keysLabel(b.hard)} a moment before it reaches you.`, 'That plays a hard shot: a drive.'];
+        return [
+          `A ball is coming. Press ${keysLabel(b.hard)} ${this.sim.players[0].timed ? 'as it reaches you' : 'a moment before it reaches you'}.`,
+          'That plays a hard shot: a drive.',
+        ];
       case 'soft':
         return [`This one's short. Move up and press ${keysLabel(b.soft)}.`, 'That plays a soft shot: a drop.'];
       case 'recover':
@@ -80,7 +83,9 @@ export class TutorialRunner {
       case 'end':
         return [
           'After you hit, keep out of your opponent\'s way: block them and the point can go to them (a stroke).',
-          'Hold a direction as you hit for cross-courts and boasts; the setup screen has the rest. ENTER to play!',
+          this.sim.players[0].timed
+            ? 'Swing early for a cross-court, late for a boast; the setup screen has the rest. ENTER to play!'
+            : 'Hold a direction as you hit for cross-courts and boasts; the setup screen has the rest. ENTER to play!',
         ];
     }
   }
@@ -112,7 +117,7 @@ export class TutorialRunner {
     } else if (ev.type === 'rallyEnd' && (id === 'hard' || id === 'soft' || id === 'recover')) {
       // Recovery is judged in update(); otherwise this feed didn't finish the step: another ball.
       if (id === 'recover' && this.struckAt >= 0) return;
-      if (!this.hitFeed) this.nudge('Missed it: press a little earlier');
+      if (!this.hitFeed) this.nudge(this.sim.players[0].timed ? 'Missed it: swing as it reaches you' : 'Missed it: press a little earlier');
       this.waitFeed = FEED_GAP;
     }
   }

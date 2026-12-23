@@ -146,10 +146,11 @@ export class SetupScene implements Scene {
       text(ctx, 'Gets sharper with each ball level.', 845, 420, { size: 15, color: '#b8c0d6', weight: '500' });
     }
 
-    text(ctx, 'Hold a direction as you hit:  neutral = straight  ·  toward far side = cross-court  ·  back = boast / lob', VIEW_W / 2, 590, { size: 15, color: '#dfe4f2', weight: '500' });
+    const timing = this.app.options.shotControl === 'timing' && s.mode !== 'online';
+    text(ctx, timing ? 'Your timing picks the shot:  early = cross-court  ·  on time = straight  ·  late = boast  ·  back + soft = lob' : 'Hold a direction as you hit:  neutral = straight  ·  toward far side = cross-court  ·  back = boast / lob', VIEW_W / 2, 590, { size: 15, color: '#dfe4f2', weight: '500' });
     text(ctx, 'After every shot, get BACK TO THE T — being there when your opponent hits gives you a speed + reach boost.', VIEW_W / 2, 618, { size: 15, color: '#5be49b', weight: '600' });
     text(ctx, 'Serving:  tap to pick a serve and throw the ball up  ·  tap again when the needle is in the green  ·  soft = lob, hard = hard, back + either = corner', VIEW_W / 2, 646, { size: 14, color: '#dfe4f2', weight: '500' });
-    text(ctx, 'Disguise:  hold the shot key to delay the swing  ·  while holding, press the other key to switch shot late', VIEW_W / 2, 668, { size: 13, color: '#ffd23a', weight: '600' });
+    if (!timing) text(ctx, 'Disguise:  hold the shot key to delay the swing  ·  while holding, press the other key to switch shot late', VIEW_W / 2, 668, { size: 13, color: '#ffd23a', weight: '600' });
     text(ctx, '↑↓ choose  ·  ←→ change  ·  ENTER start  ·  O settings  ·  ESC back', VIEW_W / 2, 690, { size: 14, color: '#9aa4bf', weight: '500' });
   }
 

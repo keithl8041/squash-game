@@ -313,7 +313,8 @@ export class CpuController {
 
     // Opponent to play: read their backswing (skill permitting), else hold the T.
     const opp = w.opponent;
-    if (w.state === 'rally' && opp.anim?.phase === 'prep' && opp.anim !== this.readOf) {
+    // (Timing control: the backswing looks the same for every shot, so there's nothing to read.)
+    if (w.state === 'rally' && !opp.timed && opp.anim?.phase === 'prep' && opp.anim !== this.readOf) {
       this.readOf = opp.anim;
       // Read what the preparation shows; a disguised shot fools us.
       this.readTarget = this.rng() < this.skill.read ? anticipate(opp.anim.shown ?? opp.anim.kind, opp) : null;

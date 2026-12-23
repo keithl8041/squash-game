@@ -106,7 +106,9 @@ export class VersusMode implements MatchMode {
           }
         } else {
           const label = ev.volley ? `VOLLEY ${SHOT_LABEL[ev.kind]}` : SHOT_LABEL[ev.kind];
-          effects.float(ev.x, ev.y + 0.5, ev.z, ev.quality >= 0.95 ? label : `${label}…`, p.color, 18, 0.8);
+          // Timing control: say when it was met, so the link to the shot is plain.
+          const timed = this.guides >= 1 && ev.zone && ev.zone !== 'on' ? `${ev.zone.toUpperCase()}: ${label}` : label;
+          effects.float(ev.x, ev.y + 0.5, ev.z, ev.zone ? timed : ev.quality >= 0.95 ? label : `${label}…`, p.color, 18, 0.8);
         }
         if (ev.speed > HITSTOP_MIN_SPEED) this.host.hitstop(HITSTOP);
         break;

@@ -18,6 +18,8 @@ import type { OnlineSession } from '../net/session';
 import type { RoomConnection } from '../net/socket';
 import { drawBackGlass, drawBackdrop, drawCourt } from '../render/courtRenderer';
 import { Clubhouse } from '../render/clubhouse';
+import { drawReplayR } from '../render/replayR';
+import { drawTimingGuide } from '../render/timingGuide';
 import { drawWallTitle } from '../render/wallTitle';
 import { newOpponents } from '../render/looks';
 import { CourtWear } from '../render/wear';
@@ -73,6 +75,7 @@ function setUp(app: App, rng: SeededRng): Setup {
   const humansOff = (controllers: [Controller, Controller]) => {
     // Assist off: no help for the human players (a CPU keeps its tuning).
     if (o.assist === 'off') controllers.forEach((c, i) => c.kind === 'human' && (sim.players[i].assist = 0));
+    if (o.shotControl === 'timing') controllers.forEach((c, i) => c.kind === 'human' && (sim.players[i].timed = true));
     return controllers;
   };
 
@@ -228,6 +231,10 @@ export class MatchScene implements Scene, ModeHost {
       }
       else if (ev.type === 'strike' || ev.type === 'serveReady') this.trail = [];
       else if (ev.type === 'rallyEnd' && !ev.result.replay && !sim.practice) this.club.cheer();
+      else if (ev.type === 'mistime' && this.mode.guides >= 1) {
+        const p = sim.players[ev.player];
+        this.effects.float(p.x, 2.2, p.z, ev.early ? 'TOO EARLY' : 'TOO LATE', '#ff8a7a', 20, 0.9);
+      }
       this.mode.onEvent(ev);
     }
     this.audio.afterStep(dt, sim.players);
@@ -352,6 +359,9 @@ export class MatchScene implements Scene, ModeHost {
     this.effects.drawMarks(ctx, this.cam);
     if (mode.guides >= 3) for (const p of shown) if (p.recovering || p === tPlayer) drawTArrow(ctx, this.cam, p, alpha, this.time);
     if (this.landing) drawLandingMarker(ctx, this.cam, this.landing, this.landingHint(), this.time);
+    if (mode.guides >= 2 && this.sim.state === 'rally') {
+      for (const p of shown) if (p.timed) drawTimingGuide(ctx, this.cam, ball, this.sim.referee, p, mode.guides >= 3);
+    }
     const ballShown = !(mode.hideHeldBall && ball.held);
     drawShadows(ctx, this.cam, shown, ballShown ? ball : null, alpha);
     drawTrail(ctx, this.cam, this.trail);
@@ -400,8 +410,8 @@ export class MatchScene implements Scene, ModeHost {
     drawBackGlass(ctx, this.cam);
     ctx.fillStyle = 'rgba(6,8,16,0.55)';
     ctx.fillRect(0, 0, VIEW_W, 58);
-    const blink = 0.55 + 0.45 * Math.sin(this.time * 4);
-    text(ctx, `● ${r.title}`, 28, 30, { size: 20, align: 'left', color: '#ff5d5d', weight: '800', alpha: blink });
+    text(ctx, r.title, 28, 30, { size: 20, align: 'left', color: '#ffffff', weight: '800' });
+    drawReplayR(ctx, this.time);
     if (r.speed < 1) text(ctx, 'SLOW MOTION', VIEW_W / 2, 30, { size: 16, color: '#dfe4f2', weight: '700' });
     text(ctx, 'ENTER / R skip', VIEW_W - 28, 30, { size: 14, align: 'right', color: '#b8c0d6', weight: '600' });
   }

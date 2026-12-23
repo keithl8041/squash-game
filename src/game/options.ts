@@ -8,12 +8,14 @@ export interface Options {
   landing: 'auto' | 'always' | 'off';
   /** Help for human players (bigger hitting zone, slide to the ball): per ball level, or off. */
   assist: 'auto' | 'off';
+  /** What picks a rally shot's direction: the keys held, or when you swing (`timing.ts`). Not online. */
+  shotControl: 'direction' | 'timing';
   /** Games needed to win the match: 1 = one game, 2 = best of 3, 3 = best of 5. */
   gamesToWin: 1 | 2 | 3;
   scoring: Scoring;
 }
 
-export const DEFAULT_OPTIONS: Readonly<Options> = { volume: 8, landing: 'auto', assist: 'auto', gamesToWin: 1, scoring: 'par' };
+export const DEFAULT_OPTIONS: Readonly<Options> = { volume: 8, landing: 'auto', assist: 'auto', shotControl: 'direction', gamesToWin: 1, scoring: 'par' };
 
 export interface OptionRow<K extends keyof Options = keyof Options> {
   key: K;
@@ -44,6 +46,15 @@ export const OPTION_ROWS: readonly OptionRow[] = [
       { value: 'off', label: 'Off' },
     ],
     help: 'Easier balls give you a bigger hitting zone and a slide toward the ball. Off: no help, on any ball (the CPU keeps its own).',
+  },
+  {
+    key: 'shotControl',
+    label: 'Shot control',
+    values: [
+      { value: 'direction', label: 'Direction' },
+      { value: 'timing', label: 'Timing (experiment)' },
+    ],
+    help: 'Direction: hold a direction as you hit. Timing: when you swing picks the shot. Early = cross-court, on time = straight, late = boast. Back + soft is still a lob. Not used online.',
   },
   {
     key: 'gamesToWin',

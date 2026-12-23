@@ -1,5 +1,6 @@
 import type { Ball, BallEvent } from '../game/ball';
 import { PLAYER, type Player } from '../game/player';
+import { LEAD } from '../game/timing';
 import type { Referee } from '../game/referee';
 
 /** How far ahead to look for the hit (s). */
@@ -23,6 +24,8 @@ export interface ContactGuess {
  * for the racket to arrive on time.
  */
 export function predictContact(ball: Ball, referee: Referee, p: Player): ContactGuess | null {
+  // Timing control: racket back, but no swing coming (yet, or at all).
+  if (p.anim?.auto || p.anim?.timing === null || p.anim?.timing?.zone.startsWith('too')) return null;
   if (ball.held || referee.lastHitter === p.id || (referee.phase !== 'live' && referee.phase !== 'toFront')) return null;
   const b = ball.copy();
   const events: BallEvent[] = [];
@@ -33,8 +36,13 @@ export function predictContact(ball: Ball, referee: Referee, p: Player): Contact
   // If it never comes into the sweet band, the sim swings at the edge of reach as it goes past: the closest point within reach.
   let closest: ContactGuess | null = null;
   let closestD = Infinity;
+  // Timing control: the swing is on its way, and lands after its lead, once the ball is close enough.
+  const timed = p.timed && p.anim?.pressT !== undefined ? p.anim : null;
+  const from = timed ? LEAD - (timed.t - timed.pressT!) : 0;
+  const grab = reach + (timed?.timing?.zone === 'late' ? 0.6 : 0.2);
   for (let i = 0; i * DT < HORIZON; i++) {
-    if (front && bounces < 2 && b.y > 0.03 && b.y < PLAYER.reachTop) {
+    if (timed && front && bounces < 2 && i * DT >= from && b.y > 0.03 && b.y < PLAYER.reachTop && Math.hypot(b.x - p.x, b.z - p.z) <= grab) return { t: i * DT, x: b.x, y: b.y, z: b.z };
+    if (!timed && front && bounces < 2 && b.y > 0.03 && b.y < PLAYER.reachTop) {
       const d = Math.hypot(b.x - p.x, b.z - p.z);
       if (d >= PLAYER.sweetMin && d <= sweetMax && b.y >= 0.12) return { t: i * DT, x: b.x, y: b.y, z: b.z };
       if (d <= reach && d < closestD) {

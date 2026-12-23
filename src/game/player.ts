@@ -1,6 +1,8 @@
 import { COURT } from './court';
 import type { Ball } from './ball';
 import type { PlayerIntent } from './controls';
+import type { Referee } from './referee';
+import { LATE_SOFT, LEAD, arrivals, judge, timedShot, type Timing } from './timing';
 import { chooseShot, isServe, type RallyShot, type ShotKind } from './shots';
 
 export const PLAYER = {
@@ -75,6 +77,8 @@ export interface HitResult {
   kind: RallyShot;
   /** 0..1 timing/positioning quality; scales aim error. */
   quality: number;
+  /** Timing control: when it was met. */
+  zone?: Timing['zone'];
 }
 
 export type AnimPhase = 'prep' | 'swing';
@@ -105,6 +109,12 @@ export interface ShotAnim {
   at?: [number, number, number];
   /** Accuracy multiplier from late changes (1 = none). */
   late?: number;
+  /** Timing control: the racket is back ready for a ball on its way; no shot committed yet. */
+  auto?: boolean;
+  /** Timing control: `t` when the button was pressed. */
+  pressT?: number;
+  /** Timing control: how the press was timed; null = no ball was due. */
+  timing?: Timing | null;
 }
 
 export interface DiveState {
@@ -151,6 +161,10 @@ export class Player {
   stats: PlayerStats = { onT: 0, chances: 0, shots: 0 };
   /** Plays left-handed. Looks only: the sim is the same either way. */
   lefty = false;
+  /** Timing control (humans who chose it): when you swing picks the shot. See `timing.ts`. */
+  timed = false;
+  /** Timing control: just swung at nothing, too early or too late. The sim reports it and clears it. */
+  mistimed: 'early' | 'late' | null = null;
 
   constructor(
     public readonly id: number,
@@ -163,6 +177,7 @@ export class Player {
     this.z = this.pz = z;
     this.vx = this.vz = 0;
     this.anim = null;
+    this.mistimed = null;
     this.dive = null;
     this.facing = 0;
     this.readyTimer = 0;
@@ -350,7 +365,8 @@ export class Player {
    * its shot. The preparation shown doesn't change, and late changes cost a
    * little accuracy.
    */
-  hitCheck(intent: PlayerIntent, ball: Ball, canHit: boolean): HitResult | null {
+  hitCheck(intent: PlayerIntent, ball: Ball, canHit: boolean, referee?: Referee): HitResult | null {
+    if (this.timed && referee) return this.timedHitCheck(intent, ball, canHit, referee);
     let fireNow = false;
     if (!this.dive && (intent.hard || intent.soft)) {
       const a = this.anim;
@@ -433,6 +449,75 @@ export class Player {
     }
     if (expiring) this.startSwing(anim.kind, anim.side, 1, anim.shown);
     return null;
+  }
+
+  /**
+   * Timing control. The racket goes back by itself as the ball comes; the
+   * press is the swing, and when it comes picks the shot (`timing.ts`).
+   */
+  private timedHitCheck(intent: PlayerIntent, ball: Ball, canHit: boolean, referee: Referee): HitResult | null {
+    if (this.dive) return this.anim?.phase === 'prep' ? this.diveHitCheck(this.anim, ball, canHit) : null;
+    const side = ball.x >= this.x ? 1 : -1;
+    const pressed = this.anim?.phase === 'prep' && !this.anim.auto ? this.anim : null;
+    const tapped = intent.hard || intent.soft;
+    if (tapped) {
+      const second = pressed && pressed.t - pressed.pressT! <= PLAYER.diveWindow && intent[pressed.button === 'hard' ? 'soft' : 'hard'];
+      if ((intent.hard && intent.soft && !this.isSwinging()) || second) {
+        this.startDive(intent, ball);
+        return this.diveHitCheck(this.anim!, ball, canHit);
+      }
+    }
+    if (!pressed && (!this.anim || this.anim.auto)) {
+      const coming = arrivals(ball, referee, this, 0.3);
+      if (tapped) {
+        const button = intent.hard ? 'hard' : 'soft';
+        const timing = judge(coming.filter((a) => a.d <= this.reach() + 0.05), this.assist);
+        const kind = timedShot(button, this.shotModifier(intent).mz > 0.35, timing?.zone ?? 'on');
+        const t = this.anim?.t ?? 0;
+        this.anim = { kind, shown: this.anim?.shown ?? kind, side, phase: 'prep', t, contactY: 1, button, pressT: t, timing };
+      } else {
+        const due = coming.some((a) => a.t < 0.45 && a.t > -0.2);
+        if (due && !this.anim) this.anim = { kind: 'drive', shown: 'drive', side, phase: 'prep', t: 0, contactY: 1, auto: true };
+        else if (due) this.anim!.side = side;
+        // Gone past, or no longer reachable: the racket comes back down.
+        else if (this.anim) this.lowerRacket();
+        return null;
+      }
+    }
+    const anim = this.anim;
+    if (!anim || anim.phase !== 'prep' || anim.pressT === undefined) return null;
+    const since = anim.t - anim.pressT;
+    const { timing } = anim;
+    if (!timing) {
+      // Nothing to hit: no swing (but there's time to make it a dive).
+      if (since > PLAYER.diveWindow) this.anim = { ...anim, auto: true, pressT: undefined };
+      return null;
+    }
+    const miss = timing.zone === 'tooEarly' || timing.zone === 'tooLate';
+    if (!miss && since >= LEAD) {
+      const d = Math.hypot(ball.x - this.x, ball.z - this.z);
+      // Late: reaching back for a ball that's already past.
+      const r = this.reach() + (timing.zone === 'late' ? 0.6 : 0.2);
+      if (canHit && !ball.held && d <= r && ball.y > 0.03 && ball.y < PLAYER.reachTop) {
+        const kind = anim.kind as RallyShot;
+        this.startSwing(kind, side, ball.y, anim.shown);
+        this.stats.shots++;
+        const loose = timing.zone === 'late' && anim.button === 'soft' ? LATE_SOFT : 1;
+        return { kind, quality: timing.quality * loose, zone: timing.zone };
+      }
+    }
+    if (since > (miss ? PLAYER.diveWindow : 0.6)) {
+      this.mistimed = timing.zone === 'late' || timing.zone === 'tooLate' ? 'late' : 'early';
+      this.startSwing(anim.kind, anim.side, 1, anim.shown);
+    }
+    return null;
+  }
+
+  /** Timing control: ease the waiting racket back down (its pose follows `t`). */
+  private lowerRacket(): void {
+    const a = this.anim!;
+    a.t = Math.min(a.t, 0.15) - 1 / 40;
+    if (a.t <= 0) this.anim = null;
   }
 
   /**

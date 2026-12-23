@@ -65,7 +65,7 @@ export function forecast(ball: Ball, ref: Referee, striker: Player): Forecast | 
 export function isBlocked(striker: Player, opp: Player, intent: PlayerIntent, target: { x: number; z: number }, dt: number): boolean {
   if (Math.hypot(opp.x - striker.x, opp.z - striker.z) > INTERFERENCE.contact) return false;
   // Already preparing a shot: they're playing it.
-  if (striker.anim?.phase === 'prep') return false;
+  if (striker.anim?.phase === 'prep' && !striker.anim.auto) return false;
   const tx = target.x - striker.x;
   const tz = target.z - striker.z;
   const tl = Math.hypot(tx, tz);

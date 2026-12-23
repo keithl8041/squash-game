@@ -55,7 +55,17 @@ Hold a direction as you hit:
 | **Hard** | Drive | Cross-court drive | Boast | Boast |
 | **Soft** | Drop | Cross-court drop | Lob | Cross-court lob |
 
-Pressing a shot key **commits** the shot and starts your backswing, which your opponent can read. Press a little before the ball reaches you (up to 0.4 s); the swing fires when the ball is in the sweet spot. If you're on the T when your opponent hits, you get a split-step burst, a speed boost and extra reach. High balls can be volleyed overhead. A direction key you're running with doesn't change the shot, so you can chase a deep ball holding back and still drive. The easier balls help out: a bigger hitting zone, a slide toward the ball once you've committed, and a ring showing where every shot will land. **Dive** (both shot keys) reaches a low ball that's out of reach and digs it back as a loose lob, but it leaves you on the floor for about a second.
+**Or let your timing pick the shot** (an experiment: `O` for settings, then Shot control → Timing). The arrows only move you, the racket goes back by itself, and the press is the swing:
+
+| | Early (out in front) | On time | Late (behind you) |
+|---|---|---|---|
+| **Hard** | Cross-court drive | Drive | Boast |
+| **Soft** | Cross-court drop | Drop | Loose drop |
+| **Back + soft** | Cross-court lob | Lob | Loose lob |
+
+The middle of each window is the most accurate, and far too early or late is a miss. Windows are wider on easier balls. Blue and red paint them on the floor along the ball's path (blue = cross, green = straight, orange = boast) and ring the ball in the colour for right now; yellow only tells you afterwards, and double yellow doesn't. There's no disguise by holding, and online always uses directions.
+
+With the normal control, pressing a shot key **commits** the shot and starts your backswing, which your opponent can read. Press a little before the ball reaches you (up to 0.4 s); the swing fires when the ball is in the sweet spot. If you're on the T when your opponent hits, you get a split-step burst, a speed boost and extra reach. High balls can be volleyed overhead. A direction key you're running with doesn't change the shot, so you can chase a deep ball holding back and still drive. The easier balls help out: a bigger hitting zone, a slide toward the ball once you've committed, and a ring showing where every shot will land. **Dive** (both shot keys) reaches a low ball that's out of reach and digs it back as a loose lob, but it leaves you on the floor for about a second.
 
 **Volleys:** hit the ball before it bounces and it's a volley: it comes off quicker, taking time away from your opponent, but it's a little less accurate. Standing on the T is what gives you the chance. The results screen counts your volleys.
 
@@ -74,6 +84,8 @@ Pressing a shot key **commits** the shot and starts your backswing, which your o
 - **Red, badly off:** late hard and corner serves usually fault; otherwise it's an easy ball for them, or out.
 
 The easier the ball, the wider the green. If you don't hit it, the ball drops and you throw it again.
+
+Where you stand in the box picks your stance: step left and the ball goes to your left (a backhand for a right-hander), step right and it goes to your right (a forehand). Left-handers are the other way round.
 
 While serving you can walk around, and shuffle a little once the ball is up (it stays where you threw it). Hit it with your feet outside the service box and it's a FOOT FAULT: the point goes to your opponent.
 
@@ -129,7 +141,7 @@ Brushing past each other is fine. The call only comes if you're really held up: 
 
  You play with your Player 1 keys or your gamepad, whichever side you're on. Your own player responds instantly: your browser plays the match a moment ahead of the server and corrects itself from the server many times a second, so the server's referee decides every point. Online, replays are off during the match and pausing doesn't stop play.
 
-**Settings** (`O` on the title or setup screen, or Back on a pad from the title): volume; the landing ring by ball, always or off; assist by ball or off, so a good player can turn the help off even on blue; one game, best of 3 or best of 5; and point-a-rally to 11 or traditional **English scoring** to 9, where only the server scores and at 8-all the game goes to 10. Saved in your browser.
+**Settings** (`O` on the title or setup screen, or Back on a pad from the title): volume; the landing ring by ball, always or off; assist by ball or off, so a good player can turn the help off even on blue; shot control by direction or timing; one game, best of 3 or best of 5; and point-a-rally to 11 or traditional **English scoring** to 9, where only the server scores and at 8-all the game goes to 10. Saved in your browser.
 
 `Esc` pauses the game; `Q` from the pause screen quits to setup. `M` toggles sound.
 
