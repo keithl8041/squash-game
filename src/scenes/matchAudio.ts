@@ -12,6 +12,8 @@ import type { SimEvent } from '../game/sim';
 const RACKET: Record<ShotKind, SoundId> = {
   drive: 'racket_hard',
   crossDrive: 'racket_hard',
+  kill: 'racket_hard',
+  crossKill: 'racket_hard',
   boast: 'racket_hard',
   hardServe: 'racket_hard',
   cornerServe: 'racket_hard',

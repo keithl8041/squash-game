@@ -113,7 +113,7 @@ function knockSetup(app: App, ballIndex: number, rng: SeededRng): Setup {
   you.timed = app.options.shotControl === 'timing';
   if (app.options.assist === 'off') you.assist = 0;
   // Keeps it going rather than going for winners.
-  const partner = new CpuControl(sim, 1, skill, rng, { shots: { drop: 0.15, crossDrop: 0.1, boast: 0.15 } }, 'CLUBMATE');
+  const partner = new CpuControl(sim, 1, skill, rng, { shots: { drop: 0.15, crossDrop: 0.1, boast: 0.15, kill: 0.1, crossKill: 0.1 } }, 'CLUBMATE');
   return { sim, controllers: [human(app, 0, 'YOU', false), partner] };
 }
 

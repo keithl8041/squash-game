@@ -71,15 +71,21 @@ export function chooseCpuShot(self: Player, opp: Player, ball: Ball, skill: CpuS
   const deep = ball.z > 6.3;
   const front = ball.z < 4;
   const w: Record<RallyShot, number> = deep
-    ? { drive: 45, crossDrive: 25, boast: 14, drop: 6, crossDrop: 2, lob: 3, crossLob: 5 }
+    ? { drive: 45, crossDrive: 25, kill: 2, crossKill: 1, boast: 14, drop: 6, crossDrop: 2, lob: 3, crossLob: 5 }
     : front
-      ? { drive: 22, crossDrive: 14, boast: 2, drop: 24, crossDrop: 16, lob: 6, crossLob: 16 }
-      : { drive: 30, crossDrive: 22, boast: 10, drop: 20, crossDrop: 10, lob: 3, crossLob: 5 };
+      ? { drive: 22, crossDrive: 14, kill: 8, crossKill: 5, boast: 2, drop: 24, crossDrop: 16, lob: 6, crossLob: 16 }
+      : { drive: 30, crossDrive: 22, kill: 16, crossKill: 8, boast: 10, drop: 20, crossDrop: 10, lob: 3, crossLob: 5 };
   const s = skill.shotSense;
+  // Kills are for sharp players, on a ball that sits up.
+  const kill = s * s * (ball.y < 0.5 ? 0.2 : 1);
+  w.kill *= kill;
+  w.crossKill *= kill;
   if (opp.z > 6.5) {
     w.drop *= 1 + 2 * s;
     w.crossDrop *= 1 + 1.5 * s;
     w.boast *= 1 + s;
+    w.kill *= 1 + s;
+    w.crossKill *= 1 + s;
   } else if (opp.z < 4.5) {
     w.drive *= 1 + s;
     w.crossDrive *= 1 + 1.5 * s;

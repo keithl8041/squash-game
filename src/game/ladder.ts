@@ -27,7 +27,7 @@ export const LADDER: readonly Rung[] = [
     blurb: 'Everything goes up. Be patient on the T.',
     ballIndex: 0,
     skillMul: { reaction: 0.7, aimError: 0.5, speed: 1.1, posError: 0.6 },
-    style: { shots: { lob: 3, crossLob: 3, drop: 0.5, crossDrop: 0.5 }, serves: { lobServe: 3 } },
+    style: { shots: { lob: 3, crossLob: 3, drop: 0.5, crossDrop: 0.5, kill: 0, crossKill: 0 }, serves: { lobServe: 3 } },
   },
   {
     name: 'The Boaster',
@@ -42,7 +42,7 @@ export const LADDER: readonly Rung[] = [
     blurb: 'Gets everything back. You have to finish the point.',
     ballIndex: 1,
     skillMul: { speed: 1.1, reaction: 0.85, aimError: 1.1 },
-    style: { shots: { lob: 1.6, crossLob: 1.6, drop: 0.6 } },
+    style: { shots: { lob: 1.6, crossLob: 1.6, drop: 0.6, kill: 0.5, crossKill: 0.5 } },
   },
   {
     name: 'The Shot-Maker',
@@ -50,7 +50,7 @@ export const LADDER: readonly Rung[] = [
     blurb: 'Goes short at every chance. Brilliant or in the tin.',
     ballIndex: 2,
     skillMul: { aimError: 1.15, read: 1.2, disguise: 2 },
-    style: { shots: { drop: 2.5, crossDrop: 2, boast: 1.5, drive: 0.6 }, serves: { hardServe: 2 } },
+    style: { shots: { drop: 2.5, crossDrop: 2, boast: 1.5, drive: 0.6, kill: 2, crossKill: 2 }, serves: { hardServe: 2 } },
   },
   {
     name: 'Box League Grinder',
@@ -58,7 +58,7 @@ export const LADDER: readonly Rung[] = [
     blurb: 'Length, length, length. Don\'t get stuck at the back.',
     ballIndex: 2,
     skillMul: { aimError: 0.9 },
-    style: { shots: { drive: 2, crossDrive: 1.5, drop: 0.5, crossDrop: 0.5, boast: 0.5 } },
+    style: { shots: { drive: 2, crossDrive: 1.5, drop: 0.5, crossDrop: 0.5, boast: 0.5, kill: 0.5, crossKill: 0.5 } },
   },
   { name: 'Club Captain', short: 'CAPTAIN', blurb: 'Plays the percentages. No free points.', ballIndex: 3 },
   {

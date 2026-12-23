@@ -49,6 +49,23 @@ describe('club ladder', () => {
     for (const r of LADDER) for (const v of Object.values(rungSkill(r))) expect(Number.isFinite(v)).toBe(true);
   });
 
+  it('sharp CPUs go for kills; beginners hardly ever do', () => {
+    const self = new Player(1, 'C', '#f00');
+    const opp = new Player(0, 'H', '#00f');
+    self.place(3.2, 5.0);
+    opp.place(3.2, 5.8);
+    const ball = new Ball(physicsFor(BALL_TYPES[1]));
+    ball.set(3.6, 0.8, 5.0);
+    const kills = (level: number) => {
+      const rng = mulberry32(5);
+      let n = 0;
+      for (let i = 0; i < 2000; i++) if (/kill/i.test(chooseCpuShot(self, opp, ball, BALL_TYPES[level].cpu, rng))) n++;
+      return n;
+    };
+    expect(kills(0)).toBeLessThan(30);
+    expect(kills(3)).toBeGreaterThan(200);
+  });
+
   it('styles change how the CPU plays', () => {
     const self = new Player(1, 'C', '#f00');
     const opp = new Player(0, 'H', '#00f');

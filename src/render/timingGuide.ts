@@ -16,7 +16,7 @@ const playable = (z: Zone): z is 'early' | 'on' | 'late' => z !== 'tooEarly' && 
 /**
  * Timing control's guide: the ball's path painted on the floor in the colour
  * of the shot you'd play by swinging as it passes over, and a ring round the
- * ball in the colour for right now.
+ * ball in the colour for right now, named KILL or LOB while forward or back is held.
  */
 export function drawTimingGuide(ctx: CanvasRenderingContext2D, cam: Camera, ball: Ball, referee: Referee, p: Player, labels: boolean): void {
   if (p.dive || (p.anim && !p.anim.auto)) return;
@@ -62,6 +62,9 @@ export function drawTimingGuide(ctx: CanvasRenderingContext2D, cam: Camera, ball
     const c = cam.project(ball.x, ball.y, ball.z);
     const r = Math.max(9, 0.13 * c.scale);
     ellipse(ctx, c.x, c.y, r, r, undefined, ZONE_COLOR[now], 3);
+    // Late, a hard shot is a boast whatever you hold.
+    const variation = p.depth === 'back' ? 'LOB' : p.depth === 'forward' && now !== 'late' ? 'KILL' : null;
+    if (labels && variation) text(ctx, variation, c.x, c.y - r - 12, { size: 15, color: ZONE_COLOR[now], weight: '800', shadow: true });
   }
   ctx.restore();
 }

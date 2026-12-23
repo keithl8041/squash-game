@@ -54,7 +54,7 @@ export const OPTION_ROWS: readonly OptionRow[] = [
       { value: 'timing', label: 'Timing' },
       { value: 'direction', label: 'Direction' },
     ],
-    help: 'Timing: when you swing picks the shot. Early = cross-court, on time = straight, late = boast; back + soft = lob. Direction: hold a direction as you hit instead.',
+    help: 'Timing: when you swing picks the shot. Early = cross-court, on time = straight, late = boast; forward + hard = kill, back + soft = lob. Direction: hold a direction as you hit instead.',
   },
   {
     key: 'gamesToWin',

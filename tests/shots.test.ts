@@ -57,6 +57,14 @@ describe('shot solver', () => {
     expect(firstFloor('boast').z).toBeLessThan(4);
   });
 
+  it('kills stay short and get to the front wall well before a drop', () => {
+    for (let t = 0; t < BALL_TYPES.length; t++) for (const kind of ['kill', 'crossKill'] as const) {
+      const k = fly(kind, 1.6, 0.8, 5.5, t);
+      expect(k.events.find((e) => e.surface === 'floor')!.z).toBeLessThan(COURT.shortLineZ);
+      expect(k.speed).toBeGreaterThan(fly('drop', 1.6, 0.8, 5.5, t).speed * 1.4);
+    }
+  });
+
   it('boast hits the near side wall before the front wall', () => {
     const { events } = fly('boast', 1.2, 0.6, 8, 2);
     const iSide = events.findIndex((e) => e.surface === 'left');
@@ -117,6 +125,8 @@ describe('shot selection', () => {
     expect(chooseShot('hard', 1, 0, 1)).toBe('crossDrive');
     expect(chooseShot('hard', -1, 0, 1)).toBe('drive');
     expect(chooseShot('hard', 0, 1, 1)).toBe('boast');
+    expect(chooseShot('hard', 0, -1, 1)).toBe('kill');
+    expect(chooseShot('hard', 1, -1, 1)).toBe('crossKill');
     expect(chooseShot('soft', 0, 0, 1)).toBe('drop');
     expect(chooseShot('soft', 1, 0, 1)).toBe('crossDrop');
     expect(chooseShot('soft', 0, 1, 1)).toBe('lob');

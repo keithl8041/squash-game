@@ -3,11 +3,11 @@ import { COURT } from './court';
 import { clamp, gaussian, type Rng } from '../engine/math';
 
 export type ServeKind = 'lobServe' | 'hardServe' | 'cornerServe';
-export type ShotKind = 'drive' | 'crossDrive' | 'boast' | 'drop' | 'crossDrop' | 'lob' | 'crossLob' | ServeKind;
+export type ShotKind = 'drive' | 'crossDrive' | 'kill' | 'crossKill' | 'boast' | 'drop' | 'crossDrop' | 'lob' | 'crossLob' | ServeKind;
 export type RallyShot = Exclude<ShotKind, ServeKind>;
 export type ShotButton = 'hard' | 'soft';
 
-export const RALLY_SHOTS: readonly RallyShot[] = ['drive', 'crossDrive', 'boast', 'drop', 'crossDrop', 'lob', 'crossLob'];
+export const RALLY_SHOTS: readonly RallyShot[] = ['drive', 'crossDrive', 'kill', 'crossKill', 'boast', 'drop', 'crossDrop', 'lob', 'crossLob'];
 export const SERVES: readonly ServeKind[] = ['lobServe', 'hardServe', 'cornerServe'];
 
 export function isServe(kind: ShotKind): kind is ServeKind {
@@ -17,6 +17,8 @@ export function isServe(kind: ShotKind): kind is ServeKind {
 export const SHOT_LABEL: Record<ShotKind, string> = {
   drive: 'DRIVE',
   crossDrive: 'CROSS-COURT',
+  kill: 'KILL',
+  crossKill: 'CROSS KILL',
   boast: 'BOAST',
   drop: 'DROP',
   crossDrop: 'CROSS DROP',
@@ -87,12 +89,17 @@ export function isOnLeft(x: number): boolean {
 
 /**
  * Direction held at contact picks the shot. "Cross" = pushing toward the far
- * side of the court from where the ball is; "back" = away from the front wall.
+ * side of the court from where the ball is; "back" = away from the front wall,
+ * "forward" = toward it.
  */
 export function chooseShot(button: ShotButton, mx: number, mz: number, ballX: number): RallyShot {
   const cross = isOnLeft(ballX) ? mx > 0.35 : mx < -0.35;
   const back = mz > 0.35;
-  if (button === 'hard') return back ? 'boast' : cross ? 'crossDrive' : 'drive';
+  if (button === 'hard') {
+    if (back) return 'boast';
+    if (mz < -0.35) return cross ? 'crossKill' : 'kill';
+    return cross ? 'crossDrive' : 'drive';
+  }
   if (back) return cross ? 'crossLob' : 'lob';
   return cross ? 'crossDrop' : 'drop';
 }
@@ -117,6 +124,8 @@ export function intentForShot(kind: RallyShot, ballX: number): { button: ShotBut
   switch (kind) {
     case 'drive': return { button: 'hard', mx: 0, mz: 0 };
     case 'crossDrive': return { button: 'hard', mx: cross, mz: 0 };
+    case 'kill': return { button: 'hard', mx: 0, mz: -1 };
+    case 'crossKill': return { button: 'hard', mx: cross, mz: -1 };
     case 'boast': return { button: 'hard', mx: 0, mz: 1 };
     case 'drop': return { button: 'soft', mx: 0, mz: 0 };
     case 'crossDrop': return { button: 'soft', mx: cross, mz: 0 };
@@ -133,6 +142,9 @@ export function shotSpec(kind: ShotKind, bx: number, bz: number): ShotSpec {
   switch (kind) {
     case 'drive': return { kind: 'aim', xLand: near(0.35), zLand: 7.6, ty: 1.9, err: 0.1 };
     case 'crossDrive': return { kind: 'aim', xLand: far(1.0), zLand: 7.4, ty: 1.95, err: 0.12 };
+    // Hard and just over the tin, so it's down for the second time early. Mistime it and it's in the tin.
+    case 'kill': return { kind: 'aim', xLand: near(0.4), zLand: 3.3, ty: 0.7, err: 0.17 };
+    case 'crossKill': return { kind: 'aim', xLand: far(0.8), zLand: 3.3, ty: 0.72, err: 0.18 };
     case 'drop': return { kind: 'aim', xLand: near(0.45), zLand: 1.0, ty: 0.74, err: 0.07 };
     case 'crossDrop': return { kind: 'aim', xLand: far(0.55), zLand: 1.0, ty: 0.78, err: 0.08 };
     case 'lob': return { kind: 'aim', xLand: near(0.6), zLand: 8.6, ty: lobHeight, err: 0.14 };

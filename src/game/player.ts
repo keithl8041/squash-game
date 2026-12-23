@@ -2,7 +2,7 @@ import { COURT } from './court';
 import type { Ball } from './ball';
 import type { PlayerIntent } from './controls';
 import type { Referee } from './referee';
-import { LATE_SOFT, LEAD, arrivals, judge, timedShot, type Timing } from './timing';
+import { LATE_SOFT, LEAD, arrivals, depthOf, judge, timedShot, type Depth, type Timing } from './timing';
 import { chooseShot, isServe, type RallyShot, type ShotKind } from './shots';
 
 export const PLAYER = {
@@ -163,6 +163,8 @@ export class Player {
   lefty = false;
   /** Timing control (humans who chose it): when you swing picks the shot. See `timing.ts`. */
   timed = false;
+  /** Timing control: holding forward (a kill) or back (a lob), for the guide. */
+  depth: Depth = null;
   /** Timing control: just swung at nothing, too early or too late. The sim reports it and clears it. */
   mistimed: 'early' | 'late' | null = null;
 
@@ -178,6 +180,7 @@ export class Player {
     this.vx = this.vz = 0;
     this.anim = null;
     this.mistimed = null;
+    this.depth = null;
     this.dive = null;
     this.facing = 0;
     this.readyTimer = 0;
@@ -454,8 +457,11 @@ export class Player {
   /**
    * Timing control. The racket goes back by itself as the ball comes; the
    * press is the swing, and when it comes picks the shot (`timing.ts`).
+   * Forward and back count even when running that way: chasing a ball to the
+   * back is just when you want a lob.
    */
   private timedHitCheck(intent: PlayerIntent, ball: Ball, canHit: boolean, referee: Referee): HitResult | null {
+    this.depth = depthOf(intent.mz);
     if (this.dive) return this.anim?.phase === 'prep' ? this.diveHitCheck(this.anim, ball, canHit) : null;
     const side = ball.x >= this.x ? 1 : -1;
     const pressed = this.anim?.phase === 'prep' && !this.anim.auto ? this.anim : null;
@@ -472,7 +478,7 @@ export class Player {
       if (tapped) {
         const button = intent.hard ? 'hard' : 'soft';
         const timing = judge(coming.filter((a) => a.d <= this.reach() + 0.05), this.assist);
-        const kind = timedShot(button, this.shotModifier(intent).mz > 0.35, timing?.zone ?? 'on');
+        const kind = timedShot(button, this.depth, timing?.zone ?? 'on');
         const t = this.anim?.t ?? 0;
         this.anim = { kind, shown: this.anim?.shown ?? kind, side, phase: 'prep', t, contactY: 1, button, pressT: t, timing };
       } else {

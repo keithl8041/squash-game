@@ -14,6 +14,8 @@ The game already contains a working reference for every pose and timing: the **P
    |---|---|---|---|
    | **Drive** | Racket high and back, shoulders turned to the side wall | Racket flat, face square to front wall, waist height | Racket finishes high across the body |
    | **Cross-court drive** | *Almost identical to the drive*, stance slightly more open | Contact a little further in front, face angled across | Finishes further round |
+   | **Kill** | *Identical to the drive* (disguise) | Knees bent, contact low, face slightly closed | Short, stays low |
+   | **Cross kill** | As the kill | Contact further in front, face angled across | Short and low, across the body |
    | **Boast** | Ball let past the body, racket swung back toward the camera, chest to the side wall | Racket face toward the side wall | Short swing toward the side wall |
    | **Drop** | Short, compact backswing, open face, deep lunge | Face open (tilted up), soft | Short punch toward the front wall |
    | **Cross drop** | As the drop, slightly more open | Face angled across | Short |
@@ -40,7 +42,7 @@ All timing is set by the game. The art must hit these beats. Authoring at **60 f
 | `<shot>_prep` | blend in **0.15 s**, then hold up to 0.4 s | **The telegraph.** Must be readable within the first 0.15 s. Holds until the ball arrives. |
 | `<shot>_swing` | **0.44 s** total | Contact at **0.06 s** (frame 4 at 60 fps); follow-through peak at **0.24 s** (frame 14); recovery to `ready` by 0.44 s (frame 26). |
 
-Here `<shot>` is each of `drive, crossDrive, boast, drop, crossDrop, lob, crossLob, lobServe, hardServe, cornerServe`, and each needs a **forehand** and a **backhand** version. That makes 10 × 2 × 2 = **40 shot clips**, plus ready, run and `dive` (launch, slide, get up: about 1 s).
+Here `<shot>` is each of `drive, crossDrive, kill, crossKill, boast, drop, crossDrop, lob, crossLob, lobServe, hardServe, cornerServe`, and each needs a **forehand** and a **backhand** version. That makes 12 × 2 × 2 = **48 shot clips**, plus ready, run and `dive` (launch, slide, get up: about 1 s).
 
 The contact height varies in play (ball at knee height up to overhead), and the game shifts the arm to meet the ball. If using sprites, supply contact frames at **low / mid / high** (0.4 m, 0.95 m, 1.8 m ball height).
 

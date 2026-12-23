@@ -52,22 +52,25 @@ The site works offline once loaded, and can be added to a phone or desktop home 
 
 With **Shot control → Direction** in the settings, hold a direction as you hit:
 
-| | Neutral | Toward far side | Back | Back + far side |
-|---|---|---|---|---|
-| **Hard** | Drive | Cross-court drive | Boast | Boast |
-| **Soft** | Drop | Cross-court drop | Lob | Cross-court lob |
+| | Neutral | Toward far side | Forward | Forward + far side | Back | Back + far side |
+|---|---|---|---|---|---|---|
+| **Hard** | Drive | Cross-court drive | Kill | Cross-court kill | Boast | Boast |
+| **Soft** | Drop | Cross-court drop | Drop | Cross-court drop | Lob | Cross-court lob |
 
-**Your timing picks the shot** (the default). The arrows only move you, the racket goes back by itself, and the press is the swing:
+**Your timing picks the shot** (the default). The racket goes back by itself, and the press is the swing:
 
 | | Early (out in front) | On time | Late (behind you) |
 |---|---|---|---|
 | **Hard** | Cross-court drive | Drive | Boast |
+| **Forward + hard** | Cross-court kill | Kill | Boast |
 | **Soft** | Cross-court drop | Drop | Loose drop |
 | **Back + soft** | Cross-court lob | Lob | Loose lob |
 
+A **kill** is hit hard and low, just over the tin: it's over quickly if it's good, and in the tin if you mistime it. A **lob** goes up high and buys you time. Forward and back count even while you're running that way, so let go for a plain drive or drop. Left and right only move you.
+
 The middle of each window is the most accurate, and far too early or late is a miss. Windows are wider on easier balls. Blue and red paint them on the floor along the ball's path (blue = cross, green = straight, orange = boast) and ring the ball in the colour for right now; yellow only tells you afterwards, and double yellow doesn't. There's no disguise by holding. Online, each player uses their own choice.
 
-With Direction, pressing a shot key **commits** the shot and starts your backswing, which your opponent can read. Press a little before the ball reaches you (up to 0.4 s); the swing fires when the ball is in the sweet spot. If you're on the T when your opponent hits, you get a split-step burst, a speed boost and extra reach. High balls can be volleyed overhead. A direction key you're running with doesn't change the shot, so you can chase a deep ball holding back and still drive. The easier balls help out: a bigger hitting zone, a slide toward the ball once you've committed, and a ring showing where every shot will land. **Dive** (both shot keys) reaches a low ball that's out of reach and digs it back as a loose lob, but it leaves you on the floor for about a second.
+With Direction, pressing a shot key **commits** the shot and starts your backswing, which your opponent can read. Press a little before the ball reaches you (up to 0.4 s); the swing fires when the ball is in the sweet spot. If you're on the T when your opponent hits, you get a split-step burst, a speed boost and extra reach. High balls can be volleyed overhead. With Direction, a key you're running with doesn't change the shot, so you can chase a deep ball holding back and still drive. The easier balls help out: a bigger hitting zone, a slide toward the ball once you've committed, and a ring showing where every shot will land. **Dive** (both shot keys) reaches a low ball that's out of reach and digs it back as a loose lob, but it leaves you on the floor for about a second.
 
 **Volleys:** hit the ball before it bounces and it's a volley: it comes off quicker, taking time away from your opponent, but it's a little less accurate. Standing on the T is what gives you the chance. The results screen counts your volleys.
 

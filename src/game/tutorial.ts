@@ -10,7 +10,7 @@ type StepId = 'move' | 'back' | 'hard' | 'soft' | 'recover' | 'end';
 
 const STEPS: readonly StepId[] = ['move', 'back', 'hard', 'soft', 'recover', 'end'];
 
-const HARD: ReadonlySet<ShotKind> = new Set(['drive', 'crossDrive', 'boast']);
+const HARD: ReadonlySet<ShotKind> = new Set(['drive', 'crossDrive', 'kill', 'crossKill', 'boast']);
 const SOFT: ReadonlySet<ShotKind> = new Set(['drop', 'crossDrop', 'lob', 'crossLob']);
 
 /** The spot to run to in the first step. */
@@ -85,8 +85,8 @@ export class TutorialRunner {
         return [
           'After you hit, keep out of your opponent\'s way: block them and the point can go to them (a stroke).',
           this.sim.players[0].timed
-            ? `Swing early for a cross-court, late for a boast; the setup screen has the rest. ${go} to play!`
-            : `Hold a direction as you hit for cross-courts and boasts; the setup screen has the rest. ${go} to play!`,
+            ? `Swing early for a cross-court, late for a boast. Forward + hard is a kill, back + soft a lob; the setup screen has the rest. ${go} to play!`
+            : `Hold a direction as you hit for cross-courts, kills, boasts and lobs; the setup screen has the rest. ${go} to play!`,
         ];
     }
   }

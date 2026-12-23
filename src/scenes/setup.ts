@@ -155,12 +155,12 @@ export class SetupScene implements Scene {
 
     const timing = this.app.options.shotControl === 'timing';
     if (inp.touch) {
-      text(ctx, timing ? 'Swing early = cross-court  ·  on time = straight  ·  late = boast  ·  pull back + SOFT = lob' : 'Push the stick as you hit: far side = cross-court  ·  back = boast / lob', VIEW_W / 2, 582, { size: 20, weight: '600' });
+      text(ctx, timing ? 'Swing early = cross-court  ·  on time = straight  ·  late = boast  ·  push up + HARD = kill  ·  pull back + SOFT = lob' : 'Push the stick as you hit: far side = cross-court  ·  forward = kill  ·  back = boast / lob', VIEW_W / 2, 582, { size: 20, weight: '600' });
       text(ctx, 'After every shot, get BACK TO THE T', VIEW_W / 2, 612, { size: 20, color: '#5be49b', weight: '700' });
       this.touchButtons(ctx);
       return;
     }
-    text(ctx, timing ? 'Your timing picks the shot:  early = cross-court  ·  on time = straight  ·  late = boast  ·  back + soft = lob' : 'Hold a direction as you hit:  neutral = straight  ·  toward far side = cross-court  ·  back = boast / lob', VIEW_W / 2, 590, { size: 15, color: '#dfe4f2', weight: '500' });
+    text(ctx, timing ? 'Your timing picks the shot:  early = cross-court  ·  on time = straight  ·  late = boast  ·  forward + hard = kill  ·  back + soft = lob' : 'Hold a direction as you hit:  neutral = straight  ·  toward far side = cross-court  ·  forward + hard = kill  ·  back = boast / lob', VIEW_W / 2, 590, { size: 15, color: '#dfe4f2', weight: '500' });
     text(ctx, 'After every shot, get BACK TO THE T — being there when your opponent hits gives you a speed + reach boost.', VIEW_W / 2, 618, { size: 15, color: '#5be49b', weight: '600' });
     text(ctx, 'Serving:  tap to pick a serve and throw the ball up  ·  tap again when the needle is in the green  ·  soft = lob, hard = hard, back + either = corner', VIEW_W / 2, 646, { size: 14, color: '#dfe4f2', weight: '500' });
     if (!timing) text(ctx, 'Disguise:  hold the shot key to delay the swing  ·  while holding, press the other key to switch shot late', VIEW_W / 2, 668, { size: 13, color: '#ffd23a', weight: '600' });
@@ -270,13 +270,13 @@ export class SetupScene implements Scene {
     const rows: [string, string][] = pad
       ? [
           ['Move', 'stick / d-pad'],
-          ['Hard (drive / boast)', 'X  (or A, RB)'],
+          ['Hard (drive / kill)', 'X  (or A, RB)'],
           ['Soft (drop / lob)', 'Y  (or B, LB)'],
           ['Dive (both)', 'X+Y'],
         ]
       : [
           ['Move', [b.up, b.left, b.down, b.right].map(keyLabel).join(' ')],
-          ['Hard (drive / boast)', keysLabel(b.hard)],
+          ['Hard (drive / kill)', keysLabel(b.hard)],
           ['Soft (drop / lob)', keysLabel(b.soft)],
           ['Dive (both)', diveLabel(b)],
         ];

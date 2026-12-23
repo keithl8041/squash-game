@@ -4,7 +4,7 @@ import { BALL_TYPES } from '../src/game/ballTypes';
 import { CpuControl } from '../src/game/controllers';
 import { NO_INTENT } from '../src/game/controls';
 import { MatchSim, type SimEvent } from '../src/game/sim';
-import { arrivals, nearest, timedShot, windows, zoneAt } from '../src/game/timing';
+import { arrivals, depthOf, nearest, timedShot, windows, zoneAt } from '../src/game/timing';
 import { restore, snapshot } from '../src/game/snapshot';
 import { MatchScene } from '../src/scenes/match';
 import { DT, newSim, playOut } from './headless';
@@ -12,7 +12,7 @@ import { app, runScene } from './tools/sceneKit';
 import { TimingBot, type Aim } from './tools/timingBot';
 
 /** Feed a ball past a standing player and swing `off` seconds from the ideal; every event that follows. */
-function swing(off: number, press: { hard?: boolean; soft?: boolean; mz?: number }, ball = 1): SimEvent[] {
+function swing(off: number, press: { hard?: boolean; soft?: boolean; mz?: number }, ball = 1, vz = 0): SimEvent[] {
   const sim = new MatchSim(BALL_TYPES[ball], ['A', 'B'], ['#00f', '#f00'], [1, 1], mulberry32(3));
   sim.practice = true;
   sim.warmUp();
@@ -26,6 +26,8 @@ function swing(off: number, press: { hard?: boolean; soft?: boolean; mz?: number
     const n: ReturnType<typeof nearest> = pressed ? null : nearest(arrivals(sim.ball, sim.referee, p));
     const go: boolean = n !== null && n.off >= off;
     pressed ||= go;
+    // Already running this fast as the swing starts.
+    if (go) p.vz = vz;
     out.push(...sim.step(DT, [go ? { ...NO_INTENT, ...press } : NO_INTENT, NO_INTENT]));
   }
   expect(pressed).toBe(true);
@@ -48,8 +50,24 @@ describe('timing shot control', () => {
     expect(shot(swing(0, { soft: true }))?.kind).toBe('drop');
     expect(shot(swing(late, { soft: true }))?.kind).toBe('drop');
     expect(shot(swing(late, { soft: true }))!.quality).toBeLessThan(0.65);
-    expect(timedShot('soft', true, 'on')).toBe('lob');
-    expect(timedShot('soft', true, 'early')).toBe('crossLob');
+    expect(timedShot('soft', 'back', 'on')).toBe('lob');
+    expect(timedShot('soft', 'back', 'early')).toBe('crossLob');
+    expect(timedShot('soft', 'forward', 'on')).toBe('drop');
+  });
+
+  it('forward + hard: a kill, across if early, still a boast if late', () => {
+    const w = windows(BALL_TYPES[1].assist);
+    expect(shot(swing(0, { hard: true, mz: -1 }))?.kind).toBe('kill');
+    expect(shot(swing(-w.on - w.early / 2, { hard: true, mz: -1 }))?.kind).toBe('crossKill');
+    expect(shot(swing(w.on + w.late / 2, { hard: true, mz: -1 }))?.kind).toBe('boast');
+    expect(timedShot('hard', 'back', 'on')).toBe('drive');
+  });
+
+  it('forward and back count even at a run that way, but not a slight tilt of the stick', () => {
+    expect(shot(swing(0, { hard: true, mz: -1 }, 1, -5))?.kind).toBe('kill');
+    expect(shot(swing(0, { soft: true, mz: 1 }, 1, 5))?.kind).toBe('lob');
+    expect(shot(swing(0, { hard: true, mz: -0.4 }))?.kind).toBe('drive');
+    expect([-1, -0.4, 0, 0.4, 1].map(depthOf)).toEqual(['forward', null, null, null, 'back']);
   });
 
   it('is truest in the middle of the window', () => {

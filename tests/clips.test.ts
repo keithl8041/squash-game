@@ -14,7 +14,7 @@ const wrist = (kind: ShotKind, t: number) => {
   const k = buildSkeleton(clipPose(CLIPS[kind], t));
   return angle(sub(k.handR, k.elbowR), k.racketDir);
 };
-const SWINGS: ShotKind[] = ['drive', 'crossDrive', 'boast', 'drop', 'crossDrop', 'hardServe', 'cornerServe'];
+const SWINGS: ShotKind[] = ['drive', 'crossDrive', 'kill', 'crossKill', 'boast', 'drop', 'crossDrop', 'hardServe', 'cornerServe'];
 
 describe('stroke clips', () => {
   it('every clip is in time order and runs from the turn to after contact', () => {
@@ -61,14 +61,14 @@ describe('stroke clips', () => {
   });
 
   it('the follow-through stays compact: the racket never finishes far above the head', () => {
-    for (const kind of ['drive', 'crossDrive', 'boast', 'drop', 'hardServe'] as ShotKind[]) {
+    for (const kind of ['drive', 'crossDrive', 'kill', 'crossKill', 'boast', 'drop', 'hardServe'] as ShotKind[]) {
       const k = buildSkeleton(clipPose(CLIPS[kind], clipEnd(CLIPS[kind])));
       expect(k.racketHead[1], kind).toBeLessThan(k.head[1] + 0.45);
     }
   });
 
   it('the racket head swings through contact on a curve, not a straight line', () => {
-    for (const kind of ['drive', 'crossDrive', 'boast', 'hardServe', 'lob'] as ShotKind[]) {
+    for (const kind of ['drive', 'crossDrive', 'kill', 'crossKill', 'boast', 'hardServe', 'lob'] as ShotKind[]) {
       const pts: V[] = [];
       for (let t = -0.07; t <= 0.05; t += 0.01) pts.push(buildSkeleton(clipPose(CLIPS[kind], t)).racketHead as V);
       // Furthest the path strays from the straight line between its ends.

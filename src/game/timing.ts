@@ -8,7 +8,8 @@ import type { RallyShot, ShotButton } from './shots';
  * "Timing" shot control: when you swing decides where the ball goes, as it
  * does on a real court. Meet it early (out in front) and it goes cross-court,
  * on time and it goes straight, late (behind you) and it's a boast.
- * The arrow keys only move you, except back + soft for a lob.
+ * The arrow keys only move you, except forward + hard for a kill and back + soft
+ * for a lob. Those count even while you're running that way.
  */
 
 /** The racket takes this long to come down to the ball after the press (s). */
@@ -124,11 +125,25 @@ export function judge(list: readonly Arrival[], assist: number): Timing | null {
   return { zone, quality: Math.max(0.35, timed * placed * (a.y > PLAYER.sweetTop ? PLAYER.overheadQuality : 1)) };
 }
 
-/** The shot a button plays when timed like this. `back` = holding away from the front wall. */
-export function timedShot(button: ShotButton, back: boolean, zone: Zone): RallyShot {
+/** Holding toward the front wall, away from it, or neither. */
+export type Depth = 'forward' | 'back' | null;
+
+/** A thumbstick has to be pushed this far up or down to change the shot. */
+const DEPTH_PUSH = 0.5;
+
+export function depthOf(mz: number): Depth {
+  return mz < -DEPTH_PUSH ? 'forward' : mz > DEPTH_PUSH ? 'back' : null;
+}
+
+/** The shot a button plays when timed like this, holding `depth`. */
+export function timedShot(button: ShotButton, depth: Depth, zone: Zone): RallyShot {
   const early = zone === 'early' || zone === 'tooEarly';
-  if (button === 'hard') return early ? 'crossDrive' : zone === 'on' ? 'drive' : 'boast';
-  if (back) return early ? 'crossLob' : 'lob';
+  if (button === 'hard') {
+    if (!early && zone !== 'on') return 'boast';
+    if (depth === 'forward') return early ? 'crossKill' : 'kill';
+    return early ? 'crossDrive' : 'drive';
+  }
+  if (depth === 'back') return early ? 'crossLob' : 'lob';
   return early ? 'crossDrop' : 'drop';
 }
 

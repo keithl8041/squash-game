@@ -255,6 +255,26 @@ const crossDrive: Clip = {
   ],
 };
 
+/**
+ * Kill: the drive's backswing (disguise), then down over the ball: knees bent,
+ * contact low with the face a touch closed, and a short finish that stays low.
+ */
+function killClip(across: boolean): Clip {
+  const yaw = across ? -0.25 : 0;
+  const x = across ? -0.45 : 0.05;
+  return {
+    top: -0.25,
+    keys: [
+      ...wind(FH_FEET, 0.2),
+      { t: -0.07, ease: 'in', pose: P({ ...FH_FEET, crouch: 0.32, lean: 0.36, torsoYaw: 0.75 + yaw * 0.6, hipYaw: 0.25 + yaw * 0.6, side: 0.05, hand: [0.46, 1.02, -0.12], elbow: 0.25, dir: [0.35, 0.45, 0.8], face: [0.8, 0.05, -0.3], free: [-0.12, 1.08, -0.28], look: LOOK_HIT }) },
+      { t: 0, ease: 'in', pose: P({ ...FH_FEET, crouch: 0.36, lean: 0.42, torsoYaw: 0.3 + yaw, hipYaw: yaw, side: 0.12, hand: [0.54, 0.8, across ? -0.6 : -0.46], elbow: 0.1, dir: [across ? 0.75 : 0.95, -0.12, across ? -0.65 : -0.3], face: [x, -0.15, -1], free: [-0.38, 1.0, 0], look: LOOK_LOW }) },
+      { t: 0.05, ease: 'linear', pose: P({ ...FH_FEET, crouch: 0.36, lean: 0.42, torsoYaw: 0.05 + yaw, hipYaw: -0.1 + yaw, side: 0.1, hand: [across ? 0.32 : 0.44, 0.78, -0.72], elbow: 0.05, dir: [across ? 0.15 : 0.5, 0, across ? -0.98 : -0.85], face: [x - 0.45, -0.2, -0.85], free: [-0.4, 1.0, 0.08], look: LOOK_LOW }) },
+      { t: 0.17, ease: 'out', pose: P({ ...FH_FEET, crouch: 0.33, lean: 0.38, torsoYaw: -0.1 + yaw, hipYaw: -0.15 + yaw, side: 0.04, hand: [across ? 0.06 : 0.22, 0.88, -0.68], elbow: 0.1, dir: [across ? -0.6 : -0.25, 0.3, -0.8], face: [-0.8, -0.05, -0.5], free: [-0.4, 1.02, 0.12] }) },
+      { t: 0.3, ease: 'out', pose: P({ ...FH_FEET, crouch: 0.26, lean: 0.3, torsoYaw: -0.08 + yaw, hipYaw: -0.1 + yaw, hand: [across ? 0.08 : 0.24, 1.0, -0.56], elbow: 0.1, dir: [across ? -0.5 : -0.2, 0.55, -0.6], face: [-0.8, 0.1, -0.5], free: [-0.38, 1.05, 0.12] }) },
+    ],
+  };
+}
+
 /** Boast: the ball let past the body, shoulders toward the back wall, the face angled into the near side wall. */
 const boast: Clip = {
   top: -0.25,
@@ -345,6 +365,8 @@ function hardServeClip(corner: boolean): Clip {
 export const CLIPS: Record<ShotKind, Clip> = {
   drive,
   crossDrive,
+  kill: killClip(false),
+  crossKill: killClip(true),
   boast,
   drop,
   crossDrop,
