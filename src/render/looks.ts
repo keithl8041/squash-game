@@ -19,6 +19,8 @@ export interface Look {
   glasses?: boolean;
   /** Headband colour. */
   headband?: string;
+  /** A Father Christmas hat. */
+  santa?: boolean;
   /** A white skirt over the shorts. */
   skirt?: boolean;
 }
@@ -67,9 +69,15 @@ export function newOpponents(): void {
   visit++;
 }
 
-/** What this player looks like. Online, both ends see the same two people whatever they're labelled. */
-export function lookFor(name: string, id: number): Look {
+const hatted = (l: Look): Look => ({ ...l, santa: true });
+const FESTIVE = hatted(PLAYERS[0]);
+const FESTIVE_MEMBERS = MEMBERS.map(hatted);
+
+/** What this player looks like. Player 1 (and the first of the title screen's two CPUs) wears a Christmas hat all December. Online, both ends see the same two people whatever they're labelled. */
+export function lookFor(name: string, id: number, today = new Date()): Look {
   if (Object.hasOwn(CAST, name)) return CAST[name];
-  if (name === 'CPU') return MEMBERS[(visit * 2 + id) % MEMBERS.length];
+  const hat = id % 2 === 0 && today.getMonth() === 11;
+  if (name === 'CPU') return (hat ? FESTIVE_MEMBERS : MEMBERS)[(visit * 2 + id) % MEMBERS.length];
+  if (hat) return FESTIVE;
   return PLAYERS[id % 2];
 }

@@ -112,6 +112,23 @@ export class Head {
     };
   }
 
+  /** Red felt flopping over behind, with a white fur brim and bobble. */
+  private santaHat(ctx: CanvasRenderingContext2D): void {
+    const { r } = this;
+    const [f, s, h] = [this.fwd, this.right, this.at];
+    const p = (back: number, up: number, side: number) => this.P([h[0] - f[0] * back + s[0] * side, h[1] + up, h[2] - f[2] * back + s[2] * side]);
+    const [bend, tip] = [p(0.05, 0.24, 0.03), p(0.16, 0.2, 0.09)];
+    const felt = '#d3202f';
+    poly(ctx, limb(bend, tip, [r * 0.5, r * 0.36, r * 0.16]), felt);
+    const ring = this.ring([0, 1, 0], 1.0, Math.max(1.22, VOLUME[this.look.style]), 28);
+    const left = ring.reduce((a, b) => (b.x < a.x ? b : a));
+    const right = ring.reduce((a, b) => (b.x > a.x ? b : a));
+    poly(ctx, ring, felt);
+    poly(ctx, [left, { x: bend.x - r * 0.5, y: bend.y }, { x: bend.x + r * 0.5, y: bend.y }, right], felt);
+    for (const b of this.visible(ring)) ellipse(ctx, b.x, b.y, r * 0.21, r * 0.21, '#f6f4ee');
+    ellipse(ctx, tip.x, tip.y, r * 0.32, r * 0.32, '#f6f4ee');
+  }
+
   draw(ctx: CanvasRenderingContext2D): void {
     const { o, r, look } = this;
     const { skin, hair, style } = look;
@@ -162,6 +179,8 @@ export class Head {
       for (let i = 1; i < band.length; i++) line(ctx, band[i - 1], band[i], look.headband, r * 0.24);
     }
     if (look.beard) fill(this.cap(this.dir(0, -0.86), 0.78, 1.03), hair);
+
+    if (look.santa) this.santaHat(ctx);
 
     // Features, each only while it's on our side of the head.
     const ink = '#1d1412';

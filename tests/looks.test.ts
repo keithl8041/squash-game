@@ -23,6 +23,17 @@ describe('player looks', () => {
     }
   });
 
+  it('player 1 wears a Christmas hat in December, and only then', () => {
+    const on = (id: number, day: string) => lookFor(`PLAYER ${id + 1}`, id, new Date(`${day}T12:00:00`)).santa ?? false;
+    expect(on(0, '2026-12-31')).toBe(true);
+    expect(on(1, '2026-12-31')).toBe(false);
+    expect(on(0, '2027-01-01')).toBe(false);
+    // One of the two CPUs on the title screen joins in.
+    const xmas = new Date('2026-12-25T12:00:00');
+    expect(lookFor('CPU', 0, xmas).santa).toBe(true);
+    expect(lookFor('CPU', 1, xmas).santa).toBeUndefined();
+  });
+
   it('a face shows from the front and not from behind', () => {
     const P = (v: readonly number[]) => ({ x: v[0] * 100, y: -v[1] * 100, scale: 100, depth: 10 - v[2] });
     const face = (toUs: 1 | -1) => {
