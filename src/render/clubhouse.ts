@@ -862,11 +862,19 @@ export class Clubhouse {
     const head = at(headX + (side ? dir * 0.04 * sink : 0), shoulder + 0.2 + nod);
     ellipse(ctx, head.x, head.y, 0.105 * s, 0.13 * s, p.face === 'back' ? hair : skin);
     if (p.face !== 'back') {
-      // Hair over the crown, and down the back of the head from the side.
-      const h = at(headX - (side ? dir * 0.035 : 0) + (side ? dir * 0.04 * sink : 0), shoulder + (side ? 0.27 : 0.285) + nod);
-      // High enough to leave a forehead, or the eyes get lost in it.
-      ellipse(ctx, h.x, h.y, (side ? 0.095 : 0.104) * s, (side ? 0.07 : 0.058) * s, hair);
-      if (side) line(ctx, at(headX - dir * 0.075, shoulder + 0.25), at(headX - dir * 0.075, shoulder + 0.17), hair, 0.06 * s);
+      if (side) {
+        // A short cut that follows the skull: hairline to nape round the outside, back past the ear and temple.
+        const on = (x: number, y: number) => ({ x: head.x + dir * x * 0.105 * s, y: head.y - y * 0.13 * s });
+        const outside = Array.from({ length: 13 }, (_, i) => {
+          const t = lerp(0.95, 3.75, i / 12);
+          return on(Math.cos(t) * 1.08, Math.sin(t) * 1.08);
+        });
+        poly(ctx, [...outside, on(-0.55, -0.42), on(-0.42, -0.05), on(-0.12, 0.02), on(-0.04, 0.38), on(0.3, 0.6)], hair);
+      } else {
+        // Over the crown, high enough to leave a forehead, or the eyes get lost in it.
+        const h = at(headX, shoulder + 0.285 + nod);
+        ellipse(ctx, h.x, h.y, 0.104 * s, 0.058 * s, hair);
+      }
       const glum = how === 'nothing' && p.fan !== undefined && p.fan !== this.winner;
       const mood: Mood = react < 0.3 ? 'calm' : joy ? 'joy' : how === 'clap' ? 'smile' : how === 'despair' ? 'shock' : how === 'slump' || glum ? 'glum' : 'calm';
       this.face(ctx, head, s, side ? dir : 0, mood, p, skin);
