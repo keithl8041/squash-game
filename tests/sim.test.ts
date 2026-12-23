@@ -36,7 +36,7 @@ describe('CPU vs CPU full match', () => {
 });
 
 describe('between points', () => {
-  it('everyone is on their mark when the serve starts, and stays put once the match is won', () => {
+  it('everyone is on their mark when the serve starts, and has settled a while after the match is won', () => {
     const type = BALL_TYPES[2];
     for (let seed = 8; seed < 14; seed++) {
       const rng = mulberry32(seed);
@@ -48,13 +48,13 @@ describe('between points', () => {
         sim.players.forEach((p, i) => expect(Math.hypot(p.x - spots[i].x, p.z - spots[i].z)).toBeLessThan(0.15));
       }
       expect(sim.matchOver).toBe(true);
-      // Celebrate, shake hands, then nobody goes anywhere.
+      // Celebrate, shake hands, then player 1 goes to watch and stays there (player 2 has a knock).
       const wait = (seconds: number) => {
         for (let t = 0; t < seconds; t += DT) stepWith(sim, cpus, DT);
         return sim.players.map((p) => [p.x, p.z]);
       };
-      const [settled, later] = [wait(7), wait(2)];
-      later.forEach(([x, z], i) => expect(Math.hypot(x - settled[i][0], z - settled[i][1])).toBeLessThan(0.01));
+      const [[settled], [later]] = [wait(10), wait(2)];
+      expect(Math.hypot(later[0] - settled[0], later[1] - settled[1])).toBeLessThan(0.01);
     }
   });
 });

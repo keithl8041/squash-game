@@ -21,7 +21,7 @@ export interface ModeHost {
   /** Freeze the action briefly (a hard hit). */
   hitstop(seconds: number): void;
   /** Pause the match and play a clip back; `onDone` runs when it ends or is skipped. */
-  replay(clip: Clip, speed: number, title: string, onDone?: () => void): void;
+  replay(clip: Clip, speed: number, title: string, sub?: string, onDone?: () => void): void;
 }
 
 /**

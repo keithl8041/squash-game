@@ -1,14 +1,16 @@
 import { clamp } from '../engine/math';
-import type { Ball } from './ball';
+import { GRAVITY, type Ball, type BallEvent } from './ball';
 import { NO_INTENT, type PlayerIntent } from './controls';
 import { COURT } from './court';
 import { PLAYER, type Player } from './player';
 import { ACT_STAND } from './reactions';
+import { solveShot } from './shots';
 
 /**
  * Between points: whoever gets to the ball first picks it up and carries or
  * throws it to the player who needs it, while both walk to their marks. Once
- * the match is won they celebrate, meet and shake hands. The sim runs this
+ * the match is won they celebrate, meet and shake hands; then one fetches the
+ * ball for a gentle knock on their own while the other watches. The sim runs this
  * for every kind of player, so nothing has to jump. The state is plain data
  * (it goes in snapshots).
  */
@@ -19,8 +21,8 @@ export interface Spot { x: number; z: number }
 export interface Between {
   /** Seconds since the point ended. */
   t: number;
-  /** The ball: loose on court, in someone's hand, or in the air between them. */
-  phase: 'loose' | 'carry' | 'throw';
+  /** The ball: loose on court, in someone's hand, in the air between them, or being knocked about after the match. */
+  phase: 'loose' | 'carry' | 'throw' | 'knock';
   /** Who's fetching it (-1 = not decided yet), then who has it. */
   holder: number;
   /** Who it has to end up with. */
@@ -28,18 +30,20 @@ export interface Between {
   /** Where the fetcher will meet it, and when to look again. */
   meet: Spot | null;
   replan: number;
-  /** The ball on its way into a hand, or through the air: where from, how far along (s) and how long it takes. */
+  /** The ball on its way into a hand, or through the air: where from, how far along (s) and how long it takes. In a knock: where the next hit is, and when. */
   from: V3;
   u: number;
   dur: number;
   /** Match over: where they shake hands, and for how long they have been. */
   mid: Spot | null;
   shook: number;
+  /** Shots hit in the knock afterwards. */
+  hits: number;
   /** Everyone's in place and the ball's in the right hand. */
   ready: boolean;
 }
 
-export type Handling = 'pickup' | 'throw' | 'catch';
+export type Handling = 'pickup' | 'throw' | 'catch' | 'knock';
 
 /** A beat before anyone goes for the ball. */
 const BEAT = 0.25;
@@ -59,9 +63,22 @@ const ON_MARK = 0.12;
 export const GIVE_UP = 6;
 /** Hands clasped for this long. */
 const SHAKE = 0.9;
+/** After the handshake there's this long to have a knock (s). */
+export const KNOCK_TIME = 8;
+/** Who has it: player 2, the CPU against one player. */
+const KNOCKER = 1;
+/** Where they start, and where the other stands to watch. */
+const KNOCK_SPOT: Spot = { x: 4.2, z: 5.6 };
+const WATCH_SPOT: Spot = { x: 1.3, z: 8.4 };
+/** They stand this far to the left of the ball, and just behind it. */
+const KNOCK_SIDE = 0.62;
+const KNOCK_BEHIND = 0.1;
+/** Dropping the ball to hit it takes this long; the racket goes back this long before a hit. */
+const DROP_TIME = 0.55;
+const KNOCK_PREP = 0.4;
 
 export function newBetween(to: number): Between {
-  return { t: 0, phase: 'loose', holder: -1, to, meet: null, replan: 0, from: [0, 0, 0], u: 0, dur: 0, mid: null, shook: 0, ready: false };
+  return { t: 0, phase: 'loose', holder: -1, to, meet: null, replan: 0, from: [0, 0, 0], u: 0, dur: 0, mid: null, shook: 0, hits: 0, ready: false };
 }
 
 /** Where a player holds the ball while they walk: out in front, to one side. */
@@ -130,7 +147,9 @@ const bearing = (p: Player, to: Spot) => Math.atan2(to.x - p.x, -(to.z - p.z));
 /** Before the players move: who does what this step. */
 export function steerBetween(b: Between, ball: Ball, players: readonly [Player, Player], spots: readonly [Spot, Spot], over: boolean, dt: number): [PlayerIntent, PlayerIntent] {
   b.t += dt;
-  if (!over && b.phase === 'loose' && b.t >= BEAT) {
+  const knock = over && shaken(b);
+  if (knock) b.holder = b.to = KNOCKER;
+  if ((!over || knock) && b.phase === 'loose' && b.t >= BEAT) {
     b.replan -= dt;
     if (b.replan <= 0) {
       b.replan = 0.1;
@@ -151,7 +170,16 @@ export function steerBetween(b: Between, ball: Ball, players: readonly [Player, 
       if (!p.dive) p.faceAt = Math.PI;
       return NO_INTENT;
     }
-    if (over) {
+    if (knock && i !== KNOCKER) {
+      if (Math.hypot(WATCH_SPOT.x - p.x, WATCH_SPOT.z - p.z) < 0.9) p.faceAt = bearing(p, other);
+      return walk(p, other, WATCH_SPOT, WALK_PACE);
+    }
+    if (knock && b.phase !== 'loose') {
+      const to = b.phase === 'knock' ? { x: b.from[0] - KNOCK_SIDE, z: b.from[2] + KNOCK_BEHIND } : KNOCK_SPOT;
+      if (Math.hypot(to.x - p.x, to.z - p.z) < 1.5) p.faceAt = 0;
+      return walk(p, other, to, b.phase === 'knock' ? FETCH_PACE : CARRY_PACE);
+    }
+    if (over && !knock) {
       if (!b.mid) return NO_INTENT;
       const left = p.x < other.x || (p.x === other.x && i === 0);
       const to = { x: b.mid.x + (left ? -0.42 : 0.42), z: b.mid.z };
@@ -182,10 +210,11 @@ const smooth = (u: number) => u * u * (3 - 2 * u);
 
 /** After they've moved: pick up, carry, throw and catch. Returns what just happened to the ball, if anything. */
 export function handleBall(b: Between, ball: Ball, players: readonly [Player, Player], over: boolean, dt: number): { what: Handling; player: number } | null {
-  if (over) {
+  if (over && !shaken(b)) {
     shakeHands(b, players, dt);
     return null;
   }
+  if (b.phase === 'knock') return knockOn(b, ball, players[KNOCKER], dt);
   if (b.phase === 'loose') {
     const p = players[b.holder];
     if (!p || busyFor(p) > 0 || ball.y > PICKUP_TOP || Math.hypot(ball.x - p.x, ball.z - p.z) > PICKUP) return null;
@@ -207,6 +236,11 @@ export function handleBall(b: Between, ball: Ball, players: readonly [Player, Pl
     const e = 1 - (1 - k) * (1 - k);
     ball.set(b.from[0] + (h[0] - b.from[0]) * e, b.from[1] + (h[1] - b.from[1]) * smooth(k), b.from[2] + (h[2] - b.from[2]) * e);
     p.handAt = [ball.x, ball.y, ball.z];
+    if (over) {
+      const set = Math.hypot(KNOCK_SPOT.x - p.x, KNOCK_SPOT.z - p.z) < ON_MARK && p.speed() < 0.5 && Math.abs(p.facing) < 0.4;
+      if (k === 1 && set) dropToHit(b, ball, p);
+      return null;
+    }
     const to = players[b.to];
     if (b.holder === b.to || k < 1 || busyFor(to) > 0) return null;
     // Turned to face them: throw it over.
@@ -250,6 +284,64 @@ function shakeHands(b: Between, [p, q]: readonly [Player, Player], dt: number): 
   // Up and down, twice.
   const y = 1.05 + 0.04 * Math.sin(b.shook * 14);
   for (const a of [p, q]) a.handAt = done ? null : [(p.x + q.x) / 2, y, (p.z + q.z) / 2];
+}
+
+/** Let it fall out of the hand, to the racket side. */
+function dropToHit(b: Between, ball: Ball, p: Player): void {
+  b.phase = 'knock';
+  b.from = [p.x + KNOCK_SIDE, 0.75, p.z - KNOCK_BEHIND];
+  b.u = 0;
+  b.dur = DROP_TIME;
+  p.handAt = null;
+  ball.held = false;
+  const [x, y, z] = b.from;
+  const T = DROP_TIME;
+  ball.set(ball.x, ball.y, ball.z, (x - ball.x) / T, (y - ball.y) / T + 0.5 * ball.phys.gravity * T, (z - ball.z) / T);
+}
+
+/** Gentle drives to themselves, each hit at the top of the bounce. The ball flies as it does in play. */
+function knockOn(b: Between, ball: Ball, p: Player, dt: number): { what: Handling; player: number } | null {
+  b.u += dt;
+  if (!p.anim && b.dur - b.u <= KNOCK_PREP) p.anim = { kind: 'drive', side: 1, phase: 'prep', t: 0, contactY: b.from[1] };
+  if (b.u < b.dur) return null;
+  const next = Math.hypot(ball.x - p.x, ball.z - p.z) > 1.3 ? null : knockShot(ball, b.hits);
+  if (!next) {
+    // Got away from them: go and get it.
+    p.anim = null;
+    b.phase = 'loose';
+    b.meet = null;
+    return null;
+  }
+  p.startSwing('drive', 1, ball.y);
+  b.hits++;
+  b.from = next.at;
+  b.u = 0;
+  b.dur = next.t;
+  return { what: 'knock', player: p.id };
+}
+
+/** Hits the ball up the right-hand side; when and where it's next at the top of its bounce. */
+function knockShot(ball: Ball, hits: number): { t: number; at: V3 } | null {
+  const spec = { kind: 'aim' as const, xLand: 4.8 + 0.15 * (hits % 3), zLand: 4.4, ty: 1.8 + 0.1 * (hits % 2), err: 0 };
+  const v = solveShot(ball, spec, ball.phys, Math.sqrt(ball.phys.gravity / GRAVITY));
+  ball.set(ball.x, ball.y, ball.z, v.vx, v.vy, v.vz);
+  const c = ball.copy();
+  const DT = 1 / 120;
+  const events: BallEvent[] = [];
+  let bounced = false;
+  for (let i = 1; i < 480; i++) {
+    events.length = 0;
+    c.step(DT, events);
+    bounced ||= events.some((e) => e.surface === 'floor');
+    if (bounced && c.vy <= 0) return { t: i * DT, at: [c.x, c.y, c.z] };
+  }
+  return null;
+}
+
+/** The knock after the match: when and where this player will meet the ball, for drawing the swing. */
+export function knockContact(b: Between | null, p: Player): { t: number; x: number; y: number; z: number } | null {
+  if (b?.phase !== 'knock' || p.id !== KNOCKER) return null;
+  return { t: Math.max(0, b.dur - b.u), x: b.from[0], y: b.from[1], z: b.from[2] };
 }
 
 /** The match is over and they've shaken on it. */

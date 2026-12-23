@@ -3,6 +3,7 @@ import { button } from '../render/button';
 import { roundRect, text } from '../engine/draw';
 import { VIEW_W } from '../engine/view';
 import { keyLabel, keysLabel } from '../game/controls';
+import { shaken } from '../game/between';
 import type { GuideLevel } from '../game/ballTypes';
 import { COURT, inServiceBox } from '../game/court';
 import type { Player } from '../game/player';
@@ -16,6 +17,7 @@ import { drawBanner, drawHud, type Banner } from '../render/hud';
 import { saveWin } from '../game/ladder';
 import { GameOverScene } from './gameOver';
 import type { MatchMode, ModeHost } from './matchMode';
+import { CONFIRM_KEYS } from './scene';
 
 /** Middle of the call banner ("NOT UP"), px from the top. */
 const BANNER_Y = 74;
@@ -76,6 +78,8 @@ export class VersusMode implements MatchMode {
 
   update(dt: number): void {
     if (this.banner) this.banner.age += dt;
+    // Seen enough of the knock after the match.
+    if (this.knocking && this.host.app.input.wasPressed(...CONFIRM_KEYS, ...REPLAY_KEYS)) this.host.sim.stateTimer = 0;
     if (this.served && (this.served.age += dt) > SERVED_SHOWN) this.served = null;
     const { sim, app } = this.host;
     if (!this.host.online && sim.state === 'point' && !sim.matchOver && !this.replayed && app.input.wasPressed(...REPLAY_KEYS)) {
@@ -87,6 +91,12 @@ export class VersusMode implements MatchMode {
         this.host.replay(clip, REPLAY_SPEED, 'REPLAY');
       }
     }
+  }
+
+  /** They've shaken hands, and one of them is having a knock (it can be skipped, but not online). */
+  private get knocking(): boolean {
+    const { sim, online } = this.host;
+    return !online && sim.matchOver && sim.between !== null && shaken(sim.between);
   }
 
   onEvent(ev: SimEvent): void {
@@ -178,7 +188,7 @@ export class VersusMode implements MatchMode {
       const best = this.recorder.best;
       if (!this.bestShown && best && best.shots >= BEST_RALLY_MIN_SHOTS) {
         this.bestShown = true;
-        this.host.replay(best, 1, `RALLY OF THE MATCH  ·  ${best.shots} shots`, toResults);
+        this.host.replay(best, 1, 'RALLY OF THE MATCH', `${best.shots} shots`, toResults);
       } else toResults();
     }
   }
@@ -211,8 +221,15 @@ export class VersusMode implements MatchMode {
     if (this.banner) {
       // Up on the front wall, between the scores, clear of the players.
       drawBanner(ctx, this.banner, BANNER_Y);
+      const inp = this.host.app.input;
+      if (this.knocking) {
+        if (inp.touch) button(ctx, inp, VIEW_W / 2 - 100, BANNER_Y + 52, 200, 48, 'CARRY ON', 'Enter', { size: 20 });
+        else {
+          roundRect(ctx, VIEW_W / 2 - 75, BANNER_Y + 50, 150, 24, 8, 'rgba(10,14,26,0.78)');
+          text(ctx, 'ENTER: carry on', VIEW_W / 2, BANNER_Y + 62, { size: 14, color: '#dfe4f2', shadow: true, weight: '600' });
+        }
+      }
       if (!this.host.online && sim.state === 'point' && !sim.matchOver && !this.replayed) {
-        const inp = this.host.app.input;
         if (inp.touch) {
           button(ctx, inp, VIEW_W / 2 - 100, BANNER_Y + 52, 200, 48, 'REPLAY', 'KeyR', { size: 20 });
           return;

@@ -5,6 +5,7 @@ import { mulberry32, type SeededRng } from '../engine/math';
 import { VIEW_H, VIEW_W } from '../engine/view';
 import { BALL_TYPES } from '../game/ballTypes';
 import type { BallEvent } from '../game/ball';
+import { knockContact } from '../game/between';
 import { CpuControl, HumanControl, IdleControl, RemoteControl, stepWith, type Controller } from '../game/controllers';
 import { distToT } from '../game/court';
 import { DRILLS, DrillRunner } from '../game/drills';
@@ -20,6 +21,7 @@ import type { RoomConnection } from '../net/socket';
 import { drawBackGlass, drawBackdrop, drawCourt } from '../render/courtRenderer';
 import { Clubhouse } from '../render/clubhouse';
 import { drawReplayR } from '../render/replayR';
+import { drawWipe } from '../render/wipe';
 import { drawTimingGuide } from '../render/timingGuide';
 import { drawWallTitle } from '../render/wallTitle';
 import { newOpponents } from '../render/looks';
@@ -149,6 +151,20 @@ function onlineSetup(app: App, link: OnlineLink): Setup {
   return { sim: link.session.sim, controllers };
 }
 
+/** The wipe into a replay (s): longer when there's something to read. And back out to the match. */
+const WIPE_IN = 0.9;
+const WIPE_IN_TITLE = 1.8;
+const WIPE_OUT = 0.6;
+
+interface Replaying {
+  player: ReplayPlayer;
+  onDone?: () => void;
+  /** Wiping in from the match, playing, or wiping back out to it; `t` of `len` seconds through the wipe. */
+  stage: 'in' | 'play' | 'out';
+  t: number;
+  len: number;
+}
+
 /** Steps the sim, draws the court and handles pause; the mode owns the rules around it. */
 /** The painted title is gone from the wall this long into a match (s), fading for the last part. */
 const TITLE_GONE = 1.3;
@@ -172,7 +188,7 @@ export class MatchScene implements Scene, ModeHost {
   private time = 0;
   private trail: { x: number; y: number; z: number }[] = [];
   private landing: { x: number; z: number } | null = null;
-  private replaying: { player: ReplayPlayer; onDone?: () => void } | null = null;
+  private replaying: Replaying | null = null;
 
   private leftFor = -1;
   /** Quick-chat menu: seconds left open (0 = closed). */
@@ -214,21 +230,51 @@ export class MatchScene implements Scene, ModeHost {
     if (!this.link) this.frozen = seconds;
   }
 
-  replay(clip: Clip, speed: number, title: string, onDone?: () => void): void {
-    this.replaying = { player: new ReplayPlayer(clip, speed, title), onDone };
+  replay(clip: Clip, speed: number, title: string, sub = '', onDone?: () => void): void {
+    this.replaying = { player: new ReplayPlayer(clip, speed, title, sub), onDone, stage: 'in', t: 0, len: sub ? WIPE_IN_TITLE : WIPE_IN };
+    this.app.sound.play('racket_whiff', { vol: 0.6, rate: 0.6 });
+  }
+
+  /** The replay is over or skipped: on to what's next, or back to the match. */
+  private endReplay(r: Replaying): void {
+    if (r.onDone || r.stage === 'out' || this.liveShown(r)) {
+      this.replaying = null;
+      r.onDone?.();
+      return;
+    }
+    r.stage = 'out';
+    r.t = 0;
+    r.len = WIPE_OUT;
+    this.app.sound.play('racket_whiff', { vol: 0.4, rate: 0.75 });
+  }
+
+  /** Either side of a replay, the match is still on screen until the wipe covers it. */
+  private liveShown(r: Replaying): boolean {
+    return (r.stage === 'in' && r.t < r.len / 2) || (r.stage === 'out' && r.t >= r.len / 2);
   }
 
   /** Replay in progress: play it (with its sounds) until it ends or a key skips it. */
   private updateReplay(dt: number): void {
     const r = this.replaying!;
     const inp = this.app.input;
+    r.t += dt;
+    if (inp.wasPressed(...CONFIRM_KEYS, ...BACK_KEYS, ...REPLAY_KEYS)) {
+      this.endReplay(r);
+      return;
+    }
+    if (r.stage === 'out') {
+      if (r.t >= r.len) this.replaying = null;
+      return;
+    }
+    if (r.stage === 'in') {
+      // Hold the first frame until the wipe starts to clear.
+      if (r.t < r.len * 0.65) return;
+      if (r.t >= r.len) r.stage = 'play';
+    }
     const events = r.player.update(dt);
     const f = r.player.frame();
     for (const ev of events) if (ev.type !== 'rallyEnd') this.audio.onEvent(ev, f.players);
-    if (r.player.done || inp.wasPressed(...CONFIRM_KEYS, ...BACK_KEYS, ...REPLAY_KEYS)) {
-      this.replaying = null;
-      r.onDone?.();
-    }
+    if (r.player.done) this.endReplay(r);
   }
 
   update(dt: number): void {
@@ -374,10 +420,20 @@ export class MatchScene implements Scene, ModeHost {
 
   render(ctx: CanvasRenderingContext2D, alpha: number): void {
     this.app.input.clearZones();
-    if (this.replaying) {
-      this.renderReplay(ctx);
+    const r = this.replaying;
+    if (r) {
+      // The match stands still behind the wipe.
+      if (this.liveShown(r)) this.renderLive(ctx, 1);
+      else this.renderReplay(ctx);
+      if (r.stage !== 'play') drawWipe(ctx, r.t / r.len, r.stage === 'in' ? r.player.title : '', r.player.sub);
+      this.app.input.clearZones();
+      this.app.input.zone(-2000, -2000, 6000, 6000, 'Enter');
       return;
     }
+    this.renderLive(ctx, alpha);
+  }
+
+  private renderLive(ctx: CanvasRenderingContext2D, alpha: number): void {
     const { ball } = this.sim;
     const mode = this.mode;
     drawBackdrop(ctx, VIEW_W, VIEW_H);
@@ -425,7 +481,7 @@ export class MatchScene implements Scene, ModeHost {
           const c = this.controllers[p.id];
           const showTCue = cues && this.mode.guides >= 3 && c.kind === 'human' && p.recovering && distToT(p.x, p.z) > 1.4;
           // Live play: predict the hit so the swing meets the ball on time.
-          const contact = cues && p.anim?.phase === 'prep' && !p.dive ? predictContact(this.sim.ball, this.sim.referee, p) : null;
+          const contact = cues && p.anim?.phase === 'prep' && !p.dive ? knockContact(this.sim.between, p) ?? predictContact(this.sim.ball, this.sim.referee, p) : null;
           drawPlayer(ctx, this.cam, { p, label: c.label, showTCue, contact }, alpha, this.time, ball !== null && hidesBall(this.cam, p, ball, alpha));
         },
       })),
@@ -436,7 +492,7 @@ export class MatchScene implements Scene, ModeHost {
     if (ball && !(ball.held && this.sim.state === 'point')) drawBall(ctx, this.cam, ball, ballType, alpha, true);
   }
 
-  /** A replay: the recorded frame, a caption and the skip hint. */
+  /** A replay: the recorded frame, washed out between black bars so it can't pass for the match, with a caption and the skip hint. */
   private renderReplay(ctx: CanvasRenderingContext2D): void {
     const r = this.replaying!.player;
     const f = r.frame();
@@ -448,12 +504,21 @@ export class MatchScene implements Scene, ModeHost {
     drawShadows(ctx, this.cam, f.players, f.ball, alpha);
     this.drawBodies(ctx, f.ball, f.players, alpha, false);
     drawBackGlass(ctx, this.cam);
-    ctx.fillStyle = 'rgba(6,8,16,0.55)';
+    ctx.save();
+    ctx.globalCompositeOperation = 'saturation';
+    ctx.fillStyle = 'rgba(128,128,128,0.6)';
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    ctx.restore();
+    ctx.fillStyle = '#05070d';
     ctx.fillRect(0, 0, VIEW_W, 58);
-    text(ctx, r.title, 28, 30, { size: 20, align: 'left', color: '#ffffff', weight: '800' });
+    ctx.fillRect(0, VIEW_H - 30, VIEW_W, 30);
+    ctx.fillStyle = 'rgba(255,255,255,0.22)';
+    ctx.fillRect(28, VIEW_H - 17, VIEW_W - 56, 4);
+    ctx.fillStyle = '#ffd23a';
+    ctx.fillRect(28, VIEW_H - 17, (VIEW_W - 56) * r.progress, 4);
+    text(ctx, r.sub ? `${r.title}  ·  ${r.sub}` : r.title, 28, 30, { size: 20, align: 'left', color: '#ffffff', weight: '800' });
     drawReplayR(ctx, this.time);
     if (r.speed < 1) text(ctx, 'SLOW MOTION', VIEW_W / 2, 30, { size: 16, color: '#dfe4f2', weight: '700' });
-    this.app.input.zone(-2000, -2000, 6000, 6000, 'Enter');
     const touch = this.app.input.touch;
     text(ctx, touch ? 'TAP TO SKIP' : 'ENTER / R skip', VIEW_W - 28, 30, { size: touch ? 20 : 14, align: 'right', color: '#b8c0d6', weight: '600' });
   }

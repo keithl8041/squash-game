@@ -98,6 +98,8 @@ export class ReplayPlayer {
     readonly clip: Clip,
     readonly speed: number,
     readonly title: string,
+    /** A few words after the title. */
+    readonly sub = '',
   ) {}
 
   /** Advance; returns the events of the frames passed (for sound). */
@@ -112,6 +114,11 @@ export class ReplayPlayer {
 
   get done(): boolean {
     return this.index() >= this.clip.frames.length - 1;
+  }
+
+  /** How far through (0..1). */
+  get progress(): number {
+    return Math.min(1, (this.t * 120) / KEEP_EVERY / Math.max(1, this.clip.frames.length - 1));
   }
 
   /** The frame being drawn: the one we're heading toward, interpolated from the one before by `alpha()`. */

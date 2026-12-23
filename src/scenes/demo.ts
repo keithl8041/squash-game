@@ -1,6 +1,7 @@
 import type { Camera } from '../engine/camera';
 import { mulberry32 } from '../engine/math';
 import { BALL_TYPES } from '../game/ballTypes';
+import { knockContact } from '../game/between';
 import { CpuControl, stepWith, type Controller } from '../game/controllers';
 import { PLAYER, type Player } from '../game/player';
 import { MatchSim } from '../game/sim';
@@ -13,9 +14,6 @@ import { newOpponents } from '../render/looks';
 import { CourtWear } from '../render/wear';
 import { PLAYER_COLORS } from './scene';
 
-/** Pause after a match before the next one starts (s). */
-const BETWEEN = 4.5;
-
 /**
  * Two CPUs playing on the title screen: the yellow-ball and double-yellow
  * players, so the rallies are long. Silent, no HUD, and a new match (new
@@ -27,7 +25,6 @@ export class DemoMatch {
   private wear: CourtWear;
   private club: Clubhouse;
   private time = 0;
-  private over = 0;
   private count = 0;
   private sweated = new Set<Player>();
 
@@ -47,7 +44,6 @@ export class DemoMatch {
     newOpponents();
     this.sim = new MatchSim(type, ['CPU', 'CPU'], PLAYER_COLORS, [type.cpu.aimError, type.cpu.aimError], rng);
     this.cpus = [new CpuControl(this.sim, 0, type.cpu, rng), new CpuControl(this.sim, 1, type.cpu, rng)];
-    this.over = 0;
   }
 
   update(dt: number): void {
@@ -65,10 +61,7 @@ export class DemoMatch {
         this.wear.sweat(p.x + p.dive.dx * 0.35, p.z + p.dive.dz * 0.35, p.dive.dx, p.dive.dz);
       }
     }
-    if (this.sim.matchOver) {
-      this.over += dt;
-      if (this.over > BETWEEN) this.start();
-    }
+    if (this.sim.matchOver && this.sim.stateTimer <= 0) this.start();
   }
 
   render(ctx: CanvasRenderingContext2D, alpha: number): void {
@@ -84,7 +77,7 @@ export class DemoMatch {
       ...players.map((p) => ({
         z: p.z,
         draw: () => {
-          const contact = p.anim?.phase === 'prep' && !p.dive ? predictContact(ball, this.sim.referee, p) : null;
+          const contact = p.anim?.phase === 'prep' && !p.dive ? knockContact(this.sim.between, p) ?? predictContact(ball, this.sim.referee, p) : null;
           drawPlayer(ctx, this.cam, { p, label: '', showTCue: false, contact }, alpha, this.time, hidesBall(this.cam, p, ball, alpha));
         },
       })),

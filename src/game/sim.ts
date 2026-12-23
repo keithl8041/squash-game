@@ -1,5 +1,5 @@
 import type { SeededRng } from '../engine/math';
-import { GIVE_UP, allReady, handOf, handleBall, newBetween, shaken, steerBetween, type Between, type Handling, type Spot, type V3 } from './between';
+import { GIVE_UP, KNOCK_TIME, allReady, handOf, handleBall, newBetween, shaken, steerBetween, type Between, type Handling, type Spot, type V3 } from './between';
 import { Ball, physicsFor, type BallEvent } from './ball';
 import type { BallType } from './ballTypes';
 import { NO_INTENT, type PlayerIntent } from './controls';
@@ -231,8 +231,8 @@ export class MatchSim {
       this.stateTimer -= dt;
       const b = this.between;
       if (b && this.matchOver) {
-        // Don't cut off the handshake.
-        if (!shaken(b) && b.t < GIVE_UP + 1) this.stateTimer = Math.max(this.stateTimer, 0.1);
+        // Don't cut off the handshake, or the knock after it.
+        if (!shaken(b) && b.t < GIVE_UP + 1) this.stateTimer = Math.max(this.stateTimer, KNOCK_TIME);
       } else if (b && !this.practice) {
         if (b.ready || b.t > GIVE_UP) {
           if (b.ready) this.beginServe([this.ball.x, this.ball.y, this.ball.z]);

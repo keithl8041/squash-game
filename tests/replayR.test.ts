@@ -18,6 +18,8 @@ it('every replay flashes it', () => {
   for (let i = 0; i < 240; i++) rec.record(scene.sim, []);
   const words = (title: string) => {
     scene.replay(rec.tail(1)!, 1, title);
+    // Once the wipe has cleared.
+    for (let i = 0; i < 118; i++) scene.update(1 / 120);
     const seen: string[] = [];
     const ctx = stubContext();
     ctx.fillText = (t: string) => void seen.push(t);

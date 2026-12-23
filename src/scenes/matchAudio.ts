@@ -102,7 +102,10 @@ export class MatchAudio {
       case 'handle': {
         const p = players[ev.player];
         if (ev.what === 'bounce') this.at('floor_bounce', p.x, p.z, 0.22);
-        else if (ev.what === 'tap') this.at('racket_soft', p.x, p.z, 0.12);
+        else if (ev.what === 'knock') {
+          this.struck.add(ev.player);
+          this.at('racket_hard', p.x, p.z, 0.5, 0.95);
+        } else if (ev.what === 'tap') this.at('racket_soft', p.x, p.z, 0.12);
         // Into the hand: barely a pat.
         else if (ev.what !== 'throw') this.at('racket_soft', p.x, p.z, 0.07, 0.8);
         break;

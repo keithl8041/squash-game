@@ -136,7 +136,7 @@ Brushing past each other is fine. The call only comes if you're really held up: 
 
 **The nick:** very occasionally a ball lands right in the join of side wall and floor and rolls out flat. It can't be returned: an outright winner, replayed in slow motion. About one rally in 40 ends that way.
 
-**Replays:** after a point, press `R` (or Back on a pad) while the call is up to watch the last few seconds in slow motion. At the end of a match the **rally of the match**, its longest, plays back before the results; any key skips it.
+**Replays:** after a point, press `R` (or Back on a pad) while the call is up to watch the last few seconds in slow motion. At the end of a match the **rally of the match**, its longest, plays back before the results; Enter or `R` skips it. Before that, once you've shaken hands, the CPU has a knock on its own while you watch; Enter moves on.
 
 **After a match** the results screen shows each player's T control, winners and errors, their best and costliest shot, rally lengths, and a small map of where each player's shots bounced.
 
