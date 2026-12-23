@@ -43,6 +43,9 @@ const VISIT = 28;
 /** What someone does when a point is won. */
 export type Reaction = 'pump' | 'cheer' | 'wave' | 'clap' | 'despair' | 'slump' | 'nothing';
 
+/** What a face shows. */
+type Mood = 'calm' | 'smile' | 'joy' | 'shock' | 'glum';
+
 /** How likely each reaction is (they add up to 1): their player won it, their player lost it, or they don't mind who wins. */
 const REACTIONS: Record<'won' | 'lost' | 'neutral', [Reaction, number][]> = {
   won: [['pump', 0.3], ['cheer', 0.25], ['wave', 0.22], ['clap', 0.15], ['nothing', 0.08]],
@@ -573,7 +576,29 @@ export class Clubhouse {
     line(ctx, head, at(0.41, 0.12 + up), '#8a684a', 0.07 * s);
     const nose = at(0.44, 0.13 + up);
     ellipse(ctx, nose.x, nose.y, 0.022 * s, 0.02 * s, '#1a1512');
-    line(ctx, at(0.22, 0.2 + up), at(0.17, 0.09 + up), '#533a28', 0.06 * s);
+    // Pricked up, drooping, or just hanging.
+    line(ctx, at(0.22, 0.2 + up), pleased ? at(0.13, 0.17 + up) : at(0.17, 0.09 + up), '#533a28', 0.06 * s);
+    const ink = '#1a1512';
+    const w = Math.max(1, 0.016 * s);
+    const sulking = this.cheering && this.winner === 1;
+    // Asleep, but one eye opens now and then to check the score.
+    const peek = pleased || sulking || nowAndThen(this.time, 2, 8, 1.6) > 0.5;
+    if (peek) {
+      const eye = at(0.305, 0.178 + up);
+      ellipse(ctx, eye.x, eye.y, 0.022 * s, 0.024 * s, ink);
+      const glint = at(0.312, 0.187 + up);
+      ellipse(ctx, glint.x, glint.y, 0.007 * s, 0.007 * s, '#ffffff');
+      if (sulking) line(ctx, at(0.278, 0.205), at(0.325, 0.222), '#533a28', w * 1.4);
+    } else {
+      line(ctx, at(0.28, 0.178), at(0.305, 0.168), ink, w);
+      line(ctx, at(0.305, 0.168), at(0.33, 0.176), ink, w);
+    }
+    if (pleased) {
+      // Big grin, tongue out.
+      const pant = 0.012 * Math.sin(this.time * 18);
+      line(ctx, at(0.33, 0.095 + up), at(0.41, 0.09 + up), '#5a1a1a', 0.035 * s);
+      line(ctx, at(0.385, 0.09 + up), at(0.395, 0.04 + up + pant), '#e8808a', 0.036 * s);
+    } else line(ctx, at(0.34, sulking ? 0.095 : 0.1), at(0.42, sulking ? 0.085 : 0.1), ink, w);
   }
 
   /** The thickness of the court's glass side walls, green at the edge like any thick glass. */
@@ -613,6 +638,53 @@ export class Clubhouse {
         return { ex: arm * 0.16 + dir * 0.06, ey: 0.14, hx: dir ? dir * 0.02 : arm * -0.08, hy: 0.29 };
       default:
         return null;
+    }
+  }
+
+  /** Eyes, brows and mouth, a little over life size so they read from the court. `dir`: side-on facing, 0 if facing us. */
+  private face(ctx: CanvasRenderingContext2D, head: Pt, s: number, dir: number, mood: Mood, p: Person, skin: string): void {
+    const at = (x: number, y: number): Pt => ({ x: head.x + x * s, y: head.y - y * s });
+    const ink = '#1d1412';
+    const w = Math.max(0.9, 0.016 * s);
+    const t = this.time;
+    /** A curved stroke through three points. */
+    const curve = (a: Pt, b: Pt, c: Pt, color: string) => {
+      line(ctx, a, b, color, w);
+      line(ctx, b, c, color, w);
+    };
+    if (dir) ellipse(ctx, at(dir * 0.105, -0.012).x, at(0, -0.012).y, 0.022 * s, 0.022 * s, skin);
+    const blink = mood !== 'shock' && (t + p.phase * 2.3) % (2.8 + (p.phase % 1.7)) < 0.13;
+    // They watch the match, with the odd glance elsewhere.
+    const glance = mood === 'calm' ? nowAndThen(t, p.phase * 1.7, 7 + (p.phase % 3), 1.2) : 0;
+    const look = (dir || Math.sign(COURT.width / 2 - p.x)) * (1 - 1.7 * glance);
+    for (const e of dir ? [dir * 0.056] : [-0.043, 0.043]) {
+      const y = 0.012;
+      if (mood === 'joy') curve(at(e - 0.026, y - 0.008), at(e, y + 0.018), at(e + 0.026, y - 0.008), ink);
+      else if (blink) line(ctx, at(e - 0.024, y), at(e + 0.024, y), ink, w);
+      else {
+        // Plain dark eyes: whites this small just look like staring.
+        const open = mood === 'shock' ? 1.25 : mood === 'glum' ? 0.8 : 1;
+        const eye = at(e + look * 0.007, y - 0.003);
+        ellipse(ctx, eye.x, eye.y, 0.016 * s, 0.021 * open * s, ink);
+      }
+      if (mood === 'shock' || mood === 'glum') {
+        // Brows up in the middle: worried.
+        const inner = dir || -Math.sign(e);
+        line(ctx, at(e - inner * 0.027, y + 0.038), at(e + inner * 0.027, y + 0.058), ink, w);
+      }
+    }
+    const m = dir * 0.062;
+    const my = -0.066;
+    if (mood === 'joy') {
+      const mouth = at(m, my);
+      ellipse(ctx, mouth.x, mouth.y, (dir ? 0.026 : 0.038) * s, 0.028 * s, '#5a1a1a');
+    } else if (mood === 'shock') {
+      const mouth = at(m, my - 0.006);
+      ellipse(ctx, mouth.x, mouth.y, 0.018 * s, 0.026 * s, '#5a1a1a');
+    } else {
+      const bend = mood === 'smile' ? -0.018 : mood === 'glum' ? 0.016 : -0.004;
+      const half = dir ? 0.022 : 0.034;
+      curve(at(m - half, my - bend / 2), at(m, my + bend / 2), at(m + half, my - bend / 2), '#6a2a24');
     }
   }
 
@@ -667,6 +739,9 @@ export class Clubhouse {
       const h = at(headX - (side ? dir * 0.035 : 0) + (side ? dir * 0.04 * sink : 0), shoulder + 0.265 + nod);
       ellipse(ctx, h.x, h.y, (side ? 0.095 : 0.11) * s, 0.075 * s, hair);
       if (side) line(ctx, at(headX - dir * 0.075, shoulder + 0.25), at(headX - dir * 0.075, shoulder + 0.17), hair, 0.06 * s);
+      const glum = how === 'nothing' && p.fan !== undefined && p.fan !== this.winner;
+      const mood: Mood = react < 0.3 ? 'calm' : joy ? 'joy' : how === 'clap' ? 'smile' : how === 'despair' ? 'shock' : how === 'slump' || glum ? 'glum' : 'calm';
+      this.face(ctx, head, s, side ? dir : 0, mood, p, skin);
     }
 
     // Arms: at rest, reacting to a point, or lifting a drink.
