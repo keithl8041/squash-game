@@ -89,6 +89,8 @@ interface Doing {
   drink?: { drink: Drink; level: number; sip: number };
   /** Hand up for the barman. */
   hail?: boolean;
+  /** Sitting at a table: leave the near arm and the drink for the caller to draw, on top of it. */
+  atTable?: boolean;
 }
 
 const SKIN = ['#b98f72', '#8a6048', '#c49a7c', '#6b4a38'];
@@ -568,7 +570,10 @@ export class Clubhouse {
         drink: { drink: p.drink, level: d.level, sip: d.sip },
         hail: d.state === 'waiting' && d.served && !!p.sit,
       };
-      things.push({ z: d.z + 0.01, draw: () => this.person(ctx, who, doing) });
+      let arm = () => {};
+      doing.atTable = who.sit;
+      things.push({ z: d.z + 0.01, draw: () => void (arm = this.person(ctx, who, doing)) });
+      if (who.sit) things.push({ z: d.z + 0.03, draw: () => arm() });
     });
     if (!barmanDrawn) things.push({ z: this.bar.barman.z, draw: () => this.barman(ctx) });
     things.push(this.passerBy(ctx));
@@ -726,14 +731,14 @@ export class Clubhouse {
     const glance = mood === 'calm' ? nowAndThen(t, p.phase * 1.7, 7 + (p.phase % 3), 1.2) : 0;
     const look = (dir || Math.sign(COURT.width / 2 - p.x)) * (1 - 1.7 * glance);
     for (const e of dir ? [dir * 0.056] : [-0.043, 0.043]) {
-      const y = 0.012;
+      const y = dir ? 0.004 : -0.004;
       if (mood === 'joy') curve(at(e - 0.026, y - 0.008), at(e, y + 0.018), at(e + 0.026, y - 0.008), ink);
       else if (blink) line(ctx, at(e - 0.024, y), at(e + 0.024, y), ink, w);
       else {
         // Plain dark eyes: whites this small just look like staring.
         const open = mood === 'shock' ? 1.25 : mood === 'glum' ? 0.8 : 1;
         const eye = at(e + look * 0.007, y - 0.003);
-        ellipse(ctx, eye.x, eye.y, 0.016 * s, 0.021 * open * s, ink);
+        ellipse(ctx, eye.x, eye.y, 0.0125 * s, 0.0155 * open * s, ink);
       }
       if (mood === 'shock' || mood === 'glum') {
         // Brows up in the middle: worried.
@@ -750,14 +755,14 @@ export class Clubhouse {
       const mouth = at(m, my - 0.006);
       ellipse(ctx, mouth.x, mouth.y, 0.018 * s, 0.026 * s, '#5a1a1a');
     } else {
-      const bend = mood === 'smile' ? -0.018 : mood === 'glum' ? 0.016 : -0.004;
-      const half = dir ? 0.022 : 0.034;
-      curve(at(m - half, my - bend / 2), at(m, my + bend / 2), at(m + half, my - bend / 2), '#6a2a24');
+      const bend = mood === 'smile' ? -0.018 : mood === 'glum' ? 0.016 : -0.007;
+      const half = dir ? 0.02 : 0.027;
+      curve(at(m - half, my - bend / 2), at(m, my + bend / 2), at(m + half, my - bend / 2), '#74402f');
     }
   }
 
-  /** A member, about 1.75 m tall. */
-  private person(ctx: CanvasRenderingContext2D, p: Person, { stride, drink, hail }: Doing = {}): void {
+  /** A member, about 1.75 m tall. Returns what draws their near arm, for anyone `atTable`. */
+  private person(ctx: CanvasRenderingContext2D, p: Person, { stride, drink, hail, atTable }: Doing = {}): () => void {
     const base = this.cam.project(p.x, p.y ?? (p.z < WALL_Z ? GALLERY_Y : 0), p.z);
     const s = base.scale * (p.size ?? 1);
     const t = this.time;
@@ -818,6 +823,9 @@ export class Clubhouse {
           : { ex: 0.08, ey: -0.24, hx: 0.14, hy: -0.12 }
         : side && stride !== undefined
           ? { ex: dir * 0.26 * Math.sin(swing), ey: -0.26 * Math.cos(swing), hx: dir * (0.26 * Math.sin(swing) + 0.23 * Math.sin(swing + 0.4)), hy: -0.26 * Math.cos(swing) - 0.23 * Math.cos(swing + 0.4) }
+          : holding
+            // The glass stands on the table.
+            ? { ex: dir * 0.16, ey: -0.2, hx: dir * 0.43 - 0.026, hy: -0.14 }
           : side
             ? { ex: dir * (p.sit ? 0.12 : 0.02), ey: -0.25, hx: dir * (p.sit ? 0.36 : 0.16), hy: p.sit ? -0.24 : -0.46 }
             : p.z < WALL_Z
@@ -855,15 +863,17 @@ export class Clubhouse {
     ellipse(ctx, head.x, head.y, 0.105 * s, 0.13 * s, p.face === 'back' ? hair : skin);
     if (p.face !== 'back') {
       // Hair over the crown, and down the back of the head from the side.
-      const h = at(headX - (side ? dir * 0.035 : 0) + (side ? dir * 0.04 * sink : 0), shoulder + 0.265 + nod);
-      ellipse(ctx, h.x, h.y, (side ? 0.095 : 0.11) * s, 0.075 * s, hair);
+      const h = at(headX - (side ? dir * 0.035 : 0) + (side ? dir * 0.04 * sink : 0), shoulder + (side ? 0.27 : 0.285) + nod);
+      // High enough to leave a forehead, or the eyes get lost in it.
+      ellipse(ctx, h.x, h.y, (side ? 0.095 : 0.104) * s, (side ? 0.07 : 0.058) * s, hair);
       if (side) line(ctx, at(headX - dir * 0.075, shoulder + 0.25), at(headX - dir * 0.075, shoulder + 0.17), hair, 0.06 * s);
       const glum = how === 'nothing' && p.fan !== undefined && p.fan !== this.winner;
       const mood: Mood = react < 0.3 ? 'calm' : joy ? 'joy' : how === 'clap' ? 'smile' : how === 'despair' ? 'shock' : how === 'slump' || glum ? 'glum' : 'calm';
       this.face(ctx, head, s, side ? dir : 0, mood, p, skin);
     }
 
-    drawArm(1);
+    if (!atTable) drawArm(1);
     if (!side) drawArm(-1);
+    return () => drawArm(1);
   }
 }
