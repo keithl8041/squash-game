@@ -27,7 +27,9 @@ export interface PlayerView {
 /** The last timed preparation per player, so the swing that follows carries on from it. */
 const lastPrep = new WeakMap<Player, { anim: object; at: V3 }>();
 /** Each player's planted feet, and when (and where) they were last drawn. */
-const steppers = new WeakMap<Player, { stepper: Stepper; time: number; x: number; z: number }>();
+const steppers = new WeakMap<Player, { stepper: Stepper; time: number; x: number; z: number; vx: number; vz: number }>();
+/** The body's lean and arm swing follow a change of speed this gently (s). */
+const BODY_LAG = 0.09;
 /** Moved further than this between frames: placed (a new serve), not walked. */
 const TELEPORT = 0.8;
 
@@ -119,7 +121,7 @@ export function rigInputFor(p: Player, contact: ContactGuess | null, x = p.x, z 
   // Planted feet: step toward where the stance wants them.
   let st = steppers.get(p);
   if (!st || Math.hypot(x - st.x, z - st.z) > TELEPORT || time < st.time) {
-    st = { stepper: new Stepper(), time, x, z };
+    st = { stepper: new Stepper(), time, x, z, vx, vz };
     steppers.set(p, st);
   }
   const dt = clamp(time - st.time, 0, 0.05);
@@ -129,7 +131,10 @@ export function rigInputFor(p: Player, contact: ContactGuess | null, x = p.x, z 
   // The split step off the T: a hop as the opponent hits.
   if (p.burstT >= 0 && p.burstT < 0.05) st.stepper.splitStep();
   const feet = st.stepper.update(dt, { x, z, facing: p.facing, vx, vz }, stanceFeet(inp));
-  return { ...inp, feet: { L: feet.L, R: feet.R }, hop: feet.hop, gait: feet.gait };
+  const e = 1 - Math.exp(-dt / BODY_LAG);
+  st.vx += (vx - st.vx) * e;
+  st.vz += (vz - st.vz) * e;
+  return { ...inp, vx: st.vx, vz: st.vz, speed: Math.hypot(st.vx, st.vz), feet: { L: feet.L, R: feet.R }, hop: feet.hop, gait: feet.gait };
 }
 
 /** Is this player standing between us and the ball? Then they're drawn see-through. */

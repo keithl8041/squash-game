@@ -285,6 +285,9 @@ The camera sits higher and looks down more (6.8 m up, pitch 0.36 in `src/engine/
 ### VIS-TTL — Title painted on the wall `done`
 `src/render/wallTitle.ts`: a spray-can tag in faded club plum, made of our own strokes (no fonts), on the front wall on the title screen. The first version, big brush lettering in plum, yellow and red, is still there: set `STYLE` to `'brush'`. It fades off in the first second or so of a match.
 
+### MOV-SMO — Smoother, calmer movement `done`
+Players take long strides with time in the air (`src/render/footwork.ts`): about 4.8 steps a second at speed, from 8. A foot in the air follows a change of course. Speed builds and fades (`accel`, `decel`), the split-step pushes off hard instead of jumping to 60% of top speed, and the body eases round. CPUs plan on a ball they can reach in their stride, pace the run to arrive just before it, stick with a plan unless it really changes, and glide back to the T. They react about 25% sooner to make up for it, so rallies stay as long. `tests/grace.test.ts` guards it.
+
 ### SHR-004 — The club around the court `done`
 Purely cosmetic, `src/render/clubhouse.ts`. The court now stands in a club: a bar and tables on the left with a street at dusk through the windows (a bus every 26 s), Court 2 with its own rally and a gallery on the right, people waiting on the bench, someone walking through, and the club dog. Arms go up when a point is won (not for lets, drills or the tutorial). Everything is placed in world metres through the game camera and drawn before the court, in darker colours so the ball and players stand out. The building is painted once into an offscreen layer (`src/engine/layer.ts`, shared with the court wear); the moving parts cost about 0.9 ms a frame in headless Chrome. Shown in matches, replays, the title demo and the Pose Lab's game view. Tests are in `tests/clubhouse.test.ts`; `RENDER=1` draws `renders/club-*.png`.
 

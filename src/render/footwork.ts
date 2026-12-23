@@ -13,16 +13,16 @@ import type { V3 } from './rig';
 /**
  * A foot steps once it's this far (m) from where it belongs: small
  * adjustments at rest; at a run it stays planted until it's well behind the
- * hips (with no flight phase, a planted foot can only be about 0.45 m from
- * the hips before the leg runs out).
+ * hips (a planted foot can only be about 0.45 m from the hips before the leg
+ * runs out, so long strides come from time in the air).
  */
-const STEP_AT = 0.13;
-const STEP_AT_RUN = 0.3;
+const STEP_AT = 0.17;
+const STEP_AT_RUN = 0.34;
 /** A planted foot this far (m, flat) from the hip must step now, whatever the other is doing: never drag a leg. */
 const MUST_STEP = 0.56;
 /** Step duration (s): unhurried at rest, quick at a sprint. */
-const STEP_SLOW = 0.22;
-const STEP_FAST = 0.12;
+const STEP_SLOW = 0.27;
+const STEP_FAST = 0.3;
 /** Lift at the top of a step (m): a running knee drives up. */
 const LIFT_SLOW = 0.06;
 const LIFT_FAST = 0.25;
@@ -34,7 +34,9 @@ const LEAD = 0.97;
 /** At a full run the foot reaches this much further (m), landing in front of the hips rather than under them. */
 const REACH_AHEAD = 0.24;
 /** At speed, the next step may start once the one in the air is this far through: both feet briefly off the floor, as in running. */
-const OVERLAP_RUN = 0.3;
+const OVERLAP_RUN = 0.7;
+/** How quickly a foot in the air follows a change of course (1/s). */
+const RETARGET = 14;
 /** Split step: hop height (m) and length (s); the stance lands this much wider. */
 const HOP_HEIGHT = 0.07;
 const HOP_TIME = 0.2;
@@ -111,10 +113,22 @@ export class Stepper {
     }
     const feet = this.feet;
 
+    /** Where a foot should come down, `t` from now: where the stance will be by then, and further ahead at a run. */
+    const landing = (i: number, t: number): [number, number] => {
+      const ahead = t * LEAD + (speed > 0.1 ? (REACH_AHEAD * k) / speed : 0);
+      return [targets[i][0] + body.vx * ahead, targets[i][1] + body.vz * ahead];
+    };
+
     // Steps in progress.
     for (const f of feet) {
       if (!f.to) continue;
       f.u += dt / f.dur;
+      // Changing course mid-stride: the landing spot follows the body, less and less as the foot comes down.
+      const i = f === feet[0] ? 0 : 1;
+      const left = Math.max(0, 1 - f.u) * f.dur;
+      const go = 1 - Math.exp(-dt * RETARGET * (1 - f.u));
+      const to = landing(i, left);
+      f.to = [lerp(f.to[0], to[0], go), lerp(f.to[1], to[1], go)];
       if (f.u >= 1) {
         f.x = f.to[0];
         f.z = f.to[1];
@@ -151,9 +165,7 @@ export class Stepper {
         const f = feet[pick];
         f.dur = lerp(STEP_SLOW, STEP_FAST, k);
         f.lift = lerp(LIFT_SLOW, LIFT_FAST, k) * clamp(err[pick] / 0.3, 0.4, 1);
-        // Land ahead of where the stance is now, by about how far the body travels during the step.
-        const ahead = f.dur * LEAD + (speed > 0.1 ? (REACH_AHEAD * k) / speed : 0);
-        f.to = [targets[pick][0] + body.vx * ahead, targets[pick][1] + body.vz * ahead];
+        f.to = landing(pick, f.dur);
         f.u = 0;
         this.last = pick as 0 | 1;
       }

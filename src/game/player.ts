@@ -4,16 +4,14 @@ import type { PlayerIntent } from './controls';
 import { chooseShot, isServe, type RallyShot, type ShotKind } from './shots';
 
 export const PLAYER = {
-  maxSpeed: 4.8,
-  accel: 17,
-  decel: 26,
-  readyAccelMul: 2.0,
+  maxSpeed: 5,
+  accel: 13,
+  decel: 17,
+  readyAccelMul: 2.4,
   readyTopSpeedMul: 1.15,
   readyTime: 0.7,
-  /** Split-step: first move off the T starts at this fraction of top speed. */
-  burstSpeed: 0.6,
   burstFxTime: 0.35,
-  reach: 1.0,
+  reach: 1.06,
   readyReachBonus: 0.15,
   lungeReachBonus: 0.15,
   sweetMin: 0.3,
@@ -29,7 +27,9 @@ export const PLAYER = {
   /** Visual swing incl. follow-through and recovery to the base pose. */
   swingVisTime: 0.44,
   /** How fast the body turns toward its running direction (rad/s). */
-  turnRate: 9,
+  turnRate: 7,
+  /** ...and eases into place at this rate (1/s), so it never snaps or twitches. */
+  turnEase: 9,
   /** Squaring up to the wall you're about to hit is quicker than that. */
   shotTurnRate: 20,
   /** Furthest the body turns from the front wall while running (rad, ~70°). */
@@ -135,7 +135,7 @@ export class Player {
   readyTimer = 0;
   /** Extra reach earned by being on the T when the opponent struck. */
   readyReach = false;
-  /** Split-step available: the first move while ready launches at burst speed. */
+  /** Split-step available: the first move while ready pushes off hard. */
   burstReady = false;
   /** Time since the split-step burst fired (for effects), or -1. */
   burstT = -1;
@@ -230,11 +230,6 @@ export class Player {
       this.readyTimer -= dt;
       top *= PLAYER.readyTopSpeedMul;
       if (this.burstReady && len > 0.3) {
-        const burst = top * PLAYER.burstSpeed;
-        if (this.speed() < burst) {
-          this.vx = mx * burst;
-          this.vz = mz * burst;
-        }
         this.burstReady = false;
         this.burstT = 0;
       }
@@ -292,18 +287,19 @@ export class Player {
     const sp = this.speed();
     let target = 0;
     let rate: number = PLAYER.turnRate;
+    let ease: number = PLAYER.turnEase;
     if (this.anim) {
       target = activeWallYaw(this.anim);
       rate = PLAYER.shotTurnRate;
-    } else if (sp > 1.2) {
+      ease = PLAYER.shotTurnRate;
+    } else if (sp > 0.8) {
       let f = Math.atan2(this.vx, -this.vz);
       // Straight back: keep turning the way we already are, don't flip.
       if (Math.abs(f) > 2.6 && Math.abs(this.facing) > 0.1) f = Math.sign(this.facing) * Math.abs(f);
-      target = Math.max(-PLAYER.maxRunTurn, Math.min(PLAYER.maxRunTurn, f));
+      target = Math.max(-PLAYER.maxRunTurn, Math.min(PLAYER.maxRunTurn, f)) * Math.min(1, (sp - 0.8) / 1.6);
     }
     const diff = target - this.facing;
-    const step = rate * dt;
-    this.facing += Math.abs(diff) <= step ? diff : Math.sign(diff) * step;
+    this.facing += Math.sign(diff) * Math.min(rate * dt, Math.abs(diff) * Math.min(1, ease * dt));
   }
 
   /** Both buttons: throw yourself at a ball that's out of reach. */
@@ -476,7 +472,8 @@ export class Player {
     const gx = px + nx * 0.6 - this.x;
     const gz = pz + nz * 0.6 - this.z;
     const gl = Math.hypot(gx, gz);
-    const step = Math.min(gl, PLAYER.assistSlide * this.assist * dt);
+    // Eased in and out, so it reads as a last adjusting step.
+    const step = Math.min(gl * Math.min(1, 7 * dt), PLAYER.assistSlide * this.assist * Math.min(1, this.anim.t / 0.1) * dt);
     if (gl < 1e-3) return;
     const ox = this.x;
     const oz = this.z;

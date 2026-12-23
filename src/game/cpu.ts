@@ -38,13 +38,15 @@ function standFor(bx: number, bz: number): { x: number; z: number } {
 }
 
 /** Forward-simulate a copy of the ball to find the earliest point we can reach in time. */
-export function predictStand(ball: Ball, ref: Referee, self: Player, delay: number): { x: number; z: number } {
+export function predictStand(ball: Ball, ref: Referee, self: Player, delay: number): { x: number; z: number; t: number } {
   const b = ball.copy();
   const events: BallEvent[] = [];
   let front = ref.phase === 'live';
   let bounces = ref.floorBounces;
   const vmax = PLAYER.maxSpeed * self.speedMul;
-  let fallback: { x: number; z: number } | null = null;
+  let fallback: { x: number; z: number; t: number } | null = null;
+  /** The first ball we could reach flat out. */
+  let rushed: { x: number; z: number; t: number } | null = null;
   for (let i = 1; i <= PREDICT_STEPS; i++) {
     events.length = 0;
     b.step(PREDICT_DT, events);
@@ -55,11 +57,14 @@ export function predictStand(ball: Ball, ref: Referee, self: Player, delay: numb
     if (bounces >= 2) break;
     if (!front || b.y < 0.12 || b.y > 1.3) continue;
     const s = standFor(b.x, b.z);
-    const need = delay + Math.hypot(s.x - self.x, s.z - self.z) / vmax + 0.12;
-    fallback = s;
-    if (need <= i * PREDICT_DT) return s;
+    const t = i * PREDICT_DT;
+    const run = Math.hypot(s.x - self.x, s.z - self.z) / vmax;
+    fallback = { ...s, t };
+    if (delay + run + 0.12 <= t) rushed ??= fallback;
+    // Better a ball we can get to in our stride.
+    if (delay + run / STRIDE_PACE + 0.12 <= t) return fallback;
   }
-  return fallback ?? HOME;
+  return rushed ?? fallback ?? { ...HOME, t: 0 };
 }
 
 export function chooseCpuShot(self: Player, opp: Player, ball: Ball, skill: CpuSkill, rng: Rng, style: CpuStyle = {}): RallyShot {
@@ -100,6 +105,15 @@ export function chooseCpuServe(skill: CpuSkill, rng: Rng, style: CpuStyle = {}):
 /** Serve timing error (s, s.d.): the best there is, and what each unit of aim error adds. */
 const SERVE_SLIP = [0.014, 0.014] as const;
 
+/** Pace, as a share of top speed: the run a CPU likes to plan on, its slowest, and going back to the T. */
+const STRIDE_PACE = 0.88;
+const MIN_PACE = 0.45;
+const RECOVER_PACE = 0.88;
+/** It aims to be there this long before the ball (s). */
+const ARRIVE_EARLY = 0.3;
+/** A new guess at where to stand must differ by this much to be worth changing course for (m). */
+const REPLAN_AT = 0.22;
+
 /** Lead time: the CPU commits its shot this long before the ball arrives, so it telegraphs. */
 const PRESS_LEAD = 0.28;
 
@@ -130,6 +144,10 @@ export class CpuController {
   private react = 0;
   private replan = 0;
   private target = { ...HOME };
+  /** Time left until the ball gets to the target (s). */
+  private due = 0;
+  /** Stepping out of the opponent's way. */
+  private clearing = false;
   private serveDelay = 1;
   /** The serve we've thrown the ball up for, and when we'll hit it (s after the throw). */
   private serving: { kind: ServeKind; at: number } | null = null;
@@ -225,13 +243,15 @@ export class CpuController {
         return intent;
       }
       this.replan -= dt;
+      this.due -= dt;
       if (this.replan <= 0) {
         const stand = predictStand(w.ball, w.referee, me, 0);
         const k = clamp(Math.hypot(w.ball.x - me.x, w.ball.z - me.z) / 3, 0, 1);
-        this.target = {
-          x: clamp(stand.x + this.bias.x * k, PLAYER.radius, COURT.width - PLAYER.radius),
-          z: clamp(stand.z + this.bias.z * k, 0.4, COURT.length - PLAYER.radius),
-        };
+        const x = clamp(stand.x + this.bias.x * k, PLAYER.radius, COURT.width - PLAYER.radius);
+        const z = clamp(stand.z + this.bias.z * k, 0.4, COURT.length - PLAYER.radius);
+        // Stick with the plan unless it's really changed: no twitching after every new guess.
+        if (this.target === HOME || Math.hypot(x - this.target.x, z - this.target.z) > REPLAN_AT) this.target = { x, z };
+        this.due = stand.t;
         this.replan = 0.1;
       }
 
@@ -284,7 +304,10 @@ export class CpuController {
           return intent;
         }
       }
-      this.steer(intent, this.target.x, this.target.z);
+      // Run to arrive in good time, not flat out to stand and wait.
+      const far = Math.hypot(this.target.x - me.x, this.target.z - me.z);
+      const pace = far / Math.max(0.05, this.due - ARRIVE_EARLY) / (PLAYER.maxSpeed * me.speedMul);
+      this.steer(intent, this.target.x, this.target.z, clamp(pace, MIN_PACE, 1));
       return intent;
     }
 
@@ -298,7 +321,8 @@ export class CpuController {
     let goal = this.readTarget ?? HOME;
     if (w.state === 'rally' && w.referee.awaiting(opp.id)) goal = this.clear(dt, w, goal);
     this.target = goal;
-    this.steer(intent, goal.x, goal.z);
+    // Reading a shot or getting out of the way is urgent; gliding back to the T isn't.
+    this.steer(intent, goal.x, goal.z, goal === HOME ? RECOVER_PACE : 1);
     return intent;
   }
 
@@ -316,11 +340,13 @@ export class CpuController {
     }
     const b = this.oppBall;
     if (!b) return goal;
-    const room = PLAYER.radius * 2 + 0.45;
+    // Once clearing, clear properly: a little further, so it doesn't stop and start.
+    const room = PLAYER.radius * 2 + (this.clearing ? 0.65 : 0.45);
     // Their path: opponent -> ball. Their shot: ball -> front wall (straight ahead).
     const path = segDist(me.x, me.z, opp.x, opp.z, b.x, b.z);
     const lane = me.z < b.z ? Math.abs(me.x - b.x) : Infinity;
-    if (path >= room && lane >= room) return goal;
+    this.clearing = path < room || lane < room;
+    if (!this.clearing) return goal;
     // Step out sideways, away from the ball's line, toward the goal's side if possible.
     const away = me.x === b.x ? (goal.x >= me.x ? 1 : -1) : Math.sign(me.x - b.x);
     const x = clamp(b.x + away * (room + 0.3), PLAYER.radius, COURT.width - PLAYER.radius);
@@ -329,12 +355,12 @@ export class CpuController {
     return { x: cx, z: clamp(lerp(me.z, goal.z, 0.5), 0.4, COURT.length - PLAYER.radius) };
   }
 
-  private steer(intent: PlayerIntent, tx: number, tz: number): void {
+  private steer(intent: PlayerIntent, tx: number, tz: number, pace = 1): void {
     const dx = tx - this.self.x;
     const dz = tz - this.self.z;
     const dist = Math.hypot(dx, dz);
     if (dist < 0.05) return;
-    const k = Math.min(1, dist / 0.4) / dist;
+    const k = Math.min(pace, dist / 0.7) / dist;
     intent.mx = dx * k;
     intent.mz = dz * k;
   }

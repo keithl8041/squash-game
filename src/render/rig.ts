@@ -311,7 +311,7 @@ function carryArms(p: Pose, inp: RigInput, amt: number, gait: number): Pose {
   const [, back] = runDir(inp);
   // Shuffling sideways or backing off, the arms stay quieter.
   const swing = gait * amt * (0.35 + 0.65 * clamp(-back, 0, 1));
-  const body: Pose = { ...p, torsoYaw: p.torsoYaw - 0.22 * swing, hipYaw: 0.1 * swing };
+  const body: Pose = { ...p, torsoYaw: p.torsoYaw - 0.18 * swing, hipYaw: 0.1 * swing };
   const t = trunk(inp.feet ? { ...body, footL: inp.feet.L, footR: inp.feet.R } : body);
   const reach = (sh: V3, out: 1 | -1, shoulder: number, elbow: number, inward: number, flare: number): V3 => {
     const seg = (a: number, side: number, l: number): V3 => {
@@ -320,9 +320,9 @@ function carryArms(p: Pose, inp: RigInput, amt: number, gait: number): Pose {
     };
     return add(add(sh, seg(shoulder, flare, ARM_UPPER)), seg(shoulder + elbow, -inward, ARM_LOWER));
   };
-  const hand = reach(t.shR, 1, 0.12 - 0.38 * swing, 1.4, -0.22, 0.24);
+  const hand = reach(t.shR, 1, 0.12 - 0.38 * swing, 1.4, -0.12, 0.1);
   // Forward swing folds the elbow, back swing opens it.
-  const free = reach(t.shL, -1, 0.05 * (1 - amt) - 0.1 * amt + 0.95 * swing, 1.4 + 0.2 * amt + 0.25 * swing, 0.2, 0.18);
+  const free = reach(t.shL, -1, 0.05 * (1 - amt) - 0.1 * amt + 0.95 * swing, 1.4 + 0.2 * amt + 0.25 * swing, 0.2, 0.16);
   const dir = norm(add(add(mul(t.fwd, 0.55), mul(t.right, 0.12)), [0, 0.8, 0]));
   return { ...body, hand, free, aim: add(hand, mul(dir, 0.6)), face: add(mul(t.fwd, 0.75), mul(t.right, -0.65)), elbow: 0, tuck: 1 };
 }

@@ -46,12 +46,16 @@ describe('shot commitment (telegraph)', () => {
 });
 
 describe('split-step off the T', () => {
-  it('launches the first move at burst speed', () => {
+  it('pushes off hard, but from standing: no jump to full speed', () => {
     const { p } = setup();
     p.grantReady();
+    const { p: flat } = setup();
     p.move(1 / 120, { ...NO_INTENT, mx: 1 });
-    expect(p.speed()).toBeGreaterThan(PLAYER.maxSpeed * PLAYER.burstSpeed);
     expect(p.burstT).toBeGreaterThanOrEqual(0);
+    expect(p.speed()).toBeLessThan(0.5);
+    for (let i = 0; i < 14; i++) p.move(1 / 120, { ...NO_INTENT, mx: 1 });
+    for (let i = 0; i < 15; i++) flat.move(1 / 120, { ...NO_INTENT, mx: 1 });
+    expect(p.speed()).toBeGreaterThan(flat.speed() * 1.8);
   });
 
   it('without the T, the first step starts from standing', () => {
