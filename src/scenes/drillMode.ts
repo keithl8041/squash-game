@@ -13,6 +13,8 @@ const END_DELAY = 1.2;
 export class DrillMode implements MatchMode {
   readonly courtTop = 76;
   readonly hideHeldBall = true;
+  /** Here to teach: every guide, whatever the ball. */
+  readonly guides = 3;
   private ended = 0;
 
   constructor(

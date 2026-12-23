@@ -2,6 +2,7 @@ import type { Camera } from '../engine/camera';
 import { roundRect, text } from '../engine/draw';
 import { VIEW_W } from '../engine/view';
 import { keyLabel, keysLabel } from '../game/controls';
+import type { GuideLevel } from '../game/ballTypes';
 import { COURT, inServiceBox } from '../game/court';
 import type { Player } from '../game/player';
 import type { RallyResult } from '../game/referee';
@@ -18,6 +19,7 @@ import type { MatchMode, ModeHost } from './matchMode';
 const BANNER_Y = 74;
 /** How long the result of your serve stays up (s). */
 const SERVED_SHOWN = 2.6;
+const OUT_OF_BOX = 'Get back in the box, or it\'s a foot fault!';
 const HITSTOP = 0.045;
 const HITSTOP_MIN_SPEED = 13;
 /** Point replay: the last this-many seconds, at this speed. */
@@ -61,6 +63,10 @@ export class VersusMode implements MatchMode {
 
   constructor(private host: ModeHost) {}
 
+  get guides(): GuideLevel {
+    return this.host.sim.ballType.guides;
+  }
+
   get shown(): readonly Player[] {
     return this.host.sim.players;
   }
@@ -89,11 +95,14 @@ export class VersusMode implements MatchMode {
       case 'strike': {
         const p = sim.players[ev.player];
         if (ev.miss !== undefined) {
-          if (this.host.controllers[ev.player].kind === 'human' && isServe(ev.kind)) {
-            this.served = { kind: ev.kind, t: ev.tossT ?? 0, miss: ev.miss, right: sim.referee.serveToLeft === true, assist: p.assist, age: 0, landed: null };
+          const yours = this.host.controllers[ev.player].kind === 'human' && isServe(ev.kind) ? ev.kind : null;
+          if (yours && this.guides >= 2) {
+            this.served = { kind: yours, t: ev.tossT ?? 0, miss: ev.miss, right: sim.referee.serveToLeft === true, assist: p.assist, age: 0, landed: null };
           } else {
+            // No meter on this ball: at most a word on the timing.
+            const v = yours && this.guides === 1 ? serveVerdict(yours, ev.miss) : null;
             // To the court side of the server, clear of their own labels.
-            effects.float(ev.x + (p.x > COURT.width / 2 ? -0.9 : 0.9), ev.y + 0.2, ev.z, SHOT_LABEL[ev.kind], p.color, 18, 0.9);
+            effects.float(ev.x + (p.x > COURT.width / 2 ? -0.9 : 0.9), ev.y + 0.2, ev.z, v ? v.title : SHOT_LABEL[ev.kind], v ? v.color : p.color, 18, 0.9);
           }
         } else {
           const label = ev.volley ? `VOLLEY ${SHOT_LABEL[ev.kind]}` : SHOT_LABEL[ev.kind];
@@ -173,20 +182,22 @@ export class VersusMode implements MatchMode {
 
   drawFloor(ctx: CanvasRenderingContext2D, cam: Camera): void {
     const { sim, controllers } = this.host;
+    const g = this.guides;
     const s = this.served;
-    if (s) drawServeTarget(ctx, cam, s.kind, s.right, s.landed, serveVerdict(s.kind, s.miss).color);
-    else if (sim.state === 'serve' && controllers[sim.match.server].kind === 'human') {
+    if (s) {
+      if (g >= 3) drawServeTarget(ctx, cam, s.kind, s.right, s.landed, serveVerdict(s.kind, s.miss).color);
+    } else if (g > 0 && sim.state === 'serve' && controllers[sim.match.server].kind === 'human') {
       const server = sim.players[sim.match.server];
       const right = sim.match.box[server.id] === 'R';
-      drawServeBox(ctx, cam, server, right);
-      if (sim.toss !== null) drawServeTarget(ctx, cam, sim.tossKind, right, null, '#ffffff');
+      if (g >= 2 || !inServiceBox(server.x, server.z, right)) drawServeBox(ctx, cam, server, right);
+      if (g >= 3 && sim.toss !== null) drawServeTarget(ctx, cam, sim.tossKind, right, null, '#ffffff');
     }
   }
 
   drawHud(ctx: CanvasRenderingContext2D, time: number): void {
     const { sim } = this.host;
     drawHud(ctx, sim.players, sim.match, sim.ballType, sim.warmth);
-    if (sim.state === 'serve') this.drawServePrompt(ctx, time);
+    if (sim.state === 'serve' && this.guides > 0) this.drawServePrompt(ctx, time);
     const s = this.served;
     if (s) drawServeMeter(ctx, this.host.cam, s.right, s.kind, s.t, s.assist, { miss: s.miss }, Math.min(1, (SERVED_SHOWN - s.age) / 0.3));
     if (this.banner) {
@@ -199,6 +210,11 @@ export class VersusMode implements MatchMode {
     }
   }
 
+  private promptLine(ctx: CanvasRenderingContext2D, line: string, color: string): void {
+    roundRect(ctx, VIEW_W / 2 - 200, 74, 400, 38, 10, 'rgba(10,14,26,0.85)');
+    text(ctx, line, VIEW_W / 2, 93, { size: 18, color });
+  }
+
   private drawServePrompt(ctx: CanvasRenderingContext2D, time: number): void {
     const { sim, controllers, app } = this.host;
     const server = sim.players[sim.match.server];
@@ -208,10 +224,15 @@ export class VersusMode implements MatchMode {
     const right = sim.match.box[server.id] === 'R';
     const up = sim.toss !== null;
     const out = !inServiceBox(server.x, server.z, right);
+    if (this.guides === 1) {
+      // Just whose serve it is, and a warning when they've strayed.
+      if (!up || out) this.promptLine(ctx, out ? OUT_OF_BOX : `${server.name} to serve`, out ? '#ff5d5d' : '#ffffff');
+      return;
+    }
     if (sim.toss !== null) drawServeMeter(ctx, this.host.cam, right, sim.tossKind, sim.toss, server.assist, null);
     const pad = b.pad >= 0 && app.input.padConnected(b.pad);
     // On a plate: the wall behind is white.
-    const title = out ? 'Get back in the box, or it\'s a foot fault!' : up ? 'Tap again when the needle is in the GREEN' : `${server.name} to serve: tap to pick a serve`;
+    const title = out ? OUT_OF_BOX : up ? 'Tap again when the needle is in the GREEN' : `${server.name} to serve: tap to pick a serve`;
     roundRect(ctx, VIEW_W / 2 - 290, 74, 580, up ? 38 : pad ? 104 : 82, 10, 'rgba(10,14,26,0.85)');
     text(ctx, title, VIEW_W / 2, 93, { size: 18, color: out ? '#ff5d5d' : up ? '#46d98a' : '#ffffff', alpha: up || out ? 1 : 0.8 + 0.2 * Math.sin(time * 5) });
     if (up) return;

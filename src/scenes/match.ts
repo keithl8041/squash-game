@@ -343,14 +343,14 @@ export class MatchScene implements Scene, ModeHost {
 
     const shown = mode.shown;
     const tPlayer = mode.tPlayer();
-    drawCourt(ctx, this.cam, { tColor: tPlayer ? tPlayer.color : null, time: this.time });
+    drawCourt(ctx, this.cam, { tColor: tPlayer && mode.guides >= 2 ? tPlayer.color : null, bareT: mode.guides === 0, time: this.time });
     this.wear.drawWalls(ctx);
     // The title is on the wall as you walk on, and fades as the game starts.
     drawWallTitle(ctx, this.cam, Math.min(1, (TITLE_GONE - this.time) / TITLE_FADE));
     this.wear.drawFloor(ctx);
     mode.drawFloor(ctx, this.cam, this.time);
     this.effects.drawMarks(ctx, this.cam);
-    for (const p of shown) if (p.recovering || p === tPlayer) drawTArrow(ctx, this.cam, p, alpha, this.time);
+    if (mode.guides >= 3) for (const p of shown) if (p.recovering || p === tPlayer) drawTArrow(ctx, this.cam, p, alpha, this.time);
     if (this.landing) drawLandingMarker(ctx, this.cam, this.landing, this.landingHint(), this.time);
     const ballShown = !(mode.hideHeldBall && ball.held);
     drawShadows(ctx, this.cam, shown, ballShown ? ball : null, alpha);
@@ -374,7 +374,7 @@ export class MatchScene implements Scene, ModeHost {
         z: p.z,
         draw: () => {
           const c = this.controllers[p.id];
-          const showTCue = cues && c.kind === 'human' && p.recovering && distToT(p.x, p.z) > 1.4;
+          const showTCue = cues && this.mode.guides >= 3 && c.kind === 'human' && p.recovering && distToT(p.x, p.z) > 1.4;
           // Live play: predict the hit so the swing meets the ball on time.
           const contact = cues && p.anim?.phase === 'prep' && !p.dive ? predictContact(this.sim.ball, this.sim.referee, p) : null;
           drawPlayer(ctx, this.cam, { p, label: c.label, showTCue, contact }, alpha, this.time, ball !== null && hidesBall(this.cam, p, ball, alpha));
@@ -392,7 +392,7 @@ export class MatchScene implements Scene, ModeHost {
     const f = r.frame();
     const alpha = r.alpha();
     this.club.draw(ctx);
-    drawCourt(ctx, this.cam, { tColor: null, time: this.time });
+    drawCourt(ctx, this.cam, { tColor: null, bareT: this.mode.guides === 0, time: this.time });
     this.wear.drawWalls(ctx);
     this.wear.drawFloor(ctx);
     drawShadows(ctx, this.cam, f.players, f.ball, alpha);
@@ -445,6 +445,8 @@ export class MatchScene implements Scene, ModeHost {
     roundRect(ctx, VIEW_W / 2 - 220, VIEW_H / 2 - 90, 440, 180, 16, 'rgba(18,24,42,0.95)', '#5be49b');
     text(ctx, 'PAUSED', VIEW_W / 2, VIEW_H / 2 - 35, { size: 42, weight: '900' });
     text(ctx, `ESC / Start resume  ·  Q / Back quit  ·  M sound ${this.app.sound.muted ? 'off' : 'on'}`, VIEW_W / 2, VIEW_H / 2 + 30, { size: 18, color: '#b8c0d6', weight: '600' });
+    // Harder balls don't prompt you to serve, so it's written down here.
+    text(ctx, 'Serve: one tap throws the ball up, the next hits it', VIEW_W / 2, VIEW_H / 2 + 5, { size: 14, color: '#dfe4f2', weight: '600' });
     if (this.link) text(ctx, 'Online: the match carries on while this is open.', VIEW_W / 2, VIEW_H / 2 + 62, { size: 14, color: '#ffd23a', weight: '600' });
   }
 }

@@ -21,6 +21,8 @@ if (tinLogoUrl && typeof Image !== 'undefined') {
 export interface CourtOpts {
   /** Colour to pulse the T in (the player who should be recovering), or null. */
   tColor: string | null;
+  /** Leave the T unmarked: just the painted lines. */
+  bareT?: boolean;
   time: number;
 }
 
@@ -92,6 +94,7 @@ export function drawBackGlass(ctx: CanvasRenderingContext2D, cam: Camera): void 
 }
 
 function drawTZone(ctx: CanvasRenderingContext2D, cam: Camera, o: CourtOpts): void {
+  if (o.bareT) return;
   const ring: Pt[] = [];
   for (let i = 0; i < 40; i++) {
     const a = (i / 40) * Math.PI * 2;

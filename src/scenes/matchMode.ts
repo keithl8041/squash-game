@@ -1,4 +1,5 @@
 import type { Camera } from '../engine/camera';
+import type { GuideLevel } from '../game/ballTypes';
 import type { Controller } from '../game/controllers';
 import type { Clip } from '../game/replay';
 import type { Player } from '../game/player';
@@ -41,6 +42,8 @@ export interface MatchMode {
   readonly shown: readonly Player[];
   /** Don't draw the ball while it's held (ghosting has no ball). */
   readonly hideHeldBall: boolean;
+  /** How much on-court coaching to draw. */
+  readonly guides: GuideLevel;
   /** Player the T pulses for (should be recovering), if any. */
   tPlayer(): Player | undefined;
   /** Floor guides, under the players. */

@@ -79,6 +79,17 @@ While serving you can walk around, and shuffle a little once the ball is up (it 
 
 As in real squash, a serve must hit the front wall above the service line and, unless it's volleyed, first bounce in the opposite back quarter. Otherwise it's a FAULT.
 
+**The guides fade as the ball gets harder:**
+
+| Ball | What's left |
+|---|---|
+| Blue | Everything: the arrow back to the T, the serve keys and meter, the box, where the serve is aimed and where it landed |
+| Red | The T still lights up; the serve keys, meter and box stay. No arrow, no serve target |
+| Yellow | A faint ring on the T, a word on how you timed your serve, and a warning if you leave the box |
+| Double yellow | Nothing. Just squash |
+
+The ladder follows its opponent's ball. Drills and the tutorial always show their guides. The landing ring has its own setting.
+
 **Lets and strokes:** after you hit, **clear**: get out of your opponent's way to the ball and out of the line of their shot to the front wall. If you're running for the ball and your opponent is in the way, the referee stops play:
 
 | Call | When | Result |
