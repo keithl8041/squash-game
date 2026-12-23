@@ -33,12 +33,29 @@ const C2 = { x0: 8.3, x1: 14.7, h: 2.5, z0: WALL_Z - COURT.length } as const;
 const C2_BEAT = 1.35;
 const GALLERY_Y = 2.6;
 /** Seconds the club takes to settle down after a point. */
-const CHEER_TIME = 1.8;
+const CHEER_TIME = 2.6;
 /** Bus timetable: one every so many seconds, at this speed (m/s). */
 const BUS_EVERY = 26;
 const BUS_SPEED = 7;
 /** A passer-by's visit to the glass, there and back, in metres' worth of walking. */
 const VISIT = 28;
+
+/** What someone does when a point is won. */
+export type Reaction = 'pump' | 'cheer' | 'wave' | 'clap' | 'despair' | 'slump' | 'nothing';
+
+/** How likely each reaction is (they add up to 1): their player won it, their player lost it, or they don't mind who wins. */
+const REACTIONS: Record<'won' | 'lost' | 'neutral', [Reaction, number][]> = {
+  won: [['pump', 0.3], ['cheer', 0.25], ['wave', 0.22], ['clap', 0.15], ['nothing', 0.08]],
+  lost: [['nothing', 0.5], ['despair', 0.25], ['slump', 0.2], ['clap', 0.05]],
+  neutral: [['nothing', 0.45], ['clap', 0.45], ['cheer', 0.1]],
+};
+
+/** Someone's reaction to a point: `fan` is who they support, `roll` (0..1) their mood this time. */
+export function reactionTo(winner: 0 | 1, fan: 0 | 1 | undefined, roll: number): Reaction {
+  let left = roll;
+  for (const [r, p] of REACTIONS[fan === undefined ? 'neutral' : fan === winner ? 'won' : 'lost']) if ((left -= p) < 0) return r;
+  return 'nothing';
+}
 
 type Drink = 'stout' | 'red' | 'white' | 'cup';
 
@@ -58,6 +75,8 @@ interface Person {
   size?: number;
   /** Holds a drink and sips it now and then. */
   drink?: Drink;
+  /** Who they support: 0 = the near side of the scoreboard (you), 1 = the other; nobody if left out. */
+  fan?: 0 | 1;
   /** Offsets their timing, so nobody moves in step. */
   phase: number;
 }
@@ -66,8 +85,8 @@ const SKIN = ['#b98f72', '#8a6048', '#c49a7c', '#6b4a38'];
 
 const BAR_STAFF: Person = { x: -5.9, z: 2.95, face: 'front', shirt: '#8b8f9c', hair: '#2a1d18', skin: SKIN[1], phase: 0.4 };
 const DRINKERS: Person[] = [
-  { x: -7.2, z: 4.3, face: 'back', shirt: '#7c4a3a', hair: '#574334', skin: SKIN[0], phase: 2.1 },
-  { x: -3.4, z: 4.3, face: -1, shirt: '#3f6b62', hair: '#1f1a1a', skin: SKIN[3], drink: 'stout', phase: 5.3 },
+  { x: -7.2, z: 4.3, face: 'back', shirt: '#7c4a3a', hair: '#574334', skin: SKIN[0], fan: 0, phase: 2.1 },
+  { x: -3.4, z: 4.3, face: -1, shirt: '#3f6b62', hair: '#1f1a1a', skin: SKIN[3], drink: 'stout', fan: 1, phase: 5.3 },
 ];
 /** Two tables on the bar side, the people at each drawn around it. */
 const TABLES: { x: number; z: number; people: Person[] }[] = [
@@ -75,33 +94,33 @@ const TABLES: { x: number; z: number; people: Person[] }[] = [
     x: -3.75,
     z: 6,
     people: [
-      { x: -4.6, z: 6, face: 1, sit: true, shirt: '#8a6a3a', hair: '#6d6a68', skin: SKIN[2], drink: 'stout', phase: 1.2 },
-      { x: -2.9, z: 6, face: -1, sit: true, shirt: '#5a4a80', hair: '#4a2c1c', skin: SKIN[0], drink: 'red', phase: 3.9 },
+      { x: -4.6, z: 6, face: 1, sit: true, shirt: '#8a6a3a', hair: '#6d6a68', skin: SKIN[2], drink: 'stout', fan: 0, phase: 1.2 },
+      { x: -2.9, z: 6, face: -1, sit: true, shirt: '#5a4a80', hair: '#4a2c1c', skin: SKIN[0], drink: 'red', fan: 1, phase: 3.9 },
     ],
   },
   {
     x: -2.7,
     z: 8,
     people: [
-      { x: -3.52, z: 8, face: 1, sit: true, shirt: '#35597f', hair: '#231a17', skin: SKIN[3], drink: 'cup', phase: 6.6 },
-      { x: -1.88, z: 8, face: -1, sit: true, shirt: '#8a4350', hair: '#8c6a3c', skin: SKIN[2], drink: 'white', phase: 0.3 },
+      { x: -3.52, z: 8, face: 1, sit: true, shirt: '#35597f', hair: '#231a17', skin: SKIN[3], drink: 'cup', fan: 0, phase: 6.6 },
+      { x: -1.88, z: 8, face: -1, sit: true, shirt: '#8a4350', hair: '#8c6a3c', skin: SKIN[2], drink: 'white', fan: 1, phase: 0.3 },
     ],
   },
 ];
 const GALLERY: Person[] = [
-  { x: 8.6, z: 1.9, face: 'front', shirt: '#6f7f4a', hair: '#30231c', skin: SKIN[0], phase: 0.2 },
-  { x: 9.3, z: 1.9, face: 'front', shirt: '#8a4a3a', hair: '#7a7774', skin: SKIN[2], phase: 1.7 },
-  { x: 10.9, z: 1.9, face: 'front', shirt: '#41689a', hair: '#1c1716', skin: SKIN[1], phase: 2.6 },
-  { x: 11.6, z: 1.9, face: 'front', shirt: '#8b8468', hair: '#8c6a3c', skin: SKIN[0], size: 0.85, phase: 3.3 },
+  { x: 8.6, z: 1.9, face: 'front', shirt: '#6f7f4a', hair: '#30231c', skin: SKIN[0], fan: 0, phase: 0.2 },
+  { x: 9.3, z: 1.9, face: 'front', shirt: '#8a4a3a', hair: '#7a7774', skin: SKIN[2], fan: 0, phase: 1.7 },
+  { x: 10.9, z: 1.9, face: 'front', shirt: '#41689a', hair: '#1c1716', skin: SKIN[1], fan: 1, phase: 2.6 },
+  { x: 11.6, z: 1.9, face: 'front', shirt: '#8b8468', hair: '#8c6a3c', skin: SKIN[0], size: 0.85, fan: 1, phase: 3.3 },
   { x: 13.2, z: 1.9, face: 'front', shirt: '#6a4a7c', hair: '#241b18', skin: SKIN[3], phase: 4.4 },
 ];
 /** Next on court, waiting on the bench. */
 const BENCH_X = 9.6;
 const BENCH: Person[] = [
-  { x: BENCH_X, z: 5.2, face: -1, sit: true, shirt: '#94803c', hair: '#2a1d18', skin: SKIN[3], phase: 2.9 },
-  { x: BENCH_X, z: 6.7, face: -1, sit: true, shirt: '#3a7a70', hair: '#59402c', skin: SKIN[0], phase: 5.8 },
+  { x: BENCH_X, z: 5.2, face: -1, sit: true, shirt: '#94803c', hair: '#2a1d18', skin: SKIN[3], fan: 0, phase: 2.9 },
+  { x: BENCH_X, z: 6.7, face: -1, sit: true, shirt: '#3a7a70', hair: '#59402c', skin: SKIN[0], fan: 1, phase: 5.8 },
 ];
-const JUNIOR: Person = { x: 8.5, z: 8.4, face: -1, shirt: '#8c4058', legs: '#20242f', hair: '#4a2c1c', skin: SKIN[2], size: 0.8, phase: 1.1 };
+const JUNIOR: Person = { x: 8.5, z: 8.4, face: -1, shirt: '#8c4058', legs: '#20242f', hair: '#4a2c1c', skin: SKIN[2], size: 0.8, fan: 0, phase: 1.1 };
 
 /** 0..1..0 over the middle of each `every` seconds: a sip, a wave. */
 function nowAndThen(time: number, phase: number, every: number, lasts: number): number {
@@ -120,6 +139,9 @@ export class Clubhouse {
   private painted = false;
   private time = 0;
   private cheerLeft = 0;
+  /** Who won the last point, and how many there have been (each gets fresh reactions). */
+  private winner: 0 | 1 = 0;
+  private points = 0;
 
   constructor(private readonly cam: Camera) {}
 
@@ -128,9 +150,21 @@ export class Clubhouse {
     this.cheerLeft = Math.max(0, this.cheerLeft - dt);
   }
 
-  /** A point was won: arms go up around the club. */
-  cheer(): void {
+  /** A point was won, and the club takes it in its own ways. `winner`: 0 = the player at home here (you), 1 = the other. */
+  cheer(winner: 0 | 1 = 0): void {
     this.cheerLeft = CHEER_TIME;
+    this.winner = winner;
+    this.points++;
+  }
+
+  /** This person's reaction now, and how far into it they are (0..1..0): each starts and stops in their own time. */
+  private reacting(p: Person): { how: Reaction; k: number } {
+    if (!this.cheering) return { how: 'nothing', k: 0 };
+    const n = this.points * 17.3 + p.phase * 91.7;
+    const start = hash(n + 1) * 0.6;
+    const lasts = 0.9 + hash(n + 2) * 1.1;
+    const t = CHEER_TIME - this.cheerLeft - start;
+    return { how: reactionTo(this.winner, p.fan, hash(n)), k: clamp(Math.min(t * 6, (lasts - t) * 4), 0, 1) };
   }
 
   get cheering(): boolean {
@@ -518,14 +552,15 @@ export class Clubhouse {
     );
   }
 
-  /** The club dog, asleep by the tables with one ear on the match. */
+  /** The club dog, asleep by the tables with one ear on the match. Yours, whatever anyone says. */
   private dog(ctx: CanvasRenderingContext2D): void {
+    const pleased = this.cheering && this.winner === 0;
     const c = this.cam.project(-1.9, 0, 9.35);
     const s = c.scale;
     const at = (dx: number, y: number): Pt => ({ x: c.x + dx * s, y: c.y - y * s });
     const breath = 0.008 * Math.sin(this.time * 2.2);
-    const wag = this.cheering ? 0.09 * Math.sin(this.time * 22) : 0.02 * Math.sin(this.time * 1.3);
-    const up = this.cheering ? 0.12 : 0;
+    const wag = pleased ? 0.09 * Math.sin(this.time * 22) : 0.02 * Math.sin(this.time * 1.3);
+    const up = pleased ? 0.12 : 0;
     ellipse(ctx, c.x, c.y, 0.62 * s, 0.17 * s, '#4a3140');
     ellipse(ctx, c.x, c.y, 0.53 * s, 0.13 * s, '#583b4b');
     line(ctx, at(-0.32, 0.1), at(-0.5, 0.13 + wag), '#6b4b33', 0.05 * s);
@@ -551,6 +586,36 @@ export class Clubhouse {
     }
   }
 
+  /**
+   * Where an arm goes in a reaction (elbow and hand from the shoulder), or
+   * null if it stays put. `dir`: side-on facing, 0 if facing us or away.
+   */
+  private armFor(how: Reaction, arm: number, one: boolean, dir: number, t: number): { ex: number; ey: number; hx: number; hy: number } | null {
+    switch (how) {
+      case 'cheer':
+        return { ex: arm * 0.13, ey: 0.16, hx: arm * 0.18 + 0.04 * Math.sin(t * 12 + arm), hy: 0.42 };
+      case 'wave': {
+        // Two rhythms that never quite line up: properly erratic.
+        const w = 0.6 * Math.sin(t * 9) + 0.4 * Math.sin(t * 14.3 + 1);
+        return one ? { ex: arm * 0.13 + 0.03 * w, ey: 0.17, hx: arm * 0.13 + 0.17 * w, hy: 0.41 - 0.07 * w * w } : null;
+      }
+      case 'pump': {
+        const k = Math.abs(Math.sin(t * 6));
+        const x = dir || arm;
+        return one ? { ex: x * 0.2, ey: -0.12 + 0.2 * k, hx: x * 0.15, hy: 0.08 + 0.32 * k } : null;
+      }
+      case 'clap': {
+        const gap = 0.09 * Math.abs(Math.sin(t * 9));
+        return dir ? { ex: dir * 0.14, ey: -0.2, hx: dir * 0.3, hy: -0.08 + arm * gap } : { ex: arm * 0.1, ey: -0.22, hx: arm * (gap - 0.15), hy: -0.08 };
+      }
+      case 'despair':
+        // Hands on head.
+        return { ex: arm * 0.16 + dir * 0.06, ey: 0.14, hx: dir ? dir * 0.02 : arm * -0.08, hy: 0.29 };
+      default:
+        return null;
+    }
+  }
+
   /** A member, about 1.75 m tall. `stride` is the walk cycle's phase, if they're walking. */
   private person(ctx: CanvasRenderingContext2D, p: Person, stride?: number): void {
     const base = this.cam.project(p.x, p.y ?? (p.z < WALL_Z ? GALLERY_Y : 0), p.z);
@@ -558,10 +623,12 @@ export class Clubhouse {
     const t = this.time;
     const side = typeof p.face === 'number';
     const dir = p.face === -1 ? -1 : 1;
-    // Everyone reacts a moment apart.
-    const since = CHEER_TIME - this.cheerLeft - (p.phase % 1) * 0.35;
-    const cheer = this.cheering && stride === undefined && since > 0 ? Math.min(1, since * 6, this.cheerLeft * 3) : 0;
-    const bounce = cheer * 0.06 * Math.abs(Math.sin(t * 9 + p.phase));
+    const { how, k: react } = stride === undefined ? this.reacting(p) : { how: 'nothing' as const, k: 0 };
+    const joy = how === 'pump' || how === 'cheer' || how === 'wave';
+    // Everyone at their own pace.
+    const pace = 0.8 + (p.phase % 1) * 0.5;
+    const bounce = how === 'cheer' || how === 'pump' ? react * 0.07 * Math.abs(Math.sin(t * 8 * pace + p.phase)) : 0;
+    const sink = how === 'slump' ? react : how === 'despair' ? react * 0.4 : 0;
     const sway = 0.012 * Math.sin(t * 1.1 + p.phase * 3);
     const at = (x: number, y: number): Pt => ({ x: base.x + x * s, y: base.y - y * s });
     const legs = p.legs ?? '#1c2130';
@@ -592,17 +659,19 @@ export class Clubhouse {
     poly(ctx, [at(-half * 0.8, hip - 0.04), at(half * 0.8, hip - 0.04), at(half + lean, shoulder - 0.04), at(half * 0.6 + lean, shoulder + 0.03), at(-half * 0.6 + lean, shoulder + 0.03), at(-half + lean, shoulder - 0.04)], p.shirt, p.shirt, 0.03 * s);
     const headX = lean + (side ? dir * 0.03 : 0);
     line(ctx, at(lean, shoulder), at(headX, shoulder + 0.1), skin, 0.09 * s);
-    const head = at(headX, shoulder + 0.2);
+    const nod = -0.05 * sink;
+    const head = at(headX + (side ? dir * 0.04 * sink : 0), shoulder + 0.2 + nod);
     ellipse(ctx, head.x, head.y, 0.105 * s, 0.13 * s, p.face === 'back' ? hair : skin);
     if (p.face !== 'back') {
       // Hair over the crown, and down the back of the head from the side.
-      const h = at(headX - (side ? dir * 0.035 : 0), shoulder + 0.265);
+      const h = at(headX - (side ? dir * 0.035 : 0) + (side ? dir * 0.04 * sink : 0), shoulder + 0.265 + nod);
       ellipse(ctx, h.x, h.y, (side ? 0.095 : 0.11) * s, 0.075 * s, hair);
       if (side) line(ctx, at(headX - dir * 0.075, shoulder + 0.25), at(headX - dir * 0.075, shoulder + 0.17), hair, 0.06 * s);
     }
 
-    // Arms: at rest, up for a point, or lifting a drink.
-    const sip = p.drink ? nowAndThen(t, p.phase, 9 + p.phase, 1.8) * (1 - cheer) : 0;
+    // Arms: at rest, reacting to a point, or lifting a drink.
+    const lead = Math.floor(p.phase * 10) % 2 ? 1 : -1;
+    const sip = p.drink ? nowAndThen(t, p.phase, 9 + p.phase, 1.8) * (1 - react) : 0;
     for (const arm of [-1, 1]) {
       const from = at(lean + arm * half * (side ? 0.2 : 0.95), shoulder - 0.05);
       const rest = side
@@ -610,11 +679,15 @@ export class Clubhouse {
         : p.z < WALL_Z
           ? { ex: arm * 0.1, ey: -0.24, hx: arm * -0.02, hy: -0.44 }
           : { ex: arm * 0.05, ey: -0.27, hx: arm * 0.02, hy: -0.5 };
-      const wave = 0.05 * Math.sin(t * 13 + p.phase + arm);
-      const up = { ex: arm * 0.12, ey: 0.16, hx: arm * 0.17 + wave, hy: 0.42 };
+      // Holding a drink: that arm raises it to the good news, and stays out of everything else.
+      const holding = p.drink !== undefined && arm === 1;
+      // One-armed reactions use their favourite arm, or the free one.
+      const one = arm === (p.drink ? -1 : lead);
+      const a = this.armFor(how, arm, one, side ? dir : 0, t * pace + p.phase * 3);
+      const act = holding ? (joy ? { ex: arm * 0.12, ey: 0.16, hx: arm * 0.17, hy: 0.42 } : null) : a;
       const mouth = { ex: dir * 0.24, ey: -0.12, hx: dir * 0.17, hy: 0.17 };
       const lift = arm === 1 ? sip : 0;
-      const mix = (k: 'ex' | 'ey' | 'hx' | 'hy') => lerp(lerp(rest[k], mouth[k], lift), up[k], p.drink && arm === 1 ? cheer * 0.5 : cheer);
+      const mix = (k: 'ex' | 'ey' | 'hx' | 'hy') => lerp(lerp(rest[k], mouth[k], lift), act ? act[k] : rest[k], act ? react : 0);
       const elbow = { x: from.x + mix('ex') * s, y: from.y - mix('ey') * s };
       const hand = { x: from.x + mix('hx') * s, y: from.y - mix('hy') * s };
       line(ctx, from, elbow, p.shirt, 0.09 * s);

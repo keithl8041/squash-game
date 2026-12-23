@@ -238,7 +238,7 @@ export class MatchScene implements Scene, ModeHost {
         this.wear.hit(ev.e);
       }
       else if (ev.type === 'strike' || ev.type === 'serveReady') this.trail = [];
-      else if (ev.type === 'rallyEnd' && !ev.result.replay && !sim.practice) this.club.cheer();
+      else if (ev.type === 'rallyEnd' && !ev.result.replay && !sim.practice) this.club.cheer(ev.result.winner === (this.link?.session.you ?? 0) ? 0 : 1);
       else if (ev.type === 'mistime' && this.mode.guides >= 1) {
         const p = sim.players[ev.player];
         this.effects.float(p.x, 2.2, p.z, ev.early ? 'TOO EARLY' : 'TOO LATE', '#ff8a7a', 20, 0.9);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Camera } from '../src/engine/camera';
 import { VIEW_H, VIEW_W } from '../src/engine/view';
-import { Clubhouse } from '../src/render/clubhouse';
+import { Clubhouse, reactionTo } from '../src/render/clubhouse';
 import { overGlass } from '../src/render/courtRenderer';
 import { RasterContext, asCtx } from './tools/raster';
 
@@ -24,7 +24,7 @@ describe('the club around the court', () => {
     c.cheer();
     c.update(0.5);
     expect(c.cheering).toBe(true);
-    c.update(2);
+    c.update(3);
     expect(c.cheering).toBe(false);
   });
 
@@ -71,5 +71,31 @@ describe('the glass side walls', () => {
     expect(overGlass(cam, 3.2, 1.5, 4)).toBe(false);
     expect(overGlass(cam, 2, 0.05, 6)).toBe(false);
     expect(overGlass(cam, 1, 2, 0.1)).toBe(false);
+  });
+});
+
+describe('a partisan crowd', () => {
+  const rolls = Array.from({ length: 200 }, (_, i) => (i + 0.5) / 200);
+  const seen = (winner: 0 | 1, fan?: 0 | 1) => new Set(rolls.map((r) => reactionTo(winner, fan, r)));
+
+  it('fans of the winner celebrate in different ways; fans of the loser never do', () => {
+    for (const w of [0, 1] as const) {
+      for (const how of ['pump', 'cheer', 'wave', 'clap'] as const) expect(seen(w, w)).toContain(how);
+      const sad = seen(w, (1 - w) as 0 | 1);
+      expect(sad).toContain('nothing');
+      expect(sad).toContain('despair');
+      for (const how of ['pump', 'cheer', 'wave'] as const) expect(sad).not.toContain(how);
+    }
+  });
+
+  it('it matters who won, and no two points look the same', () => {
+    const after = (points: (0 | 1)[]) => {
+      const c = club();
+      for (const w of points) c.cheer(w);
+      c.update(0.9);
+      return shot(c);
+    };
+    expect(after([0])).not.toEqual(after([1]));
+    expect(after([0])).not.toEqual(after([1, 0]));
   });
 });
