@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Camera } from '../src/engine/camera';
 import { VIEW_H, VIEW_W } from '../src/engine/view';
 import { Clubhouse } from '../src/render/clubhouse';
+import { overGlass } from '../src/render/courtRenderer';
 import { RasterContext, asCtx } from './tools/raster';
 
 function club(): Clubhouse {
@@ -56,5 +57,19 @@ describe('the club around the court', () => {
       c.draw(ctx as unknown as CanvasRenderingContext2D);
     }
     expect(bad).toEqual([]);
+  });
+});
+
+describe('the glass side walls', () => {
+  const cam = new Camera();
+  cam.fit(VIEW_W, VIEW_H, { top: 24, bottom: 8, side: 40 });
+
+  it('knows when the ball is in front of the glass, so it can be made to stand out', () => {
+    expect(overGlass(cam, 0.1, 1.5, 4)).toBe(true);
+    expect(overGlass(cam, 6.3, 1.5, 4)).toBe(true);
+    // Mid-court, against the front wall or the floor.
+    expect(overGlass(cam, 3.2, 1.5, 4)).toBe(false);
+    expect(overGlass(cam, 2, 0.05, 6)).toBe(false);
+    expect(overGlass(cam, 1, 2, 0.1)).toBe(false);
   });
 });

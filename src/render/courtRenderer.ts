@@ -1,5 +1,5 @@
 import type { Camera } from '../engine/camera';
-import { line, poly, type Pt } from '../engine/draw';
+import { ellipse, line, poly, type Pt } from '../engine/draw';
 import { COURT, T_POS, T_RADIUS } from '../game/court';
 
 const LINE_RED = '#c8102e';
@@ -37,17 +37,8 @@ export function drawBackdrop(ctx: CanvasRenderingContext2D, w: number, h: number
 export function drawCourt(ctx: CanvasRenderingContext2D, cam: Camera, o: CourtOpts): void {
   const { width: W, length: L, wallHeight: H, backOut, frontOut, serviceLine, shortLineZ, boxSize } = COURT;
   const P = (x: number, y: number, z: number): Pt => cam.project(x, y, z);
-  const sideTop = backOut + 0.35;
-
-  // Side walls
-  const leftG = ctx.createLinearGradient(P(0, 0, L).x, 0, P(0, 0, 0).x, 0);
-  leftG.addColorStop(0, '#d9d6cc');
-  leftG.addColorStop(1, '#ebe8df');
-  poly(ctx, [P(0, 0, 0), P(0, 0, L), P(0, sideTop, L), P(0, H, 0)], leftG);
-  const rightG = ctx.createLinearGradient(P(W, 0, L).x, 0, P(W, 0, 0).x, 0);
-  rightG.addColorStop(0, '#d2cfc5');
-  rightG.addColorStop(1, '#e6e3da');
-  poly(ctx, [P(W, 0, 0), P(W, 0, L), P(W, sideTop, L), P(W, H, 0)], rightG);
+  // Side walls: glass, so the club shows through.
+  for (const x of [0, W]) drawSideGlass(ctx, cam, x);
 
   // Front wall + tin
   poly(ctx, [P(0, 0, 0), P(W, 0, 0), P(W, H, 0), P(0, H, 0)], '#f5f3ed');
@@ -79,6 +70,45 @@ export function drawCourt(ctx: CanvasRenderingContext2D, cam: Camera, o: CourtOp
   floorLine(ctx, cam, W - boxSize, shortLineZ + boxSize, W, shortLineZ + boxSize);
 
   drawTZone(ctx, cam, o);
+}
+
+/** From the camera, is this point in front of a glass side wall (rather than the white front wall or the floor)? */
+export function overGlass(cam: Camera, x: number, y: number, z: number): boolean {
+  const c = cam.pos;
+  // How far along the line of sight, in units of the distance to the point, each surface is.
+  const side = Math.max((0 - c.x) / (x - c.x), (COURT.width - c.x) / (x - c.x));
+  const front = c.z / (c.z - z);
+  const floor = y < c.y ? c.y / (c.y - y) : Infinity;
+  return side < Math.min(front, floor);
+}
+
+/** Panel joints along a side wall (m from the front wall). */
+const JOINTS = [2.44, 4.88, 7.32];
+
+/** One glass side wall: a pale tint that keeps the ball readable, panel joints with steel fixings, and a sheen. */
+function drawSideGlass(ctx: CanvasRenderingContext2D, cam: Camera, x: number): void {
+  const { length: L, wallHeight: H, backOut } = COURT;
+  const top = (z: number) => H + ((backOut + 0.35 - H) * z) / L;
+  const P = (y: number, z: number): Pt => cam.project(x, y, z);
+  const g = ctx.createLinearGradient(P(0, L).x, 0, P(0, 0).x, 0);
+  g.addColorStop(0, 'rgba(198,220,232,0.3)');
+  g.addColorStop(1, 'rgba(212,230,238,0.46)');
+  poly(ctx, [P(0, 0), P(0, L), P(top(L), L), P(top(0), 0)], g);
+  // Light catching the panes: slanted bands, as wide as the panel is.
+  for (const [z, w] of [[1.5, 0.35], [4, 0.6], [4.8, 0.18], [7.6, 0.7]]) {
+    poly(ctx, [P(0, z), P(0, z + w), P(top(z + w - 1.2), z + w - 1.2), P(top(z - 1.2), z - 1.2)], 'rgba(255,255,255,0.07)');
+  }
+  for (const z of JOINTS) {
+    line(ctx, P(0, z), P(top(z), z), 'rgba(225,240,248,0.5)', 1.5);
+    for (const y of [0.25, 1.1, 1.95, 2.8]) {
+      if (y > top(z) - 0.2) continue;
+      const c = cam.project(x, y, z);
+      ellipse(ctx, c.x, c.y, 0.035 * c.scale, 0.05 * c.scale, '#8f9aa6');
+    }
+  }
+  // The channel it stands in, and its polished top edge.
+  poly(ctx, [P(0, 0), P(0, L), P(0.07, L), P(0.07, 0)], '#8f9aa6');
+  line(ctx, P(top(0), 0), P(top(L), L), 'rgba(226,244,250,0.75)', 2);
 }
 
 /** Faint glass back wall, drawn over the players so it never hides them. */

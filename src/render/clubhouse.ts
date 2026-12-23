@@ -13,12 +13,12 @@ import { SWING_TIMELINE, drawRig } from './rig';
  * Court 2 (with its own rally) and a gallery on the right, and members about
  * the place who look up when a point is won. Purely cosmetic.
  *
- * Everything is placed in world metres and drawn before the court, so the
- * court's walls hide whatever is behind them. It's all kept darker than the
+ * Everything is placed in world metres and drawn before the court, so its
+ * front wall and floor hide whatever is behind them; the side walls are glass. It's all kept darker than the
  * court so the ball and players stay the brightest things on screen.
  */
 
-/** The hall's far wall. The court's own walls hide where it would pass through them. */
+/** The hall's far wall. The court's front wall hides where it would pass through. */
 const WALL_Z = 2.4;
 const CEILING = 6.5;
 /** Window panes over the bar. */
@@ -37,6 +37,8 @@ const CHEER_TIME = 1.8;
 /** Bus timetable: one every so many seconds, at this speed (m/s). */
 const BUS_EVERY = 26;
 const BUS_SPEED = 7;
+/** A passer-by's visit to the glass, there and back, in metres' worth of walking. */
+const VISIT = 28;
 
 type Drink = 'stout' | 'red' | 'white' | 'cup';
 
@@ -497,18 +499,22 @@ export class Clubhouse {
     this.box(ctx, 9.35, 10, 0, 0.32, 7.75, 8.05, '#7b3b42', '#8c4850', '#642f36');
   }
 
-  /** Someone crossing the hall behind the court, one way and then the other. */
+  /** Someone wanders up to the glass, watches for a while and goes off again: one side of the court, then the other. */
   private passerBy(ctx: CanvasRenderingContext2D): void {
-    const span = 26;
     const d = this.time * 1.35 + 5;
-    const lap = Math.floor(d / span);
-    const back = lap % 2 === 1;
-    const u = d % span;
+    const lap = Math.floor(d / VISIT);
+    const right = lap % 2 === 1;
+    const u = d % VISIT;
+    const [from, to, z] = right ? [16, 7.3, 3.7] : [-10, -0.8, 5.1];
+    const walk = Math.abs(to - from);
+    const watching = u >= walk && u <= VISIT - walk;
+    const gone = u < walk ? u : watching ? walk : VISIT - u;
+    const dir = Math.sign(to - from) as 1 | -1;
     const looks = lap % 3;
     this.person(
       ctx,
-      { x: back ? 16 - u : -10 + u, z: 4.9, face: back ? -1 : 1, shirt: ['#5f7f8a', '#8a6a3a', '#7a4a68'][looks], hair: ['#2a1d18', '#7a7774', '#59402c'][looks], skin: SKIN[looks], phase: 0 },
-      u * 4.4,
+      { x: from + dir * gone, z, face: u > VISIT - walk ? (-dir as 1 | -1) : dir, shirt: ['#5f7f8a', '#8a6a3a', '#7a4a68'][looks], hair: ['#2a1d18', '#7a7774', '#59402c'][looks], skin: SKIN[looks], phase: 0 },
+      watching ? undefined : u * 4.4,
     );
   }
 
@@ -535,13 +541,13 @@ export class Clubhouse {
     line(ctx, at(0.22, 0.2 + up), at(0.17, 0.09 + up), '#533a28', 0.06 * s);
   }
 
-  /** The thickness of the court's side walls, so it reads as a room and not a paper cut-out. */
+  /** The thickness of the court's glass side walls, green at the edge like any thick glass. */
   private wallEdges(ctx: CanvasRenderingContext2D): void {
     const { width: W, length: L, wallHeight: H, backOut } = COURT;
     const top = backOut + 0.35;
-    for (const [x, out] of [[0, -0.16], [W, W + 0.16]]) {
-      poly(ctx, [this.P(x, H, 0), this.P(out, H, 0), this.P(out, top, L), this.P(x, top, L)], '#9c988e');
-      poly(ctx, [this.P(x, 0, L), this.P(out, 0, L), this.P(out, top, L), this.P(x, top, L)], '#77746e');
+    for (const [x, out] of [[0, -0.05], [W, W + 0.05]]) {
+      poly(ctx, [this.P(x, H, 0), this.P(out, H, 0), this.P(out, top, L), this.P(x, top, L)], 'rgba(190,232,222,0.55)');
+      poly(ctx, [this.P(x, 0, L), this.P(out, 0, L), this.P(out, top, L), this.P(x, top, L)], 'rgba(130,190,176,0.7)');
     }
   }
 

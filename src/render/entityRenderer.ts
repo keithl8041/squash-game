@@ -1,3 +1,4 @@
+import { overGlass } from './courtRenderer';
 import { lookFor } from './looks';
 import { racquetFor } from './racquet';
 import type { Camera } from '../engine/camera';
@@ -185,6 +186,8 @@ export function drawBall(ctx: CanvasRenderingContext2D, cam: Camera, ball: Ball,
     ellipse(ctx, p.x, p.y, r + 1, r + 1, undefined, 'rgba(255,255,255,0.6)', 1);
     return;
   }
+  // A black ball needs a proper white rim to show up against the glass and the dim club behind it.
+  if (overGlass(cam, b.x, b.y, b.z)) ellipse(ctx, p.x, p.y, r + 2.2, r + 2.2, '#ffffff');
   ellipse(ctx, p.x, p.y, r, r, '#151515');
   const dr = Math.max(0.8, r * 0.3);
   if (type.dots === 2) {
