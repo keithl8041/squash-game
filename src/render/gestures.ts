@@ -115,6 +115,12 @@ export function gesturePose(kind: ActKind, t: number): Pose | null {
       const s = Math.sin(2 * Math.PI * clamp(t / 0.85, 0, 1));
       return pose({ lean: 0.02, side: 0.16 * s, torsoYaw: 0.22 * s, hand: [0.4, 0.84 + 0.05 * s, -0.08], aim: [0.55, 0.3, -0.4] });
     }
+    case 'spinRacquet': {
+      // Stood on its head and spun, slowing down; then picked up to see which way it landed.
+      const a = 22 * (1 - Math.pow(1 - clamp(t / 1.25, 0, 1), 2));
+      const up = step(t, 1.3, 1.6);
+      return pose({ crouch: lerp(0.2, 0.06, up), lean: lerp(0.42, 0.16, up), hand: [0.16, lerp(0.7, 1.1, up), -0.46], aim: [0.16, lerp(0.02, 1.3, up), lerp(-0.5, -1.0, up)], face: [Math.cos(a), 0, Math.sin(a)], look: [0.16, lerp(0.3, 1, up), -0.8] });
+    }
     case 'toes': {
       // Up and down on the toes.
       const up = Math.abs(Math.sin(t * 9));

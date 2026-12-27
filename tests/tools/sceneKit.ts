@@ -53,7 +53,8 @@ export function app(mode: GameMode, extra: Partial<App['settings']> = {}, option
     },
     sound,
     settings: { mode, ballIndex: 1, rung: 0, drill: 0, devices: ['arrows', 'wasd'], lefty: [false, false], ...extra },
-    options: { ...DEFAULT_OPTIONS, ...options },
+    // (Straight into the match, unless a test wants the warm-up.)
+    options: { ...DEFAULT_OPTIONS, warmUp: false, ...options },
     scene: null,
     go(next) {
       a.scene = next;

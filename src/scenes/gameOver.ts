@@ -15,11 +15,13 @@ import { OnlineScene } from './online';
 import { BACK_KEYS, CONFIRM_KEYS, type App, type Scene } from './scene';
 import { SetupScene } from './setup';
 
+const REMATCH = 'rematch';
+
 export class GameOverScene implements Scene {
   private time = 0;
   /** Club ladder result line, if this was a ladder match. */
   private ladderNote: { text: string; color: string } | null = null;
-  private enterLabel = 'rematch';
+  private enterLabel = REMATCH;
 
   constructor(
     private app: App,
@@ -57,7 +59,7 @@ export class GameOverScene implements Scene {
     if (this.app.input.wasPressed(...CONFIRM_KEYS)) {
       this.app.sound.play('ui_select');
       // Online, a rematch means a new room: back to the lobby.
-      this.app.go(this.app.settings.mode === 'online' ? new OnlineScene(this.app) : new MatchScene(this.app));
+      this.app.go(this.app.settings.mode === 'online' ? new OnlineScene(this.app) : new MatchScene(this.app, null, null, this.enterLabel === REMATCH));
     }
     if (this.app.input.wasPressed(...BACK_KEYS)) {
       this.app.sound.play('ui_back');

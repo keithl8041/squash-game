@@ -5,7 +5,9 @@ import { OPTION_ROWS, cycle, saveOptions } from '../game/options';
 import { drawBackdrop } from '../render/courtRenderer';
 import { BACK_KEYS, CONFIRM_KEYS, DOWN_KEYS, LEFT_KEYS, RIGHT_KEYS, UP_KEYS, type App, type Scene } from './scene';
 
-const ROW_H = 68;
+/** Closer together as there are more of them, leaving room for the help below. */
+const ROW_H = Math.min(68, 440 / OPTION_ROWS.length);
+const BOX = ROW_H - 12;
 const TOP = 140;
 
 /** Options: ←→ changes, saved as you go; ESC (or ENTER) goes back. */
@@ -45,14 +47,14 @@ export class SettingsScene implements Scene {
     OPTION_ROWS.forEach((row, i) => {
       const y = TOP + i * ROW_H;
       const sel = i === this.row;
-      roundRect(ctx, 240, y - 28, 800, 56, 12, sel ? 'rgba(91,228,155,0.14)' : 'rgba(255,255,255,0.05)', sel ? '#5be49b' : undefined);
+      roundRect(ctx, 240, y - BOX / 2, 800, BOX, 12, sel ? 'rgba(91,228,155,0.14)' : 'rgba(255,255,255,0.05)', sel ? '#5be49b' : undefined);
       text(ctx, row.label.toUpperCase(), 280, y, { size: 16, align: 'left', color: '#9aa4bf' });
       const label = row.values.find((v) => v.value === o[row.key])?.label ?? '';
       text(ctx, `◀  ${label}  ▶`, 760, y, { size: 22 });
       // Tap a row's left part to go back a value, the right to go on.
       const change = (key: string) => () => ((this.row = i), inp.press(key));
-      inp.zone(240, y - 28, 520, 56, change('ArrowLeft'));
-      inp.zone(760, y - 28, 280, 56, change('ArrowRight'));
+      inp.zone(240, y - BOX / 2, 520, BOX, change('ArrowLeft'));
+      inp.zone(760, y - BOX / 2, 280, BOX, change('ArrowRight'));
     });
     wrap(OPTION_ROWS[this.row].help, inp.touch ? 76 : 100).forEach((line, i) =>
       text(ctx, line, VIEW_W / 2, TOP + OPTION_ROWS.length * ROW_H + 6 + i * 26, { size: inp.touch ? 20 : 15, color: '#dfe4f2', weight: '500' }),

@@ -154,6 +154,8 @@ function approach(ball: Ball, me: Player): { t: number; dist: number } {
 export class CpuController {
   private react = 0;
   private replan = 0;
+  /** Where they wait for the next one: the T, or their own side in a warm-up. */
+  home = HOME;
   private target = { ...HOME };
   /** Time left until the ball gets to the target (s). */
   private due = 0;
@@ -198,12 +200,13 @@ export class CpuController {
     this.serveDelay = BOUNCE_AFTER + nthBounce(bouncesFor(this.self, this.rng())) + 0.2;
   }
 
-  onStrike(byId: number): void {
+  /** `back`: it's coming back to whoever hit it (warming up). */
+  onStrike(byId: number, back = false): void {
     this.pressDelay = -1;
     this.fake = null;
     this.oppBallT = 0;
     this.diveTried = false;
-    if (byId !== this.self.id) {
+    if ((byId !== this.self.id) !== back) {
       // Reading the backswing means we're already moving: react faster.
       const readMul = this.readTarget ? 0.45 : 1;
       this.react = this.skill.reaction * readMul * (0.8 + 0.4 * this.rng());
@@ -259,7 +262,7 @@ export class CpuController {
         const x = clamp(stand.x + this.bias.x * k, PLAYER.radius, COURT.width - PLAYER.radius);
         const z = clamp(stand.z + this.bias.z * k, 0.4, COURT.length - PLAYER.radius);
         // Stick with the plan unless it's really changed: no twitching after every new guess.
-        if (this.target === HOME || Math.hypot(x - this.target.x, z - this.target.z) > REPLAN_AT) this.target = { x, z };
+        if (this.target === this.home || Math.hypot(x - this.target.x, z - this.target.z) > REPLAN_AT) this.target = { x, z };
         this.due = stand.t;
         this.replan = 0.1;
       }
@@ -328,11 +331,11 @@ export class CpuController {
       // Read what the preparation shows; a disguised shot fools us.
       this.readTarget = this.rng() < this.skill.read ? anticipate(opp.anim.shown ?? opp.anim.kind, opp) : null;
     }
-    let goal = this.readTarget ?? HOME;
+    let goal = this.readTarget ?? this.home;
     if (w.state === 'rally' && w.referee.awaiting(opp.id)) goal = this.clear(dt, w, goal);
     this.target = goal;
     // Reading a shot or getting out of the way is urgent; gliding back to the T isn't.
-    this.steer(intent, goal.x, goal.z, goal === HOME ? RECOVER_PACE : 1);
+    this.steer(intent, goal.x, goal.z, goal === this.home ? RECOVER_PACE : 1);
     return intent;
   }
 

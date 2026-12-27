@@ -241,7 +241,20 @@ The way in to online play: an endless game to wait in, on three quarters of a co
 **Dropped:** wiping a hand on the side wall. The server has the ball in that hand, and the receiver isn't near a wall.
 **Playtest:** charming or distracting?
 
-### WRM-001 — Warm-up and racquet spin `todo`
+### WRM-001 — Warm-up and racquet spin `built, needs a playtest`
+**Requirements**
+- Before 1 player, ladder and 2 player matches. Not drills, the tutorial, King or online (which has its knock-about).
+- 45 s, one player each side, swapping sides halfway. A straight ball comes back to you; a cross-court goes to the other player. A rally still going at time gets 5 s to finish.
+- It really warms the ball. A match without it starts cold.
+- The CPU hits tidily whoever it is, and is its usual self once the match starts.
+- Then the spin: player 2 spins their racquet, player 1 calls up or down (called for them after 6 s), and whoever wins it serves.
+- Everyone walks to their marks: no cut. The score and stats start from nothing.
+- ENTER skips it at any moment, with the server picked at random. A **Warm-up** setting turns it off (player 1 then serves first, as before). A rematch goes straight in with a warm ball.
+
+**Built:** `src/scenes/warmUpMode.ts` on `MatchSim.open`, with `Referee.due` saying whose ball it is, decided by the half it'll land in. `ModeHost.startMatch` hands over to the match. Between tidy players: 35 to 45 shots, about a third to themselves, and the ball ends 83 to 96% warm. Tests: `tests/warmUpMode.test.ts`.
+**Not in snapshots:** it's local only. Taking it online would need `open` and `partner` added.
+**Playtest:** is 45 s too long before every match? Should whoever wins the spin choose to serve or receive?
+
 ### MRK-001 — The marker calls the score, and a break between games `todo`
 
 ### TRN-001 — Coaching drills `done`

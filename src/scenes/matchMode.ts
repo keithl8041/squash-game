@@ -22,6 +22,8 @@ export interface ModeHost {
   readonly online: boolean;
   /** Freeze the action briefly (a hard hit). */
   hitstop(seconds: number): void;
+  /** The warm-up's over: the match itself, with this player to serve. */
+  startMatch(server: number): void;
   /** Pause the match and play a clip back; `onDone` runs when it ends or is skipped. */
   replay(clip: Clip, speed: number, title: string, sub?: string, onDone?: () => void): void;
 }

@@ -81,6 +81,11 @@ export class MatchAudio {
     });
   }
 
+  /** A racquet spinning on its head. */
+  spin(p: Player): void {
+    this.at('racket_whiff', p.x, p.z, 0.35, 0.6);
+  }
+
   onEvent(ev: SimEvent, players: readonly Player[]): void {
     switch (ev.type) {
       case 'strike': {

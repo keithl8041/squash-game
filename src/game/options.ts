@@ -13,9 +13,11 @@ export interface Options {
   /** Games needed to win the match: 1 = one game, 2 = best of 3, 3 = best of 5. */
   gamesToWin: 1 | 2 | 3;
   scoring: Scoring;
+  /** A knock-up and a racquet spin before a match. */
+  warmUp: boolean;
 }
 
-export const DEFAULT_OPTIONS: Readonly<Options> = { volume: 8, landing: 'auto', assist: 'auto', shotControl: 'timing', gamesToWin: 1, scoring: 'par' };
+export const DEFAULT_OPTIONS: Readonly<Options> = { volume: 8, landing: 'auto', assist: 'auto', shotControl: 'timing', gamesToWin: 1, scoring: 'par', warmUp: true };
 
 export interface OptionRow<K extends keyof Options = keyof Options> {
   key: K;
@@ -74,6 +76,15 @@ export const OPTION_ROWS: readonly OptionRow[] = [
       { value: 'english', label: 'English to 9' },
     ],
     help: 'Point-a-rally: every rally scores, win by 2. English (hand-in, hand-out): only the server scores; at 8-all, play to 10.',
+  },
+  {
+    key: 'warmUp',
+    label: 'Warm-up',
+    values: [
+      { value: true, label: 'On' },
+      { value: false, label: 'Off' },
+    ],
+    help: 'On: 45 seconds of hitting to warm the ball, then a racquet spin for the serve. ENTER skips it. Off: straight in with a cold ball.',
   },
 ];
 

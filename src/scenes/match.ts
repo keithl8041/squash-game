@@ -42,6 +42,7 @@ import { ChallengeDesk, type ChallengeMatch } from './challenge';
 import { VoiceChat } from '../net/voice';
 import { ONLINE_ERRORS, OnlineScene } from './online';
 import { SetupScene } from './setup';
+import { WarmUpMode } from './warmUpMode';
 import { TutorialMode } from './tutorialMode';
 import { REPLAY_KEYS, VersusMode } from './versusMode';
 
@@ -54,6 +55,8 @@ interface Setup {
   controllers: [Controller, Controller];
   drill?: DrillRunner;
   tutorial?: TutorialRunner;
+  /** A match between players here: it can start with a warm-up. */
+  versus?: boolean;
 }
 
 /** Builds the sim and decides who controls each player, from the setup screen's choices. */
@@ -99,21 +102,23 @@ function setUp(app: App, rng: SeededRng): Setup {
     return { sim, controllers: humansOff([human(app, 0, 'P1', false), new IdleControl()]), drill };
   }
   if (s.mode === '2p') {
-    return { sim, controllers: humansOff([human(app, 0, 'P1', true), human(app, 1, 'P2', true)]) };
+    return { sim, controllers: humansOff([human(app, 0, 'P1', true), human(app, 1, 'P2', true)]), versus: true };
   }
   // `?demo`: the CPU plays player 1 too (for watching on a phone).
   const demo = typeof location !== 'undefined' && new URLSearchParams(location.search).has('demo');
   const p1 = demo ? new CpuControl(sim, 0, BALL_TYPES[3].cpu, rng, undefined, 'P1') : human(app, 0, 'P1', false);
   // About one CPU in eight plays left-handed.
   sim.players[1].lefty = rng() < 0.125;
-  return { sim, controllers: humansOff([p1, new CpuControl(sim, 1, skill, rng, (rung ?? member)?.style)]) };
+  return { sim, controllers: humansOff([p1, new CpuControl(sim, 1, skill, rng, (rung ?? member)?.style)]), versus: true };
 }
+
+/** Gets to most things and hits it back tidily, whatever the ball. */
+const STEADY = { reaction: 0.15, speed: 0.95, posError: 0.35, aimError: 1.2, shotSense: 0, disguise: 0 };
 
 /** A knock-about with a club member: steady, friendly hitting on this ball. */
 function knockSetup(app: App, ballIndex: number, rng: SeededRng): Setup {
   const ballType = BALL_TYPES[ballIndex];
-  // Gets to most things and hits it back tidily, whatever the ball.
-  const skill = { ...ballType.cpu, reaction: 0.15, speed: 0.95, posError: 0.35, aimError: 1.2, shotSense: 0, disguise: 0 };
+  const skill = { ...ballType.cpu, ...STEADY };
   newOpponents();
   const sim = new MatchSim(ballType, ['YOU', 'CPU'], PLAYER_COLORS, [1, skill.aimError], rng);
   const you = sim.players[0];
@@ -222,9 +227,11 @@ export class MatchScene implements Scene, ModeHost {
     private link: OnlineLink | null = null,
     /** A knock-about on this ball instead of a match (the online lobby runs it, and handles leaving). */
     private knockBall: number | null = null,
+    /** The same players again, straight away: no warm-up, and the ball's still warm. */
+    rematch = false,
   ) {
     const rng = mulberry32(app.seed ?? Date.now() & 0xffffffff);
-    const { sim, controllers, drill, tutorial } = link ? onlineSetup(app, link) : knockBall !== null ? knockSetup(app, knockBall, rng) : setUp(app, rng);
+    const { sim, controllers, drill, tutorial, versus } = link ? onlineSetup(app, link) : knockBall !== null ? knockSetup(app, knockBall, rng) : setUp(app, rng);
     this.sim = sim;
     this.controllers = controllers;
     this.me = human(app, 0, 'YOU', false);
@@ -233,10 +240,37 @@ export class MatchScene implements Scene, ModeHost {
       this.seatKing();
     }
     this.audio = new MatchAudio(app.sound, sim.ballType);
-    this.mode = knockBall !== null ? new KnockMode(this) : drill ? new DrillMode(this, drill) : tutorial ? new TutorialMode(this, tutorial) : sim.king ? new KingMode(this) : new VersusMode(this);
+    if (versus && rematch) sim.warmUp();
+    const warmUp = versus && !rematch && app.options.warmUp;
+    if (warmUp) this.easyHitters(rng);
+    this.mode = knockBall !== null ? new KnockMode(this) : drill ? new DrillMode(this, drill) : tutorial ? new TutorialMode(this, tutorial) : sim.king ? new KingMode(this) : warmUp ? new WarmUpMode(this) : new VersusMode(this);
     // Voice is for friends who shared a code; quick matches are with strangers.
     if (link?.session.isPrivate) this.voice = new VoiceChat((d) => link.session.signal(d), link.session.you === 0);
     this.cam.fit(VIEW_W, VIEW_H, { top: this.mode.courtTop, bottom: 8, side: 40 });
+  }
+
+  /** The match's own controllers, and paces, while the CPU's just hitting in the warm-up. */
+  private forMatch: { controllers: [Controller, Controller]; pace: [number, number] } | null = null;
+
+  /** Warming up, a CPU hits steadily to itself and across, however good or bad it is. */
+  private easyHitters(rng: SeededRng): void {
+    const { sim, controllers } = this;
+    this.forMatch = { controllers: [...controllers], pace: [sim.players[0].speedMul, sim.players[1].speedMul] };
+    controllers.forEach((c, i) => {
+      if (c.kind === 'cpu') controllers[i] = new CpuControl(sim, i as 0 | 1, { ...sim.ballType.cpu, ...STEADY }, rng, { shots: { drive: 1.6, crossDrive: 2.2, kill: 0, crossKill: 0, boast: 0, drop: 0, crossDrop: 0, lob: 0.4, crossLob: 0.5 } }, c.label);
+    });
+  }
+
+  startMatch(server: number): void {
+    const m = this.forMatch;
+    if (m) m.controllers.forEach((c, i) => {
+      this.controllers[i] = c;
+      this.sim.players[i].speedMul = m.pace[i];
+    });
+    this.forMatch = null;
+    this.sim.startMatch(server);
+    this.trail = [];
+    this.mode = new VersusMode(this);
   }
 
   get you(): number {
@@ -375,7 +409,7 @@ export class MatchScene implements Scene, ModeHost {
     if (!b.held) {
       this.trail.push({ x: b.x, y: b.y, z: b.z });
       if (this.trail.length > TRAIL_LEN) this.trail.shift();
-    }
+    } else this.trail.shift();
     this.landing = this.predictLanding();
 
     // A dive leaves sweat where the body hits the floor and slides.

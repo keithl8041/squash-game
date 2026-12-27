@@ -27,6 +27,8 @@ export class Referee {
   /** Serve must first land in this back quarter (left = x below half court). */
   serveToLeft: boolean | null = null;
   result: RallyResult | null = null;
+  /** Warming up: whose ball it is, as it can come back to whoever hit it. Otherwise null: it's the other player's. */
+  due: number | null = null;
 
   reset(): void {
     this.phase = 'idle';
@@ -35,10 +37,12 @@ export class Referee {
     this.isServe = false;
     this.serveToLeft = null;
     this.result = null;
+    this.due = null;
   }
 
   onStrike(playerId: number, isServe: boolean, serveToLeft: boolean | null = null): void {
     this.phase = 'toFront';
+    this.due = null;
     this.lastHitter = playerId;
     this.floorBounces = 0;
     this.isServe = isServe;
@@ -54,11 +58,15 @@ export class Referee {
 
   /** Player is the one who must play the ball next. */
   awaiting(playerId: number): boolean {
-    return (this.phase === 'toFront' || this.phase === 'live') && playerId !== this.lastHitter;
+    return (this.phase === 'toFront' || this.phase === 'live') && this.isDue(playerId);
   }
 
   canHit(playerId: number): boolean {
-    return this.phase === 'live' && playerId !== this.lastHitter && this.floorBounces < 2;
+    return this.phase === 'live' && this.isDue(playerId) && this.floorBounces < 2;
+  }
+
+  private isDue(playerId: number): boolean {
+    return this.due === null ? playerId !== this.lastHitter : playerId === this.due;
   }
 
   /** King of the Court: its first bounce was in the quarter where people are waiting. */

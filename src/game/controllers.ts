@@ -61,11 +61,14 @@ export class CpuControl implements Controller {
   }
 
   think(dt: number): PlayerIntent {
+    // Warming up, they keep to their own side.
+    const spot = this.sim.warmUpSpot(this.player);
+    if (spot) this.cpu.home = spot;
     return this.cpu.think(dt, this.sim.world(this.player));
   }
 
   onEvent(ev: SimEvent): void {
-    if (ev.type === 'strike') this.cpu.onStrike(ev.player);
+    if (ev.type === 'strike') this.cpu.onStrike(ev.player, this.sim.referee.due === ev.player);
     else if (ev.type === 'serveReady') this.cpu.onRallyStart();
   }
 }

@@ -202,7 +202,7 @@ function titleShot(seconds: number): RasterContext {
     input,
     sound: { play() {}, muted: false } as unknown as SoundEngine,
     settings: { mode: '1p', ballIndex: 0, rung: 0, drill: 0, devices: ['arrows', 'wasd'], lefty: [false, false] },
-    options: { ...DEFAULT_OPTIONS },
+    options: { ...DEFAULT_OPTIONS, warmUp: false },
     seed: 9,
     go(_: Scene) {},
   } as App;
@@ -223,7 +223,7 @@ function poseLabShot(keys: string[], seconds: number): RasterContext {
     input,
     sound: { play() {} } as unknown as SoundEngine,
     settings: { mode: '1p', ballIndex: 0, rung: 0, drill: 0, devices: ['arrows', 'wasd'], lefty: [false, false] },
-    options: { ...DEFAULT_OPTIONS },
+    options: { ...DEFAULT_OPTIONS, warmUp: false },
     go(_: Scene) {},
   } as App;
   const lab = new PoseLabScene(app);
@@ -349,6 +349,44 @@ function clubShot(seconds: number, cheering: boolean): RasterContext {
   return r;
 }
 
+/** Before a match: hitting, then the racquet spun and read. */
+function warmUpShots(): void {
+  const input = new Input({ addEventListener() {} } as unknown as Pick<Window, 'addEventListener'>);
+  const app = {
+    input,
+    sound: { play() {}, muted: false } as unknown as SoundEngine,
+    settings: { mode: '1p', ballIndex: 1, rung: 0, drill: 0, devices: ['arrows', 'wasd'], lefty: [false, false] },
+    options: { ...DEFAULT_OPTIONS },
+    seed: 6,
+    go(_: Scene) {},
+  } as App;
+  const scene = new MatchScene(app);
+  const mode = (scene as unknown as { mode: { t: number; stage?: string; stageT: number } }).mode;
+  const shot = (name: string) => {
+    const r = new RasterContext(1280, 720);
+    scene.render(asCtx(r), 1);
+    save(name, r);
+  };
+  const until = (done: () => boolean) => {
+    for (let i = 0; i < 120 * 20 && !done(); i++) {
+      scene.update(DT);
+      input.endStep();
+      // Keep the feet stepping as they would.
+      if (i % 2 === 0) scene.render(asCtx(new RasterContext(8, 8)), 1);
+    }
+  };
+  until(() => scene.sim.state === 'rally' && scene.sim.ball.z < 2);
+  shot('warm-hit');
+  mode.t = 44;
+  until(() => mode.stage === 'call' && mode.stageT > 0.5);
+  shot('warm-call');
+  input.press('ArrowUp');
+  until(() => mode.stage === 'spin' && mode.stageT > 0.6);
+  shot('warm-spin');
+  until(() => mode.stage === 'result' && mode.stageT > 0.5);
+  shot('warm-result');
+}
+
 /** Under a lob in a real match: the ring filling, full, and the ball on its way. */
 function powerShots(): void {
   const input = new Input({ addEventListener() {} } as unknown as Pick<Window, 'addEventListener'>);
@@ -356,7 +394,7 @@ function powerShots(): void {
     input,
     sound: { play() {}, muted: false } as unknown as SoundEngine,
     settings: { mode: '2p', ballIndex: 1, rung: 0, drill: 0, devices: ['arrows', 'wasd'], lefty: [false, false] },
-    options: { ...DEFAULT_OPTIONS },
+    options: { ...DEFAULT_OPTIONS, warmUp: false },
     seed: 6,
     go(_: Scene) {},
   } as App;
@@ -405,7 +443,7 @@ function kingShots(): void {
     input,
     sound: { play() {}, muted: false } as unknown as SoundEngine,
     settings: { mode: 'online', ballIndex: 1, rung: 0, drill: 0, devices: ['arrows', 'wasd'], lefty: [false, false] },
-    options: { ...DEFAULT_OPTIONS },
+    options: { ...DEFAULT_OPTIONS, warmUp: false },
     seed: 6,
     go(_: Scene) {},
   } as App;
@@ -522,6 +560,10 @@ describe.skipIf(!RENDER)('render', () => {
 
   it('a power kill: charging, ready, and just hit; and the setup screens', () => {
     powerShots();
+  });
+
+  it('the warm-up, and the racquet spin', () => {
+    warmUpShots();
   });
 
   it('title screen demo', () => {

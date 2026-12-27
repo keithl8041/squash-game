@@ -111,6 +111,8 @@ export class MatchSim {
   practice = false;
   /** Practice with someone real: player 2 moves and hits, so the two can't stand in the same spot. */
   partner = false;
+  /** Warming up before a match: who has the left half of the court, and whether they've met for the racquet spin. Local only, so it isn't in snapshots. */
+  open: { left: 0 | 1; spin: boolean } | null = null;
   /** King of the Court: who's on, who's waiting and how they're doing (null = an ordinary match). */
   king: KingState | null = null;
   /** ...and a body for every place in it. The two on court are also in `players`. */
@@ -330,6 +332,12 @@ export class MatchSim {
   /** Where everyone goes between points: to serve and receive, or side by side in a knock-about. */
   private marks(): [Spot, Spot] {
     if (!this.partner) return this.servePositions();
+    if (this.open) {
+      const { left, spin } = this.open;
+      const z = spin ? COURT.shortLineZ + 0.3 : COURT.shortLineZ + 1.6;
+      const [l, r] = spin ? [COURT.width / 2 - 0.8, COURT.width / 2 + 0.8] : [1.6, COURT.width - 1.6];
+      return left === 0 ? [{ x: l, z }, { x: r, z }] : [{ x: r, z }, { x: l, z }];
+    }
     const z = COURT.shortLineZ + 0.9;
     return [{ x: COURT.width / 2 - 1.2, z }, { x: COURT.width / 2 + 1.2, z }];
   }
@@ -454,13 +462,14 @@ export class MatchSim {
     const b = this.between!;
     if (this.king) return this.kingBetween(dt, intents, out);
     const [p0, p1] = this.players;
-    if (this.partnerReady) {
+    if (this.partnerReady && !this.open?.spin) {
       // A knock-about: you can move again while your partner gets ready to feed.
       p0.relaxed = p1.relaxed = false;
       p0.move(dt, intents[0]);
       p1.move(dt, NO_INTENT);
     } else {
       const moves = steerBetween(b, this.ball, this.players, this.marks(), this.matchOver, dt);
+      if (this.open?.spin) this.faceEachOther();
       p0.move(dt, moves[0]);
       p1.move(dt, moves[1]);
     }
@@ -525,6 +534,105 @@ export class MatchSim {
     this.state = 'rally';
     this.players[0].recovering = false;
     this.queued.push(this.strikeEvent(1, 'lob', 1));
+  }
+
+  /** Before a match: a knock-up, one player each side, starting with player 2 holding the ball. */
+  beginWarmUp(): void {
+    this.practice = this.partner = true;
+    this.open = { left: 0, spin: false };
+    const spots = this.marks();
+    this.players.forEach((p, i) => p.place(spots[i].x, spots[i].z));
+    this.partnerHasBall();
+  }
+
+  /** Warming up: player 2 knocks one across to start a rally. */
+  knockUp(): void {
+    const { ball } = this;
+    const [you, them] = this.players;
+    them.startSwing('lob', ball.x >= them.x ? 1 : -1, ball.y);
+    them.anim!.at = [ball.x, ball.y, ball.z];
+    this.feed({ kind: 'aim', xLand: you.x < COURT.width / 2 ? 1.2 : COURT.width - 1.2, zLand: 7.2, ty: 2.4, err: 0.12 }, ball.x, ball.z);
+    this.referee.due = 0;
+  }
+
+  swapSides(): void {
+    this.open!.left = this.open!.left === 0 ? 1 : 0;
+    this.callTime(1);
+  }
+
+  /** Warm-up over: both come to the middle, and player 2 brings the ball. */
+  meetForSpin(): void {
+    this.open!.spin = true;
+    this.callTime(1);
+  }
+
+  /** They're together, ready to spin for it (or have had long enough to be). */
+  get met(): boolean {
+    const b = this.between;
+    const spots = this.marks();
+    return !!this.open?.spin && b !== null && b.phase === 'carry' && b.holder === 1 && b.u >= b.dur
+      && (b.t > GIVE_UP || this.players.every((p, i) => Math.hypot(p.x - spots[i].x, p.z - spots[i].z) < 0.2 && p.speed() < 0.5));
+  }
+
+  /** The warm-up's done, or skipped: everyone walks to their marks and the match begins, love-all. */
+  startMatch(server: number): void {
+    this.practice = this.partner = false;
+    this.open = null;
+    this.match.server = server;
+    for (const p of this.players) p.stats = { onT: 0, chances: 0, shots: 0 };
+    this.stateTimer = POINT_PAUSE;
+    this.lastStriker = -1;
+    this.callTime(server);
+  }
+
+  /** Stop hitting. The ball goes to this player, from wherever it is. */
+  private callTime(to: number): void {
+    const b = this.between;
+    // In somebody's hand it stays there; on its way through the air, it's dropped.
+    const carried = this.state === 'point' && b?.phase === 'carry';
+    this.between = carried ? { ...b, to, t: 0, ready: false, replan: 0 } : newBetween(to);
+    if (!carried && this.ball.held) {
+      this.ball.held = false;
+      this.ball.set(this.ball.x, this.ball.y, this.ball.z);
+    }
+    this.state = 'point';
+    this.referee.reset();
+    this.blockT = 0;
+    for (const p of this.players) {
+      p.charge = null;
+      p.recovering = p.readyReach = false;
+      p.readyTimer = 0;
+      if (p.isPreparing()) p.anim = null;
+      if (!carried) p.handAt = null;
+    }
+  }
+
+  /** Warming up: where this player waits for the ball. */
+  warmUpSpot(player: 0 | 1): Spot | null {
+    return this.open && !this.open.spin ? this.marks()[player] : null;
+  }
+
+  private faceEachOther(): void {
+    const spots = this.marks();
+    this.players.forEach((p, i) => {
+      const o = this.players[1 - i];
+      if (Math.hypot(p.x - spots[i].x, p.z - spots[i].z) < 0.6) p.faceAt = Math.atan2(o.x - p.x, -(o.z - p.z)) * 0.8;
+    });
+  }
+
+  /** Warming up: the ball's for whoever's half it comes down in. */
+  private half(): number {
+    const b = this.ball.copy();
+    const events: BallEvent[] = [];
+    let front = false;
+    for (let i = 0; i < 480; i++) {
+      events.length = 0;
+      b.step(1 / 120, events);
+      front ||= events.some((e) => e.surface === 'front');
+      if (front && events.some((e) => e.surface === 'floor')) break;
+    }
+    const { left } = this.open!;
+    return b.x < COURT.width / 2 ? left : 1 - left;
   }
 
   /** Practice with no ball (ghosting): park it out of play. */
@@ -708,7 +816,9 @@ export class MatchSim {
     this.rallyShots++;
     // Taken before it bounced: a volley.
     const volley = this.referee.phase === 'live' && this.referee.floorBounces === 0;
-    const err = (0.45 + 1.6 * (1 - hit.quality)) * this.aimErrorMul[p.id] * (volley ? VOLLEY_ERROR : 1);
+    // Warming up, nobody's going for much.
+    const skill = this.open ? Math.min(1, this.aimErrorMul[p.id]) : this.aimErrorMul[p.id];
+    const err = (0.45 + 1.6 * (1 - hit.quality)) * skill * (volley ? VOLLEY_ERROR : 1);
     // Rushed by a perfect serve: looser, but never so wild that a weak player can't get it back at all.
     const rushed = this.pressure > 1 ? Math.max(err, Math.min(err * this.pressure, RUSHED_MAX)) : err * this.pressure;
     this.pressure = 1;
@@ -718,6 +828,7 @@ export class MatchSim {
       this.pressure = POWER_PRESSURE;
     } else this.launch(hit.kind, rushed, volley ? VOLLEY_PACE : 1);
     this.referee.onStrike(p.id, false);
+    if (this.open) this.referee.due = this.half();
 
     // Back to the T: was the opponent on the T when we struck?
     opp.stats.chances++;
@@ -726,7 +837,7 @@ export class MatchSim {
       opp.grantReady();
     }
     p.readyReach = false;
-    p.recovering = true;
+    p.recovering = !this.open;
     opp.recovering = false;
     this.lastStriker = p.id;
     const ev = this.strikeEvent(p.id, hit.kind, hit.quality, volley);
