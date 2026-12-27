@@ -16,6 +16,7 @@ import { MatchStats } from '../game/stats';
 import { drawServeBox, drawServeMeter, drawServeTarget, serveVerdict } from '../render/serveGuide';
 import { drawBanner, drawHud, type Banner } from '../render/hud';
 import { saveWin } from '../game/ladder';
+import { HONOURS, HonoursWatch, type HonourId } from '../game/honours';
 import { GameOverScene } from './gameOver';
 import type { MatchMode, ModeHost } from './matchMode';
 import { CONFIRM_KEYS, type Scene } from './scene';
@@ -69,6 +70,8 @@ export class VersusMode implements MatchMode {
   private bestShown = false;
   /** A nick just happened: replay it once its frame is recorded. */
   private ladderUnlocked = false;
+  /** Your matches count for the honours board (not two at one keyboard, nor a computer playing for you). */
+  protected honours: HonoursWatch | null = null;
   private nickReplay = false;
 
   /** What the marker has yet to say: once it's time to serve, or a moment after the point. */
@@ -81,6 +84,8 @@ export class VersusMode implements MatchMode {
   constructor(protected host: ModeHost) {
     const { match } = host.sim;
     this.serverWas = match.server;
+    const { mode, rung } = host.app.settings;
+    if (mode !== '2p' && host.controllers[match.scoring === 'king' ? 0 : host.you].kind !== 'cpu') this.honours = new HonoursWatch(host.you, mode === 'ladder' ? rung : null);
     if (match.scoring !== 'king') this.toSay = { text: openingCall(match), serving: true };
   }
 
@@ -129,6 +134,7 @@ export class VersusMode implements MatchMode {
     this.stats.onEvent(ev);
     this.stepEvents.push(ev);
     audio.onEvent(ev, sim.players);
+    if (ev.type !== 'rallyEnd') this.honours?.onEvent(ev);
     switch (ev.type) {
       case 'strike': {
         const p = sim.players[ev.player];
@@ -169,6 +175,7 @@ export class VersusMode implements MatchMode {
         const reign = sim.king?.records[sim.king.seats[ev.result.winner]].reign;
         this.toSay = { text: markerCall(sim.match, { ...ev, reign, served: this.serverWas }, [sim.players[0].name, sim.players[1].name]), serving: false };
         const call = CALL_TEXT[ev.result.call];
+        this.celebrate(this.newHonours(ev));
         this.banner = {
           title: call,
           sub: ev.result.replay ? 'Play the point again' : this.pointLine(ev, winner),
@@ -192,6 +199,19 @@ export class VersusMode implements MatchMode {
     }
   }
 
+  protected newHonours(ev: Extract<SimEvent, { type: 'rallyEnd' }>): HonourId[] {
+    return this.honours?.onEvent(ev) ?? [];
+  }
+
+  /** Your name's just gone up on the board. */
+  private celebrate(ids: HonourId[]): void {
+    if (!ids.length) return;
+    const { effects, app } = this.host;
+    const h = HONOURS.find((x) => x.id === ids[ids.length - 1])!;
+    effects.float(COURT.width / 2, 0.7, 4.2, `ON THE HONOURS BOARD: ${h.title.toUpperCase()}`, '#ffd23a', 22, 2.8);
+    app.sound.play('power_ready', { vol: 0.5 });
+  }
+
   /** What the point meant, under the call. */
   protected pointLine(ev: Extract<SimEvent, { type: 'rallyEnd' }>, winner: Player): string {
     const { match } = this.host.sim;
@@ -206,7 +226,7 @@ export class VersusMode implements MatchMode {
   /** The screen after the match. */
   protected results(): Scene {
     const { app, sim } = this.host;
-    return new GameOverScene(app, sim.players, sim.match, sim.ballType, this.stats, this.ladderUnlocked);
+    return new GameOverScene(app, sim.players, sim.match, sim.ballType, this.stats, this.ladderUnlocked, this.honours ? [...this.honours.fresh] : []);
   }
 
   protected drawScores(ctx: CanvasRenderingContext2D): void {

@@ -98,6 +98,8 @@ Take your time: until you tap, your player bounces the ball on the floor with th
 
 **The court lights** are on a coin meter. The last booking left you two minutes. When it runs out the lights drop with a clunk: finish the rally in the gloom, and whoever loses it pays to bring them back. A coin buys four minutes, and `L` puts one in early. It's only for matches here, not online. **Settings → Court lights** keeps them always on.
 
+**The honours board** hangs at the end of the bar; press `H` on the title screen for a closer look. It has the club champion, the longest rally, the most winners in a game, the most matches won in a row and the longest reign as King. Club members hold every line until you do better, then your name goes up, with the date. Matches against the computer and online count; two players at one keyboard don't. Saved in your browser.
+
 **The next booking** is the pair on the bench. About two and a half minutes in, they get up and stand at the glass, and soon after that one of them knocks. They only knock between points, they get a bit more pointed each time, and asking for a rematch doesn't go down well. You can take as long as you like. Matches here only, not online.
 
 **The marker** calls the score from the back of the court after every rally, the server's first: "Hand out, three-four", "Ten-eight, game ball". King of the Court gets "New King" and how long they've stayed on. The voice is your browser's own. **Settings → Marker** keeps just the referee's calls, or turns both off.

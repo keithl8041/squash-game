@@ -7,6 +7,7 @@ import { CONFIRM_KEYS, type App, type Scene } from './scene';
 import { PoseLabScene } from './poseLab';
 import { markTutorialSeen, tutorialSeen } from '../game/tutorial';
 import { MatchScene } from './match';
+import { HonoursScene } from './honours';
 import { SettingsScene } from './settings';
 import { SetupScene } from './setup';
 
@@ -31,6 +32,7 @@ export class TitleScene implements Scene {
       else this.startTutorial();
     }
     if (this.app.input.wasPressed('KeyT')) this.startTutorial();
+    if (this.app.input.wasPressed('KeyH')) this.app.go(new HonoursScene(this.app, () => new TitleScene(this.app)));
     if (this.app.input.wasPressed('KeyL')) this.app.go(new PoseLabScene(this.app));
     if (this.app.input.wasPressed('KeyO', 'PadBack')) this.app.go(new SettingsScene(this.app, () => new TitleScene(this.app)));
   }
@@ -55,13 +57,13 @@ export class TitleScene implements Scene {
     text(ctx, inp.touch ? 'TAP TO PLAY' : 'Press ENTER to play', VIEW_W / 2, 600, { size: 24, alpha: a });
     if (inp.touch) {
       const full = this.app.fullscreen;
-      const buttons: [string, string | (() => void)][] = [['TUTORIAL', 'KeyT'], ['SETTINGS', 'KeyO'], [this.app.sound.muted ? 'SOUND OFF' : 'SOUND ON', 'KeyM'], ...(full ? [['FULL SCREEN', full] as [string, () => void]] : [])];
+      const buttons: [string, string | (() => void)][] = [['TUTORIAL', 'KeyT'], ['HONOURS', 'KeyH'], ['SETTINGS', 'KeyO'], [this.app.sound.muted ? 'SOUND OFF' : 'SOUND ON', 'KeyM'], ...(full ? [['FULL SCREEN', full] as [string, () => void]] : [])];
       const w = 200;
       const x0 = VIEW_W / 2 - (buttons.length * (w + 14) - 14) / 2;
       buttons.forEach(([label, on], i) => button(ctx, inp, x0 + i * (w + 14), 644, w, 60, label, on));
       return;
     }
-    roundRect(ctx, VIEW_W / 2 - 230, 664, 460, 32, 10, 'rgba(10,14,26,0.78)');
-    text(ctx, `T — tutorial  ·  O — settings  ·  L — pose lab  ·  M — sound ${this.app.sound.muted ? 'off' : 'on'}`, VIEW_W / 2, 680, { size: 13, color: '#9aa4bf', weight: '600' });
+    roundRect(ctx, VIEW_W / 2 - 280, 664, 560, 32, 10, 'rgba(10,14,26,0.78)');
+    text(ctx, `T — tutorial  ·  H — honours board  ·  O — settings  ·  L — pose lab  ·  M — sound ${this.app.sound.muted ? 'off' : 'on'}`, VIEW_W / 2, 680, { size: 13, color: '#9aa4bf', weight: '600' });
   }
 }

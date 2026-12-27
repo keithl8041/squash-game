@@ -2,6 +2,7 @@ import type { Camera } from '../engine/camera';
 import { poly, roundRect, text } from '../engine/draw';
 import { VIEW_W } from '../engine/view';
 import { COURT } from '../game/court';
+import type { HonourId } from '../game/honours';
 import { kingName } from '../game/king';
 import type { Player } from '../game/player';
 import type { SimEvent } from '../game/sim';
@@ -33,6 +34,11 @@ export class KingMode extends VersusMode {
     super.afterStep();
     if (this.on && !this.wasOn) this.host.app.sound.play('ui_select');
     this.wasOn = this.on;
+  }
+
+  /** Just the reign, in King of the Court: rallies are short, and nobody wins the match. */
+  protected override newHonours(): HonourId[] {
+    return this.honours?.reign(this.host.sim.king!.records[this.host.you].reign) ?? [];
   }
 
   protected override pointLine(ev: Extract<SimEvent, { type: 'rallyEnd' }>, winner: Player): string {

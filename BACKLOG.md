@@ -299,6 +299,19 @@ The way in to online play: an endless game to wait in, on three quarters of a co
 **Changed from the title:** they knock on the glass, as there's no door.
 **Playtest:** funny, or nagging?
 
+### HON-001 — Honours board by the bar `built, needs a playtest`
+**Requirements**
+- A wooden board with gold names on the wall at the end of the bar, and the same board close up (`H` on the title screen, or its button on touch).
+- Five lines: club champion, longest rally, most winners in a game, matches won in a row, longest reign as King.
+- Members hold them all to begin with, at figures that take some beating: 14 shots, 10 winners, 5 matches, a reign of 4. You have to do better, not equal it.
+- Your name goes up the moment you do it (once a match for each line), and the results screen says so. With the month and year.
+- 1 player, ladder, challenges, online singles and King count. 2 players at one keyboard, drills and the tutorial don't, nor does a computer playing for you.
+- Saved in the browser only. Nothing's sent anywhere.
+
+**The figures:** in 48 even games between computer players, the longest rally beat 14 shots in 8, and a player hit more than 10 winners in about 1 in 5.
+**Built:** `src/game/honours.ts`, `src/scenes/honours.ts`, `paintHonours` in the clubhouse. Tests: `tests/honours.test.ts`.
+**Later:** a board everyone online shares would need accounts or names, and someone to look after it.
+
 ### TRN-001 — Coaching drills `done`
 A fourth setup mode with three drills (`src/game/drills.ts`): Length & Recover, Drop & Recover and Ghosting. Drills run on a `MatchSim` in practice mode, where player 2 is an unseen feeder and `feed()` plays any shot spec. The ball drills score the shot (bounce zone) and the recovery (on the T within 2 s); ghosting is timed. Floor guides show the target zone or spot. Bests are saved in `localStorage`.
 
@@ -498,6 +511,5 @@ Chose server-authoritative with client prediction and rewind (see MP-002) over l
 
 - **MOB-001** Touch controls for mobile `done` (see above)
 - **SET-001** Key rebinding UI `later`
-- A club-night honours board by the bar `later`
 - Box leagues `later`
 - Choosing your own look `later`

@@ -4,6 +4,7 @@ import { makeLayer, type Layer } from '../engine/layer';
 import { clamp, lerp } from '../engine/math';
 import { VIEW_H, VIEW_W } from '../engine/view';
 import { COURT } from '../game/court';
+import { board } from '../game/honours';
 import { BarLife, COFFEE, PUMP, WINE, type Drink, type Facing, type Seat } from './barLife';
 import { MEMBERS } from './looks';
 import { BENCH_X, NextBooking } from './nextBooking';
@@ -286,6 +287,7 @@ export class Clubhouse {
 
     this.paintView(ctx);
     this.paintBar(ctx);
+    this.paintHonours(ctx);
     this.paintCourtTwo(ctx);
   }
 
@@ -342,6 +344,22 @@ export class Clubhouse {
         this.panel(ctx, x, x + 0.09, y, y + h, WALL_Z + 0.12, colors[Math.floor(hash(n + 3) * colors.length)]);
       }
     }
+  }
+
+  /** The honours board, on the wall at the end of the bar: gold names, yours the brightest. */
+  private paintHonours(ctx: CanvasRenderingContext2D): void {
+    const [x0, x1, y0, y1] = [-1.5, -0.2, 1.35, 3.3];
+    this.panel(ctx, x0 - 0.06, x1 + 0.06, y0 - 0.06, y1 + 0.06, WALL_Z + 0.02, '#7a5236');
+    this.panel(ctx, x0, x1, y0, y1, WALL_Z + 0.02, '#3a2219');
+    const t = this.cam.project((x0 + x1) / 2, y1 - 0.19, WALL_Z + 0.02);
+    text(ctx, 'HONOURS', t.x, t.y, { size: 0.2 * t.scale, color: '#d9b457' });
+    board().forEach((l, i) => {
+      const y = y1 - 0.5 - i * 0.3;
+      // Too small to read from the court: a line of gold for the title, and one for the name.
+      this.panel(ctx, x0 + 0.12, x0 + 0.12 + 0.03 * l.honour.title.length, y, y + 0.04, WALL_Z + 0.02, '#7d6538');
+      this.panel(ctx, x0 + 0.12, x0 + 0.2 + 0.045 * l.name.length, y - 0.13, y - 0.05, WALL_Z + 0.02, l.yours ? '#ffe28a' : '#b8954a');
+      if (l.figure) this.panel(ctx, x1 - 0.34, x1 - 0.12, y - 0.13, y - 0.05, WALL_Z + 0.02, l.yours ? '#ffe28a' : '#b8954a');
+    });
   }
 
   private paintCourtTwo(ctx: CanvasRenderingContext2D): void {

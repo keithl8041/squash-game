@@ -2,6 +2,7 @@ import { button } from '../render/button';
 import { roundRect, text } from '../engine/draw';
 import { VIEW_H, VIEW_W } from '../engine/view';
 import type { BallType } from '../game/ballTypes';
+import { HONOURS, type HonourId } from '../game/honours';
 import { LADDER } from '../game/ladder';
 import type { Match } from '../game/match';
 import type { Player } from '../game/player';
@@ -31,6 +32,8 @@ export class GameOverScene implements Scene {
     private stats: MatchStats,
     /** The ladder win was saved as the match ended: did it unlock a new rung? */
     ladderUnlocked = false,
+    /** What you've put on the honours board. */
+    private honours: readonly HonourId[] = [],
   ) {
     const s = app.settings;
     if (s.mode === 'online') this.enterLabel = "back to the King's court";
@@ -92,6 +95,10 @@ export class GameOverScene implements Scene {
 
     text(ctx, 'T control = how often you were on the T when your opponent hit.  Dots = where your shots bounced.', VIEW_W / 2, 580, { size: 15, color: '#dfe4f2', weight: '500' });
     if (this.ladderNote) text(ctx, this.ladderNote.text, VIEW_W / 2, 605, { size: 20, color: this.ladderNote.color, weight: '700' });
+    if (this.honours.length) {
+      const names = HONOURS.filter((h) => this.honours.includes(h.id)).map((h) => h.title.toLowerCase());
+      text(ctx, `Your name's on the honours board: ${names.join(', ')}`, VIEW_W / 2, this.ladderNote ? 628 : 608, { size: 17, color: '#ffd23a', weight: '700' });
+    }
     if (inp.touch) {
       button(ctx, inp, VIEW_W / 2 - 330, 640, 220, 60, 'SETUP', 'Escape');
       button(ctx, inp, VIEW_W / 2 - 90, 640, 420, 60, this.enterLabel.toUpperCase(), 'Enter', { primary: true });
