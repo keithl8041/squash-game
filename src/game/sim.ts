@@ -1,23 +1,37 @@
 import type { SeededRng } from '../engine/math';
-import { GIVE_UP, KNOCK_TIME, allReady, handOf, handleBall, newBetween, shaken, steerBetween, type Between, type Handling, type Spot, type V3 } from './between';
+import { GIVE_UP, KNOCK_TIME, allReady, busyFor, handOf, handleBall, newBetween, shaken, steerBetween, type Between, type Handling, type Spot, type V3 } from './between';
 import { Ball, physicsFor, type BallEvent } from './ball';
 import type { BallType } from './ballTypes';
 import { NO_INTENT, type PlayerIntent } from './controls';
 import { COURT, T_RADIUS, distToT, inServiceBox } from './court';
 import { INTERFERENCE, decide, forecast, isBlocked } from './interference';
 import type { CpuWorld, RallyState } from './cpu';
+import { ARRIVE, KING_COLORS, KING_SLOTS, inPen, isWaiting, keepWaiting, kingFill, kingJoin, kingLeave, kingRally, kingSwap, newKing, waitingSpot, type KingState } from './king';
+import { endHabit, enoughBounces, habitBeat, receiverHabit, serverHabit } from './habits';
 import { Match, type PointOutcome } from './match';
 import { PLAYER, Player, separatePlayers, type HitResult } from './player';
 import { mix, reactions } from './reactions';
 import { Referee, type RallyResult } from './referee';
-import { BOUNCE_AFTER, GATHER, SERVE_SHUFFLE, SERVE_WALK, TOSS_END, bounceAt, bounceTouch, mistiming, serveError, servePressure, strayed, strikeTime, tossHeight } from './serve';
+import { BOUNCE_AFTER, GATHER, SERVE_SHUFFLE, SERVE_WALK, TOSS_END, bounceAt, bounceTouch, bouncesBy, mistiming, serveError, servePressure, strayed, strikeTime, tossHeight } from './serve';
 import type { Zone } from './timing';
-import { chooseServe, perturb, shotSpec, solveShot, type ServeKind, type ShotKind, type ShotSpec } from './shots';
+import { chooseServe, perturb, POWER, powerSpec, shotSpec, solveShot, type RallyShot, type ServeKind, type ShotKind, type ShotSpec } from './shots';
 
 /** Practice: from one ball ending to the next being due (s). */
 const POINT_PAUSE = 1.7;
 /** After the last point: long enough to celebrate and shake hands. */
 const MATCH_PAUSE = 3.5;
+/** King of the Court: the loser hangs on this long before the next one has their place (s). */
+const KING_SWAP = 0.7;
+/** ...somebody waiting chucks the ball back if it's still loose by now... */
+const KING_BALL = 2.5;
+/** ...and a challenger who hasn't served by now loses the rally: people are waiting. */
+export const KING_SERVE_BY = 12;
+/** The challenger can serve by now, wherever the King has got to (s). */
+const KING_BACK = 4;
+/** A power kill does this to the return's aim error, if there is one. */
+const POWER_PRESSURE = 2;
+/** Pace while waiting. */
+const JOG = 3.6;
 const RECOVERED_DIST = 0.6;
 /** Serving: step this far (m) past the middle of the box and the ball changes to that side of you. */
 const SERVE_SWITCH = 0.12;
@@ -34,7 +48,7 @@ const RUSHED_MAX = 9;
 export const WARM_UP_TIME = 45;
 
 export type SimEvent =
-  | { type: 'strike'; player: number; kind: ShotKind; quality: number; speed: number; x: number; y: number; z: number; volley: boolean; /** Timing control: when it was met. */ zone?: Zone; /** Serves: how mistimed (0 = perfect, negative = early, positive = late). */ miss?: number; /** Serves: when it was struck (s after the throw). */ tossT?: number }
+  | { type: 'strike'; player: number; kind: ShotKind; quality: number; speed: number; x: number; y: number; z: number; volley: boolean; /** A fully charged kill. */ power?: boolean; /** Timing control: when it was met. */ zone?: Zone; /** Serves: how mistimed (0 = perfect, negative = early, positive = late). */ miss?: number; /** Serves: when it was struck (s after the throw). */ tossT?: number }
   /** The server threw the ball up, or let it drop (they throw it again). */
   | { type: 'toss'; player: number; dropped: boolean }
   /** Timing control: swung too early or too late, and missed. */
@@ -43,7 +57,9 @@ export type SimEvent =
   | { type: 'handle'; what: 'bounce' | 'tap' | Handling; player: number }
   | { type: 'ball'; e: BallEvent }
   | { type: 'rallyEnd'; result: RallyResult; outcome: PointOutcome; at: BallEvent }
-  | { type: 'serveReady' };
+  | { type: 'serveReady' }
+  /** King of the Court: `off` has left the court and `on` has their seat (numbers are places in the game). */
+  | { type: 'substitute'; seat: number; off: number; on: number };
 
 /**
  * The whole match simulation: no DOM, no rendering, deterministic given the
@@ -79,6 +95,9 @@ export class MatchSim {
   private gather: { t: number; from: V3; kind: ServeKind | null } | null = null;
   /** After a point: fetching the ball and getting ready for the next. */
   between: Between | null = null;
+  /** Times the server has had the ball in hand, waiting to serve, and how long the receiver has waited this time (s): they pick the habits. */
+  private holds = 0;
+  private waited = 0;
   /** Shots in this rally, the serve included. */
   private rallyShots = 0;
   /** 0 = cold ball .. 1 = warm. Rises with time in rallies. */
@@ -92,6 +111,12 @@ export class MatchSim {
   practice = false;
   /** Practice with someone real: player 2 moves and hits, so the two can't stand in the same spot. */
   partner = false;
+  /** King of the Court: who's on, who's waiting and how they're doing (null = an ordinary match). */
+  king: KingState | null = null;
+  /** ...and a body for every place in it. The two on court are also in `players`. */
+  readonly bodies: readonly Player[] = [];
+  /** King of the Court: how long the server has had (s). */
+  serveWait = 0;
   /** Events raised between steps (a feed), handed out by the next `step`. */
   private queued: SimEvent[] = [];
 
@@ -108,8 +133,158 @@ export class MatchSim {
     this.ball = new Ball(physicsFor(ballType));
     this.applyWarmth();
     this.players = [new Player(0, names[0], colors[0]), new Player(1, names[1], colors[1])];
+    if (match.scoring === 'king') {
+      this.king = newKing();
+      this.bodies = Array.from({ length: KING_SLOTS }, (_, i) => {
+        const p = new Player(i, '', KING_COLORS[i]);
+        p.racquet = i;
+        p.assist = ballType.assist;
+        p.place(ARRIVE.x, ARRIVE.z);
+        return p;
+      });
+      this.king.queue.forEach((n, i) => this.bodies[n].place(waitingSpot(i).x, waitingSpot(i).z));
+      this.takeSeats();
+    }
     for (const p of this.players) p.assist = ballType.assist;
     this.setupServe();
+  }
+
+  /** King of the Court: put the right two on court (it doesn't move them). */
+  takeSeats(): void {
+    const k = this.king!;
+    k.seats.forEach((n, seat) => {
+      const cpu = k.who[n] === 'cpu' ? this.ballType.cpu : null;
+      const p = this.bodies[n];
+      this.players[seat] = p;
+      p.id = seat;
+      p.speedMul = cpu?.speed ?? 1;
+      if (cpu) p.timed = false;
+      this.aimErrorMul[seat] = cpu?.aimError ?? 1;
+    });
+  }
+
+  /** King of the Court: someone arrives, and waits their turn. Their place, or null if it's full. */
+  join(): number | null {
+    const k = this.king!;
+    const n = kingJoin(k);
+    if (n === null) return null;
+    this.arrive(n);
+    kingFill(k);
+    return n;
+  }
+
+  /** ...and someone goes. */
+  drop(n: number): void {
+    const k = this.king!;
+    kingLeave(k, n);
+    this.takeSeats();
+    const came = kingFill(k);
+    if (came !== null) this.arrive(came);
+  }
+
+  private arrive(n: number): void {
+    const p = this.bodies[n];
+    p.place(ARRIVE.x, ARRIVE.z);
+    p.runPhase = 0;
+    p.speedMul = 1;
+    p.timed = false;
+    p.stats = { onT: 0, chances: 0, shots: 0 };
+  }
+
+  /** The next in the queue has the loser's seat. Both stay where they are: the loser walks off as one of the queue. */
+  private substitute(out: SimEvent[]): void {
+    const k = this.king!;
+    const swap = kingSwap(k);
+    if (!swap) return;
+    const off = this.bodies[swap.off];
+    off.newRally();
+    off.handAt = off.stringsAt = null;
+    kingFill(k);
+    this.takeSeats();
+    const on = this.players[swap.seat];
+    on.newRally();
+    on.endAct();
+    on.relaxed = true;
+    on.handAt = on.handWas = on.stringsAt = null;
+    on.handHold = on.slideVx = on.slideVz = 0;
+    out.push({ type: 'substitute', ...swap });
+  }
+
+  /** King of the Court: everyone not on court, each on their own controls. Hard claps, soft stretches. */
+  private waitTurn(dt: number, all: readonly PlayerIntent[]): void {
+    const k = this.king!;
+    const beat = Math.floor(k.t / 5);
+    k.t += dt;
+    const idle = Math.floor(k.t / 5) !== beat;
+    const waiting = k.queue.map((n) => this.bodies[n]);
+    waiting.forEach((p, i) => {
+      const n = k.queue[i];
+      const person = k.who[n] === 'human';
+      const own = person ? all[n] ?? NO_INTENT : NO_INTENT;
+      // They're off as soon as they're called, and can see themselves off after a rally. Otherwise, stay clear.
+      const called = i === 0 && k.leaving !== null;
+      const home = isWaiting(p);
+      const push = Math.hypot(own.mx, own.mz);
+      if (own.hard) p.startAct('applaud');
+      else if (own.soft) p.startAct(p.act?.kind === 'stretch' ? 'lunge' : 'stretch');
+      else if (!person && idle && !p.act && mix(n, beat) < 0.4) p.startAct(mix(beat, n) < 0.5 ? 'stretch' : 'lunge');
+      let move = NO_INTENT;
+      if (push > 0.1 && (home || called || this.state === 'point')) {
+        const pace = Math.min(1, JOG / (PLAYER.maxSpeed * p.speedMul)) / Math.max(1, push);
+        move = { ...NO_INTENT, mx: own.mx * pace, mz: own.mz * pace };
+      } else if (!home || !person) {
+        const to = waitingSpot(i);
+        const [dx, dz] = [to.x - p.x, to.z - p.z];
+        const d = Math.hypot(dx, dz);
+        const pace = Math.min(JOG, 4 * d) / (PLAYER.maxSpeed * p.speedMul) / Math.max(d, 1e-3);
+        if (d > 0.1) move = { ...NO_INTENT, mx: dx * pace, mz: dz * pace };
+      }
+      if (p.act?.kind === 'lunge' && p.speed() > 0.5) p.endAct();
+      p.relaxed = true;
+      const b = this.ball;
+      p.faceAt = p.speed() < 0.4 ? Math.atan2(b.x - p.x, p.z - b.z) : null;
+      p.move(dt, move);
+      if (home && !called) keepWaiting(p);
+    });
+    waiting.forEach((p, i) => waiting.slice(i + 1).forEach((q) => {
+      const [a, b] = [isWaiting(p), isWaiting(q)];
+      separatePlayers(p, q);
+      if (a) keepWaiting(p);
+      if (b) keepWaiting(q);
+    }));
+  }
+
+  /** King of the Court, between rallies: walked to their marks, unless they'd rather walk themselves. */
+  private kingBetween(dt: number, intents: readonly [PlayerIntent, PlayerIntent], out: SimEvent[]): void {
+    const b = this.between!;
+    const k = this.king!;
+    const [server, receiver] = [this.players[this.match.server], this.players[1 - this.match.server]];
+    const moves = steerBetween(b, this.ball, this.players, this.marks(), false, dt);
+    this.players.forEach((p, i) => {
+      const { mx, mz } = intents[i];
+      const own = k.who[k.seats[i]] === 'human' && Math.hypot(mx, mz) > 0.1 && busyFor(p) === 0;
+      if (own) p.faceAt = null;
+      p.move(dt, own ? { ...NO_INTENT, mx, mz } : moves[i]);
+    });
+    separatePlayers(server, receiver);
+    // The King sees to the ball. It isn't thrown over until there's someone new to throw it to.
+    if (k.leaving !== null && b.phase === 'carry') b.u = Math.min(b.u, b.dur * 0.98 - dt);
+    if (b.phase === 'loose' && b.t > KING_BALL && k.leaving === null) {
+      Object.assign(b, { phase: 'throw', from: [this.ball.x, this.ball.y, this.ball.z], u: 0, dur: 0.7 });
+      this.ball.held = true;
+      if (k.queue.length) this.bodies[k.queue[k.queue.length - 1]].startAct('throw');
+      out.push({ type: 'handle', what: 'throw', player: this.match.server });
+    }
+    const did = handleBall(b, this.ball, this.players, false, dt);
+    if (did) out.push({ type: 'handle', ...did });
+    if (k.leaving !== null) {
+      if (b.t > KING_SWAP && busyFor(this.players[k.leaving]) === 0) this.substitute(out);
+      return;
+    }
+    b.ready ||= b.phase === 'carry' && b.holder === b.to && b.u >= b.dur
+      && inServiceBox(server.x, server.z, true) && server.speed() < 1.5 && !receiver.dive
+      // The King has got back to receive, or has had long enough to.
+      && !inPen(receiver.x, receiver.z) && (receiver.z > COURT.shortLineZ || b.t > KING_BACK);
   }
 
   world(forPlayer: number): CpuWorld {
@@ -120,7 +295,26 @@ export class MatchSim {
       serverId: this.match.server,
       toss: this.toss ?? (this.gather ? 0 : null),
       opponent: this.players[1 - forPlayer],
+      ...(this.king ? { intoPen: (kind: RallyShot) => this.goesInPen(kind) } : {}),
     };
+  }
+
+  /** King of the Court: would this shot, hit cleanly from where the ball is, land where people are waiting? */
+  private goesInPen(kind: RallyShot): boolean {
+    const b = this.ball.copy();
+    const v = solveShot(b, shotSpec(kind, b.x, b.z), b.phys, this.ballType.speed);
+    b.set(b.x, b.y, b.z, v.vx, v.vy, v.vz);
+    const events: BallEvent[] = [];
+    let front = false;
+    for (let i = 0; i < 300; i++) {
+      events.length = 0;
+      b.step(1 / 120, events);
+      for (const e of events) {
+        if (e.surface === 'front') front = true;
+        else if (e.surface === 'floor') return front && inPen(e.x, e.z);
+      }
+    }
+    return false;
   }
 
   /** Seconds since the point ended (0 during a rally or serve). */
@@ -150,8 +344,12 @@ export class MatchSim {
     return s === 0 ? [server, receiver] : [receiver, server];
   }
 
-  step(dt: number, intents: [PlayerIntent, PlayerIntent]): SimEvent[] {
+  /** `all`: an intent for each player; in King of the Court, one for each place (whoever has it). */
+  step(dt: number, all: readonly PlayerIntent[]): SimEvent[] {
     const out: SimEvent[] = this.queued.splice(0);
+    const k = this.king;
+    const intents: [PlayerIntent, PlayerIntent] = k ? [all[k.seats[0]] ?? NO_INTENT, all[k.seats[1]] ?? NO_INTENT] : [all[0], all[1]];
+    if (k) this.waitTurn(dt, all);
     const [p0, p1] = this.players;
 
     if (this.state === 'serve') {
@@ -170,6 +368,7 @@ export class MatchSim {
       if (this.toss !== null) this.toss += dt;
       this.chooseServeSide(dt);
       this.waitToServe(dt, srv, out);
+      this.fidget(dt, intents);
       this.holdBall();
       if (this.toss === null) {
         // Throw it up. This tap picks the serve; the next one only times it.
@@ -188,6 +387,9 @@ export class MatchSim {
         this.gatherBall(null);
         this.holdBall();
         out.push({ type: 'toss', player: server, dropped: true });
+      }
+      if (k && this.state === 'serve' && (this.serveWait += dt) > KING_SERVE_BY && this.toss === null) {
+        out.push(this.endRally({ winner: 1 - server, loser: server, call: 'TOO SLOW' }, { surface: 'floor', out: false, x: srv.x, y: 1.2, z: srv.z, speed: 0 }));
       }
     } else if (this.state === 'point' && this.between) {
       this.betweenPoints(dt, intents, out);
@@ -219,7 +421,9 @@ export class MatchSim {
     for (const e of ballEvents) {
       out.push({ type: 'ball', e });
       if (this.state !== 'rally') continue;
-      const result = this.referee.onEvent(e);
+      const { phase, floorBounces, isServe } = this.referee;
+      const penned = k && e.surface === 'floor' && phase === 'live' && floorBounces === 0 && !isServe && inPen(e.x, e.z);
+      const result = penned ? this.referee.intoPen() : this.referee.onEvent(e);
       if (result) out.push(this.endRally(result, e));
     }
 
@@ -235,6 +439,7 @@ export class MatchSim {
         if (!shaken(b) && b.t < GIVE_UP + 1) this.stateTimer = Math.max(this.stateTimer, KNOCK_TIME);
       } else if (b && !this.practice) {
         if (b.ready || b.t > GIVE_UP) {
+          if (this.king) this.substitute(out);
           if (b.ready) this.beginServe([this.ball.x, this.ball.y, this.ball.z]);
           else this.setupServe();
           out.push({ type: 'serveReady' });
@@ -247,6 +452,7 @@ export class MatchSim {
   /** After a point: the players see to themselves (their controls do nothing) until the ball's with whoever starts the next. */
   private betweenPoints(dt: number, intents: [PlayerIntent, PlayerIntent], out: SimEvent[]): void {
     const b = this.between!;
+    if (this.king) return this.kingBetween(dt, intents, out);
     const [p0, p1] = this.players;
     if (this.partnerReady) {
       // A knock-about: you can move again while your partner gets ready to feed.
@@ -352,6 +558,8 @@ export class MatchSim {
     this.between = null;
     this.rallyShots = 0;
     this.serveT = 0;
+    this.serveWait = 0;
+    this.waited = 0;
     this.bounce = null;
     this.gather = from && { t: 0, from, kind: null };
     this.referee.reset();
@@ -379,6 +587,7 @@ export class MatchSim {
 
   private throwUp(kind: ServeKind): SimEvent {
     const srv = this.players[this.match.server];
+    this.players.forEach(endHabit);
     this.toss = 0;
     this.tossKind = kind;
     this.thrownFrom = { x: srv.x, z: srv.z };
@@ -396,6 +605,7 @@ export class MatchSim {
       this.gather = null;
       if (kind) out.push(this.throwUp(kind));
     } else if (this.bounce === null) {
+      if (this.serveT === 0) this.settle(srv);
       this.serveT += dt;
       if (this.serveT < BOUNCE_AFTER) return;
       this.bounce = 0;
@@ -405,7 +615,28 @@ export class MatchSim {
       this.bounce += dt;
       const what = bounceTouch(was, this.bounce);
       if (what) out.push({ type: 'handle', what, player: srv.id });
+      // Still not serving: catch it as it comes up, and start again.
+      if (what === 'tap' && bouncesBy(this.bounce) >= enoughBounces(srv, this.holds)) this.gatherBall(null);
     }
+  }
+
+  /** The ball's in the server's hand: whatever they do before bouncing it. */
+  private settle(srv: Player): void {
+    const again = this.waited > BOUNCE_AFTER;
+    const habit = serverHabit(srv, ++this.holds, again, this.players[1 - this.match.server].x > srv.x);
+    if (habit) srv.startAct(habit);
+  }
+
+  /** The receiver's habits, while they wait. Moving stops anyone's. */
+  private fidget(dt: number, intents: readonly PlayerIntent[]): void {
+    if (this.toss !== null) return;
+    this.players.forEach((p, i) => Math.hypot(intents[i].mx, intents[i].mz) > 0.1 && endHabit(p));
+    const beat = habitBeat(this.waited);
+    this.waited += dt;
+    const p = this.players[1 - this.match.server];
+    if (habitBeat(this.waited) === beat || p.act || p.anim || p.dive || p.speed() > 0.3 || this.gather?.kind) return;
+    const habit = receiverHabit(p, this.holds, beat);
+    if (habit) p.startAct(habit);
   }
 
   /** Before the throw, stepping left in the box moves the ball to the server's left, and right to their right. */
@@ -481,7 +712,11 @@ export class MatchSim {
     // Rushed by a perfect serve: looser, but never so wild that a weak player can't get it back at all.
     const rushed = this.pressure > 1 ? Math.max(err, Math.min(err * this.pressure, RUSHED_MAX)) : err * this.pressure;
     this.pressure = 1;
-    this.launch(hit.kind, rushed, volley ? VOLLEY_PACE : 1);
+    if (hit.power) {
+      this.launchAt(powerSpec(shotSpec(hit.kind, this.ball.x, this.ball.z)), rushed, POWER.pace);
+      this.ball.skid = POWER.skid;
+      this.pressure = POWER_PRESSURE;
+    } else this.launch(hit.kind, rushed, volley ? VOLLEY_PACE : 1);
     this.referee.onStrike(p.id, false);
 
     // Back to the T: was the opponent on the T when we struck?
@@ -495,7 +730,7 @@ export class MatchSim {
     opp.recovering = false;
     this.lastStriker = p.id;
     const ev = this.strikeEvent(p.id, hit.kind, hit.quality, volley);
-    return hit.zone ? ({ ...ev, zone: hit.zone } as SimEvent) : ev;
+    return { ...ev, ...(hit.zone && { zone: hit.zone }), ...(hit.power && { power: true }) } as SimEvent;
   }
 
   private strikeEvent(player: number, kind: ShotKind, quality: number, volley = false): SimEvent {
@@ -515,16 +750,21 @@ export class MatchSim {
 
   private endRally(result: RallyResult, at: BallEvent): SimEvent {
     const saved = !result.replay && !this.practice && this.match.gameBall(result.loser);
+    // (King of the Court: the challenger serves.)
+    const wasKing = result.winner !== this.match.server;
     const outcome = result.replay || this.practice ? { gameWon: false, matchWon: false } : this.match.pointWon(result.winner);
+    if (this.king && !result.replay) kingRally(this.king, result.winner, wasKing);
     this.matchOver = outcome.matchWon;
     this.state = 'point';
     this.blockT = 0;
     this.stateTimer = this.matchOver ? MATCH_PAUSE : POINT_PAUSE;
     this.between = this.practice && !this.partner ? null : newBetween(this.practice ? 1 : this.match.server);
+    if (this.king && this.between && !result.replay) this.between.holder = result.winner;
     for (const p of this.players) {
       p.recovering = false;
       p.readyTimer = 0;
       p.readyReach = false;
+      p.charge = null;
       if (p.isPreparing()) p.anim = null;
     }
     if (!this.practice) {
@@ -532,6 +772,8 @@ export class MatchSim {
       const roll = (p: number) => mix(p, ...scores, ...games, this.rallyShots, result.call.length);
       const how = reactions({ ...result, ...outcome, shots: this.rallyShots, saved }, [roll(0), roll(1)]);
       this.players.forEach((p, i) => how[i] && p.startAct(how[i]));
+      // Members who are waiting show their appreciation.
+      for (const n of this.king?.queue ?? []) if (this.king!.who[n] === 'cpu' && mix(n, this.rallyShots, result.winner) < 0.5) this.bodies[n].startAct('applaud');
     }
     return { type: 'rallyEnd', result, outcome, at };
   }

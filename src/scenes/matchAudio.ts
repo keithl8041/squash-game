@@ -31,6 +31,7 @@ const CALL: Record<RallyResult['call'], SoundId> = {
   'NOT UP': 'call_not_up',
   FAULT: 'call_fault',
   'FOOT FAULT': 'call_fault',
+  'TOO SLOW': 'call_fault',
   NICK: 'applause',
   LET: 'call_let',
   STROKE: 'call_stroke',
@@ -52,6 +53,7 @@ interface Watch {
   burstT: number;
   diveT: number;
   squeakCd: number;
+  charged: boolean;
 }
 
 /** Turns match events and player movement into sounds, placed on court. */
@@ -67,7 +69,7 @@ export class MatchAudio {
     ballType: BallType,
   ) {
     this.dead = clamp((0.62 - ballType.floorRestitution) / 0.29, 0, 1);
-    this.watch = [0, 1].map(() => ({ vx: 0, vz: 0, phase: null, burstT: -1, diveT: -1, squeakCd: 0 }));
+    this.watch = [0, 1].map(() => ({ vx: 0, vz: 0, phase: null, burstT: -1, diveT: -1, squeakCd: 0, charged: false }));
   }
 
   private at(id: SoundId, x: number, z: number, vol: number, rate = 1): void {
@@ -87,6 +89,7 @@ export class MatchAudio {
         const punched = ev.volley || (ev.y > 1.5 && RACKET[ev.kind] === 'racket_hard');
         const id = punched ? 'racket_volley' : RACKET[ev.kind];
         this.at(id, ev.x, ev.z, 0.45 + ev.speed / 30, 0.92 + ev.speed / 120);
+        if (ev.power) this.at('power_hit', ev.x, ev.z, 0.9);
         const p = players[ev.player];
         if (SOFT_SHOTS.has(ev.kind) && !p.dive && p.speed() > 1.5) this.at('shoe_lunge', p.x, p.z, 0.4);
         break;
@@ -117,6 +120,10 @@ export class MatchAudio {
         if (this.rallyShots >= APPLAUSE_SHOTS || ev.outcome.matchWon) this.sound.play('applause', { vol: 0.55, wet: 0.4 });
         break;
       }
+      case 'substitute':
+        // Someone else's feet now.
+        this.watch[ev.seat] = { vx: 0, vz: 0, phase: null, burstT: -1, diveT: -1, squeakCd: 0, charged: false };
+        break;
       case 'serveReady':
         this.rallyShots = 0;
         break;
@@ -149,6 +156,11 @@ export class MatchAudio {
       // Split-step burst off the T.
       if (p.burstT >= 0 && w.burstT < 0) this.at('shoe_burst', p.x, p.z, 0.45);
       w.burstT = p.burstT;
+
+      // A power kill, ready to let go.
+      const charged = p.charged() === 1;
+      if (charged && !w.charged) this.at('power_ready', p.x, p.z, 0.4);
+      w.charged = charged;
 
       // Dive: landing thud.
       const diveT = p.dive?.t ?? -1;

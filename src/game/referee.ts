@@ -2,7 +2,7 @@ import { COURT } from './court';
 import type { BallEvent } from './ball';
 import type { Decision } from './interference';
 
-export type Call = 'TIN' | 'DOWN' | 'OUT' | 'NOT UP' | 'FAULT' | 'FOOT FAULT' | 'NICK' | Decision;
+export type Call = 'TIN' | 'DOWN' | 'OUT' | 'NOT UP' | 'FAULT' | 'FOOT FAULT' | 'TOO SLOW' | 'NICK' | Decision;
 
 export interface RallyResult {
   winner: number;
@@ -59,6 +59,11 @@ export class Referee {
 
   canHit(playerId: number): boolean {
     return this.phase === 'live' && playerId !== this.lastHitter && this.floorBounces < 2;
+  }
+
+  /** King of the Court: its first bounce was in the quarter where people are waiting. */
+  intoPen(): RallyResult {
+    return this.end(this.lastHitter, 'OUT');
   }
 
   onEvent(e: BallEvent): RallyResult | null {

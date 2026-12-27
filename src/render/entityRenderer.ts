@@ -165,7 +165,10 @@ export function drawPlayer(ctx: CanvasRenderingContext2D, cam: Camera, v: Player
     ellipse(ctx, feet.x, feet.y, 0.5 * s, 0.5 * s * FLOOR_SQUASH, undefined, `rgba(120,255,170,${glow})`, 3);
   }
 
-  drawRig(ctx, cam, rigInputFor(p, v.contact ?? null, x, z, time), { shirt: p.color, racquet: racquetFor(p.name, p.id), look: lookFor(p.name, p.id) });
+  const charge = p.charged();
+  if (charge > 0) drawCharge(ctx, cam, x, z, charge, time);
+
+  drawRig(ctx, cam, rigInputFor(p, v.contact ?? null, x, z, time), { shirt: p.color, racquet: racquetFor(p.name, p.who, p.racquet), look: lookFor(p.name, p.who) });
 
   const head = labelAnchor(cam, x, z);
   text(ctx, v.label, head.x, head.y, { size: Math.max(12, 0.16 * s), color: p.color, shadow: true });
@@ -200,7 +203,33 @@ export function drawBall(ctx: CanvasRenderingContext2D, cam: Camera, ball: Ball,
   }
 }
 
-export function drawTrail(ctx: CanvasRenderingContext2D, cam: Camera, trail: { x: number; y: number; z: number }[]): void {
+/** Winding up a power kill: a ring round the feet fills, then glows, with a few sparks coming off it. */
+function drawCharge(ctx: CanvasRenderingContext2D, cam: Camera, x: number, z: number, charge: number, time: number): void {
+  const c = cam.project(x, 0.005, z);
+  const r = 0.55 * c.scale;
+  const full = charge >= 1;
+  const pulse = 0.5 + 0.5 * Math.sin(time * 16);
+  ctx.save();
+  ellipse(ctx, c.x, c.y, r, r * FLOOR_SQUASH, full ? `rgba(255,150,40,${0.18 + 0.16 * pulse})` : undefined, 'rgba(0,0,0,0.3)', 5);
+  ctx.beginPath();
+  ctx.ellipse(c.x, c.y, r, r * FLOOR_SQUASH, 0, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * charge);
+  ctx.strokeStyle = full ? '#fff1b8' : `rgb(255,${Math.round(215 - 85 * charge)},58)`;
+  ctx.lineWidth = full ? 5 + 2 * pulse : 5;
+  ctx.stroke();
+  if (full) {
+    for (let i = 0; i < 6; i++) {
+      const u = (time * 1.7 + i / 6) % 1;
+      const a = i * 2.4 + Math.floor(time * 1.7 + i / 6) * 1.3;
+      const s = cam.project(x + 0.5 * Math.cos(a), 0.1 + 1.1 * u, z + 0.5 * Math.sin(a));
+      const d = Math.max(1, 0.028 * s.scale * (1 - u));
+      ellipse(ctx, s.x, s.y, d, d * 1.8, `rgba(255,190,70,${0.9 * (1 - u)})`);
+    }
+  }
+  ctx.restore();
+}
+
+/** `hot`: a power kill's, in flame colours. */
+export function drawTrail(ctx: CanvasRenderingContext2D, cam: Camera, trail: { x: number; y: number; z: number }[], hot = false): void {
   if (trail.length < 2) return;
   ctx.save();
   ctx.lineCap = 'round';
@@ -208,7 +237,8 @@ export function drawTrail(ctx: CanvasRenderingContext2D, cam: Camera, trail: { x
     const a = cam.project(trail[i - 1].x, trail[i - 1].y, trail[i - 1].z);
     const b = cam.project(trail[i].x, trail[i].y, trail[i].z);
     const t = i / trail.length;
-    line(ctx, a, b, `rgba(255,255,255,${0.35 * t})`, Math.max(1, BALL_VIS_RADIUS * 1.2 * b.scale * t));
+    if (hot) line(ctx, a, b, `rgba(255,${Math.round(90 + 130 * t)},40,${0.75 * t})`, Math.max(1.5, BALL_VIS_RADIUS * 2.4 * b.scale * t));
+    else line(ctx, a, b, `rgba(255,255,255,${0.35 * t})`, Math.max(1, BALL_VIS_RADIUS * 1.2 * b.scale * t));
   }
   ctx.restore();
 }

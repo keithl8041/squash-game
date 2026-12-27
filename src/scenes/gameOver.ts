@@ -31,6 +31,7 @@ export class GameOverScene implements Scene {
     ladderUnlocked = false,
   ) {
     const s = app.settings;
+    if (s.mode === 'online') this.enterLabel = "back to the King's court";
     if (s.mode !== 'ladder') return;
     const rung = LADDER[s.rung];
     if (match.winner !== 0) {

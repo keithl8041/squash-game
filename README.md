@@ -68,9 +68,11 @@ With **Shot control → Direction** in the settings, hold a direction as you hit
 
 A **kill** is hit hard and low, just over the tin: it's over quickly if it's good, and in the tin if you mistime it. A **lob** goes up high and buys you time. Forward and back count even while you're running that way, so let go for a plain drive or drop. Left and right only move you.
 
-The middle of each window is the most accurate, and far too early or late is a miss. Windows are wider on easier balls. Blue and red paint them on the floor along the ball's path (blue = cross, green = straight, orange = boast) and ring the ball in the colour for right now; yellow only tells you afterwards, and double yellow doesn't. There's no disguise by holding. Online, each player uses their own choice.
+The middle of each window is the most accurate, and far too early or late is a miss. Windows are wider on easier balls. Blue and red paint them on the floor along the ball's path (blue = cross, green = straight, orange = boast) and ring the ball in the colour for right now; yellow only tells you afterwards, and double yellow doesn't. There's no disguise by holding (that winds up a power kill). Online, each player uses their own choice.
 
 With Direction, pressing a shot key **commits** the shot and starts your backswing, which your opponent can read. Press a little before the ball reaches you (up to 0.4 s); the swing fires when the ball is in the sweet spot. If you're on the T when your opponent hits, you get a split-step burst, a speed boost and extra reach. High balls can be volleyed overhead. With Direction, a key you're running with doesn't change the shot, so you can chase a deep ball holding back and still drive. The easier balls help out: a bigger hitting zone, a slide toward the ball once you've committed, and a ring showing where every shot will land. **Dive** (both shot keys) reaches a low ball that's out of reach and digs it back as a loose lob, but it leaves you on the floor for about a second.
+
+**Power kill:** when a lob gives you all day, hold **hard** and keep holding. A ring fills round your feet over about a second, then glows. Let go as the ball arrives, just as you'd time any other shot, and it goes flat and hard with a flame trail, skidding so low that few come back. Winding up slows your feet, everyone can see the ring, and letting go late wastes it on a boast. Hold on too long and the ball's gone. With Timing, let go a little early to send it across; with Direction, hold toward the far side. Computer players don't use it yet.
 
 **Volleys:** hit the ball before it bounces and it's a volley: it comes off quicker, taking time away from your opponent, but it's a little less accurate. Standing on the T is what gives you the chance. The results screen counts your volleys.
 
@@ -91,6 +93,8 @@ With Direction, pressing a shot key **commits** the shot and starts your backswi
 The easier the ball, the wider the green. If you don't hit it, the ball drops and you throw it again.
 
 Take your time: until you tap, your player bounces the ball on the floor with the racquet. Tap at any point and they gather it and throw it up.
+
+**Before a serve** everyone has their habits. The server looks round to see where you are, straightens their strings, taps a shoe or loosens their shoulders, then bounces the ball their usual number of times. The receiver bounces on their toes, twirls the racquet, hitches their shorts, wipes their brow or, now and then, ties a lace. Each ladder player and club member has their own favourites. Pressing anything stops them at once, so they never hold up a serve.
 
 **Between points** the players see to themselves for two or three seconds. Whoever can get to the ball first picks it up and carries it, or throws it over, to the server, and you're back in control once both are in place. They react to how the point went: a clenched fist after a long rally or a saved game ball, a hard look at the strings after a tin, arms out to the referee over a stroke or no let. After most points they just get on with it. When the match is won they celebrate, then shake hands.
 
@@ -123,6 +127,10 @@ Brushing past each other is fine. The call only comes if you're really held up: 
 
 **Club ladder:** pick *Club Ladder* as the mode on the setup screen. Eight club opponents, from Club Night Newbie on the blue ball up to the Club Champion on the double yellow, each with their own style: the Lobber, the Boaster, the Retriever, the Shot-Maker, the Box League Grinder and the Club Captain. Beat one to unlock the next. Progress is saved in your browser.
 
+**King of the Court:** what a club does when there are more than two of you, and where you wait when you play online. It's on three quarters of a court. Everyone who isn't playing waits in the back-right quarter, and a ball whose first bounce is in there is out (through the air, or on its second bounce, is fine). It's one rally each: the winner stays on as King, the loser goes to the back of the queue, and the next one steps out and serves to the King. There's no winning score and no end; the board shows how many the King has won in a row and the longest reign. A challenger who hasn't served after 12 seconds loses the rally.
+
+Your keys always move your own player: on court, coming on, or waiting. While you wait, **hard** claps, **soft** stretches and `C` (or Back on a pad) shouts something. If there aren't at least three people, club members make up the numbers.
+
 **Coaching drills:** pick *Coaching Drills* as the mode. Each drill keeps your best score in the browser:
 
 | Drill | What you do | Score |
@@ -142,10 +150,11 @@ Brushing past each other is fine. The call only comes if you're really held up: 
 
 **Tutorial:** the first time you press Enter on the title, a one-minute tutorial runs: move, back to the T, a hard shot, a soft shot, then hit and recover. Press `T` on the title to play it again, or Esc then Q to skip it.
 
-**Online:** pick *Play Online* on the setup screen. While you wait for an opponent you're on court for a knock-about with a club member, on the ball you'll be playing with; the match starts as soon as someone joins.
-- **Quick match:** pick a ball. Each one shows how many people are playing and waiting on it, live. You're paired with the next person who picks the same ball. One game, point-a-rally.
-- **Private room:** *Create a private room* gives you a four-letter code to send a friend; they choose *Join a private room* and type it. Whoever creates the room picks the ball and the match settings.
-- **Quick chat** (any online match): `C` (or Back on a pad) opens it, `1`–`4` (or X / Y / A / B) sends *Nice shot!*, *Sorry!*, *Let?* or *Good game!*. The phrase pops up over your player on both screens. Fixed phrases only.
+**Online:** pick *Play Online* on the setup screen and you go straight on to a King of the Court court with whoever is about, up to six people. When a court is full the next arrivals get another one.
+- **Challenge:** `X` (or Start on a pad) lists everyone on your court. Pick a person and they're asked for a singles match: `Y` to play, `N` for not now. Say yes and you both go off to a court of your own: one game, point-a-rally, on the ball the challenger picked on the setup screen. Pick a club member and you play them straight away. Afterwards Enter takes you back to the King's court.
+- **Friends:** `Esc` on the King's court opens the menu. *King with friends* and *Private match* each give you a four-letter code to send; they choose *Join with a code*. Whoever creates it picks the ball (and, for a match, the settings). While you wait for a private match you're on the King's court.
+- **Away:** press nothing for three minutes and your place goes to someone else.
+- **Quick chat** (online matches): `C` (or Back on a pad) opens it, `1`–`4` (or X / Y / A / B) sends *Nice shot!*, *Sorry!*, *Let?* or *Good game!*. The phrase pops up over your player on both screens. Fixed phrases only.
 - **Voice chat** (private rooms only, never with strangers): `V` turns your mic on and off; it starts off, and the browser asks for permission the first time. The top line shows your mic and theirs. The audio goes straight between the two browsers. Some networks block that, and then it says *voice couldn't connect*.
 
  You play with your Player 1 keys or your gamepad, whichever side you're on. Your own player responds instantly: your browser plays the match a moment ahead of the server and corrects itself from the server many times a second, so the server's referee decides every point. Online, replays are off during the match and pausing doesn't stop play.

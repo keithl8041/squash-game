@@ -124,6 +124,9 @@ export function bounceAt(t: number): { y: number; strings: number } {
   return { y: PAT_HEIGHT - PAT_SPEED * d - 0.5 * BOUNCE_G * d * d, strings: rest - 0.1 * Math.sin((Math.PI * d) / GO_DOWN) };
 }
 
+/** How many times it has come back up to the strings. */
+export const bouncesBy = (t: number) => Math.max(0, Math.floor((t - LET_GO - COME_UP) / BOUNCE_PERIOD) + 1);
+
 /** What the bouncing ball touched between these two moments. */
 export function bounceTouch(from: number, to: number): 'bounce' | 'tap' | null {
   if (from < LET_GO) return to >= LET_GO ? 'bounce' : null;

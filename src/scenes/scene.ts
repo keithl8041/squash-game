@@ -13,6 +13,8 @@ export interface Settings {
   rung: number;
   /** Coaching drill (index into DRILLS). */
   drill: number;
+  /** One-off match: the club member who took you up on a challenge (a place on the ladder), if any. */
+  member?: number;
   /** What each player plays with. Single-player modes and online use player 1's. */
   devices: [InputDevice, InputDevice];
   /** Picked on the setup screen; until then player 1 follows the last input used (`followLastUsed`). */

@@ -3,8 +3,8 @@
 // Skipped otherwise. Two CPU players connect over real WebSockets and play in real time.
 import { describe, expect, it } from 'vitest';
 import { mulberry32 } from '../src/engine/math';
-import { BALL_TYPES } from '../src/game/ballTypes';
 import { CpuControl } from '../src/game/controllers';
+import { NO_INTENT } from '../src/game/controls';
 import { newRoomCode, type ClientMsg, type MatchConfig, type ServerMsg } from '../src/net/protocol';
 import { OnlineSession } from '../src/net/session';
 
@@ -31,22 +31,27 @@ export class LiveSocket {
   }
 }
 
-/** A CPU player on a live connection, driving its own predicting session. */
+/** A CPU player on a live connection, driving its own predicting session (in King, whenever it's on). */
 export class LivePlayer {
   session: OnlineSession | null = null;
   cpu: CpuControl | null = null;
+  private seat = -1;
   rallies = 0;
   constructor(readonly socket: LiveSocket) {}
   step(dt: number): void {
     for (const m of this.socket.take()) {
-      if (m.t === 'start') {
-        this.session = new OnlineSession(m, (c: ClientMsg) => this.socket.send(c), ['A', 'B'], ['#00f', '#f00']);
-        this.cpu = new CpuControl(this.session.sim, m.you, BALL_TYPES[m.config.ball].cpu, mulberry32(m.you + 11));
-      } else this.session?.onMessage(m);
+      if (m.t === 'start') this.session = new OnlineSession(m, (c: ClientMsg) => this.socket.send(c), ['A', 'B'], ['#00f', '#f00']);
+      else this.session?.onMessage(m);
     }
-    if (!this.session || !this.cpu) return;
-    for (const ev of this.session.update(dt, this.cpu.think(dt))) {
-      this.cpu.onEvent(ev);
+    if (!this.session) return;
+    const { sim, you } = this.session;
+    const seat = sim.king ? sim.king.seats.indexOf(you) : you;
+    if (seat !== this.seat) {
+      this.seat = seat;
+      this.cpu = seat < 0 ? null : new CpuControl(sim, seat as 0 | 1, sim.ballType.cpu, mulberry32(you + 11));
+    }
+    for (const ev of this.session.update(dt, this.cpu?.think(dt) ?? NO_INTENT)) {
+      this.cpu?.onEvent(ev);
       if (ev.type === 'rallyEnd' && !ev.result.replay) this.rallies++;
     }
   }
@@ -89,43 +94,45 @@ describe.skipIf(!LIVE)('live server', () => {
     guest.socket.ws.close();
   }, 60000);
 
-  it('quick match: counts start empty, two players on the same ball are paired and counted as playing', async () => {
-    const watch = new LiveSocket('/api/lobby');
-    await watch.open;
-    await new Promise((r) => setTimeout(r, 300));
-    const counts = () => (watch.take().filter((m) => (m as { t: string }).t === 'counts').at(-1) ?? null) as unknown as { waiting: number[]; playing: number[] } | null;
-    const first = counts();
-    console.log('lobby on arrival', JSON.stringify(first));
-    expect(first?.waiting).toEqual([0, 0, 0, 0]);
+  it('King of the Court: three people sent to one court hear the same calls; a challenge gets two of them a match', async () => {
+    const court = async () => ((await (await fetch(`${LIVE}/api/court`)).json()) as { court: number }).court;
+    const first = await court();
+    const people: LivePlayer[] = [];
+    for (let i = 0; i < 3; i++) {
+      const n = i === 0 ? first : await court();
+      expect(n).toBe(first);
+      const p = new LivePlayer(new LiveSocket(`/api/rooms/KING${n}?role=auto`));
+      await p.socket.open;
+      people.push(p);
+      await runLive(people, 0.4);
+    }
+    await runLive(people, 25);
+    const [a, b, c] = people.map((p) => p.session!);
+    expect(new Set([a.you, b.you, c.you]).size).toBe(3);
+    expect(people[0].rallies).toBeGreaterThan(0);
+    for (const s of [b, c]) {
+      expect(s.sim.king!.seats).toEqual(a.sim.king!.seats);
+      expect(s.sim.king!.queue).toEqual(a.sim.king!.queue);
+    }
+    console.log('king court', first, 'rallies', people.map((p) => p.rallies), 'rtt', a.rtt);
 
-    // Two players queue for the yellow ball and get the same code.
-    const lobbies = [new LiveSocket('/api/lobby'), new LiveSocket('/api/lobby')];
-    await Promise.all(lobbies.map((l) => l.open));
-    lobbies[0].send({ t: 'queue', ball: 2 });
-    await new Promise((r) => setTimeout(r, 300));
-    expect(counts()?.waiting).toEqual([0, 0, 1, 0]);
-    lobbies[1].send({ t: 'queue', ball: 2 });
-    await new Promise((r) => setTimeout(r, 300));
-    const matched = lobbies.map((l) => l.take().find((m) => (m as { t: string }).t === 'matched') as unknown as { code: string; ball: number });
-    expect(matched[0]?.code).toBeTruthy();
-    expect(matched[1]?.code).toBe(matched[0].code);
-
-    const auto = `?role=auto&ball=2&games=1&scoring=par`;
-    const players = matched.map((m) => new LivePlayer(new LiveSocket(`/api/rooms/${m.code}${auto}`)));
-    await Promise.all(players.map((p) => p.socket.open));
-    await runLive(players, 8);
-    expect(players[0].session?.sim.ballType.id).toBe('yellow');
-    expect(players.map((p) => p.session!.you).sort()).toEqual([0, 1]);
-    const during = counts();
-    console.log('lobby during the match', JSON.stringify(during));
-    expect(during?.playing).toEqual([0, 0, 2, 0]);
-
-    for (const p of players) p.socket.ws.close();
-    await new Promise((r) => setTimeout(r, 800));
-    const after = counts();
-    console.log('lobby after they left', JSON.stringify(after));
-    expect(after?.playing).toEqual([0, 0, 0, 0]);
-    for (const l of [...lobbies, watch]) l.ws.close();
+    a.challenge(b.you, 2);
+    await runLive(people, 0.4);
+    expect(b.news.splice(0)).toEqual([{ t: 'challenged', from: a.you, ball: 2 }]);
+    b.answer(a.you, true);
+    await runLive(people, 0.4);
+    const matched = [a, b].map((s) => s.news.find((m) => m.t === 'matched') as { code: string; ball: number });
+    expect(matched[0].code).toBe(matched[1].code);
+    const pair = matched.map((m) => new LivePlayer(new LiveSocket(`/api/rooms/${m.code}?role=auto&ball=${m.ball}&games=1&scoring=par`)));
+    await Promise.all(pair.map((p) => p.socket.open));
+    people[0].socket.ws.close();
+    people[1].socket.ws.close();
+    await runLive([...pair, people[2]], 4);
+    expect(pair[0].session?.sim.ballType.id).toBe('yellow');
+    expect(pair.map((p) => p.session!.you).sort()).toEqual([0, 1]);
+    // One person left on the court: their places have gone back to members.
+    expect(c.sim.king!.who.filter((w) => w === 'human')).toHaveLength(1);
+    for (const p of [...pair, people[2]]) p.socket.ws.close();
   }, 60000);
 
   it('a wrong code is turned away', async () => {

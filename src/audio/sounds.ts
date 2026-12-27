@@ -11,6 +11,8 @@ export const SOUNDS = {
   racket_lob: { group: 'Racket', what: 'Open-faced lift: lob, lob serve. A brushed "pock".', takes: 6 },
   racket_volley: { group: 'Racket', what: 'High overhead volley, punched.', takes: 4 },
   racket_whiff: { group: 'Racket', what: 'Swing and miss: a racket swish through air, no ball.', takes: 4 },
+  power_ready: { group: 'Racket', what: 'Power kill fully charged: a quick rising shimmer.', takes: 1 },
+  power_hit: { group: 'Racket', what: 'Power kill: a deep thump under the racket crack.', takes: 3 },
   // Ball on the court
   wall_front: { group: 'Ball', what: 'Ball into the front wall: hollow "thock" with court echo.', takes: 8 },
   wall_side: { group: 'Ball', what: 'Ball off a side wall, glancing.', takes: 6 },

@@ -5,8 +5,10 @@ export type Box = 'R' | 'L';
  * English (traditional "hand-in, hand-out"): only the server scores; the
  * receiver winning a rally just takes the serve. Games to 9, and at 8-all
  * the game goes to 10.
+ * King (King of the Court): endless. Whoever's just come on serves to the King,
+ * whose score is how many they've won in a row (`king.ts`).
  */
-export type Scoring = 'par' | 'english';
+export type Scoring = 'par' | 'english' | 'king';
 
 export interface PointOutcome {
   gameWon: boolean;
@@ -32,6 +34,7 @@ export class Match {
   /** Points needed to win the current game. */
   get pointsToWin(): number {
     if (this.scoring === 'par') return 11;
+    if (this.scoring === 'king') return Infinity;
     // At 8-all the game is played to 10 (the old "set two").
     return this.setTwo ? 10 : 9;
   }
@@ -40,12 +43,20 @@ export class Match {
 
   /** Would winning the next point win this player the game? */
   gameBall(p: number): boolean {
-    if (this.scoring === 'english') return p === this.server && this.scores[p] + 1 >= this.pointsToWin;
+    if (this.scoring !== 'par') return p === this.server && this.scores[p] + 1 >= this.pointsToWin;
     return this.scores[p] + 1 >= this.pointsToWin && this.scores[p] > this.scores[1 - p];
   }
 
   pointWon(w: number): PointOutcome {
     const l = 1 - w;
+    if (this.scoring === 'king') {
+      // The server is the challenger: win, and you're the King. Either way the loser's seat goes to someone new, who serves.
+      const handOut = w === this.server;
+      this.server = l;
+      this.scores[w] = handOut ? 0 : this.scores[w] + 1;
+      this.scores[l] = 0;
+      return { gameWon: false, matchWon: false, handOut };
+    }
     if (w !== this.server) {
       // The receiver won: the serve changes hands, from the right box.
       this.server = w;

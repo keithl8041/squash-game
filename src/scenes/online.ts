@@ -5,80 +5,181 @@ import { BALL_TYPES } from '../game/ballTypes';
 import { DEVICE_LABEL } from '../game/controls';
 import { CODE_LETTERS, isRoomCode, newRoomCode, type MatchConfig, type ServerMsg } from '../net/protocol';
 import { OnlineSession } from '../net/session';
-import { LobbySocket, RoomSocket } from '../net/socket';
+import { RoomSocket, findCourt } from '../net/socket';
+import type { ChallengeMatch } from './challenge';
 import { drawBackdrop } from '../render/courtRenderer';
-import { drawBallBadge } from '../render/hud';
 import { MatchScene } from './match';
 import { BACK_KEYS, CONFIRM_KEYS, DOWN_KEYS, PLAYER_COLORS, UP_KEYS, type App, type Scene } from './scene';
 import { SetupScene } from './setup';
 
 /**
- * menu: quick match / private room / join · balls: pick a ball for a quick
- * match · queued: waiting for an opponent · hosting / typing / joining:
- * private rooms.
+ * king: on a King of the Court court, where everyone waits (the way in) ·
+ * menu: the other ways to play · hosting / typing: a private match by code ·
+ * joining: on the way into a room.
  */
-type Stage = 'menu' | 'balls' | 'queued' | 'hosting' | 'typing' | 'joining';
+type Stage = 'king' | 'menu' | 'hosting' | 'typing' | 'joining';
 
 export const ONLINE_ERRORS: Record<string, string> = {
   noroom: 'No room with that code. Check it with your opponent.',
-  full: 'That room already has two players.',
+  full: 'That room is full.',
   taken: 'That code was taken: try again.',
   closed: 'Couldn\'t reach the server. Check your connection and try again.',
   left: 'Your opponent left.',
+  away: 'You were off court for a while, so your place went to someone else.',
 };
 
 const MENU = [
-  { label: 'QUICK MATCH', sub: 'Play whoever else is waiting on the same ball' },
-  { label: 'CREATE A PRIVATE ROOM', sub: 'Get a code to send a friend' },
-  { label: 'JOIN A PRIVATE ROOM', sub: 'Type the 4-letter code your friend gives you' },
+  { label: 'KING OF THE COURT', sub: 'Join in with whoever is about, and challenge anyone to a match' },
+  { label: 'KING WITH FRIENDS', sub: 'A court of your own: up to six of you, with a code to share' },
+  { label: 'PRIVATE MATCH', sub: 'Just the two of you, with a code to share' },
+  { label: 'JOIN WITH A CODE', sub: 'Type the 4 letters your friend gives you' },
 ];
 
-/** Quick matches: one game, point-a-rally. */
-const QUICK: Omit<MatchConfig, 'seed' | 'ball'> = { gamesToWin: 1, scoring: 'par' };
+/** Matches from a challenge: one game, point-a-rally. */
+const SINGLES: Omit<MatchConfig, 'seed' | 'ball'> = { gamesToWin: 1, scoring: 'par' };
+/** Courts to try before giving up, if each fills as we get there. */
+const MAX_TRIES = 4;
 
-/** The online lobby: quick match by ball (with live counts), or a private room by code. */
+/** Playing online: straight on to a King of the Court court, with private rooms a step back. */
 export class OnlineScene implements Scene {
-  private stage: Stage = 'menu';
+  private stage: Stage;
   private choice = 0;
-  private ball: number;
   private code = '';
+  /** A room for two we're waiting in or joining. */
   private room: RoomSocket | null = null;
-  private lobby: LobbySocket | null = null;
-  private counts: { waiting: number[]; playing: number[] } | null = null;
   private error = '';
-  /** While you wait: a knock-about on the ball you'll play with. */
-  private knock: MatchScene | null = null;
+  /** On court while you wait: the King's court, or a knock-about with a member until there is one. */
+  private court: MatchScene | null = null;
+  private king: RoomSocket | null = null;
+  /** ...and it's really going (not still being joined). */
+  private kingOn = false;
+  /** Looking for a court to join; and couldn't get one, so don't keep trying. */
+  private finding = false;
+  private noKing = false;
+  private tries = 0;
+  /** King with friends: its code. */
+  private kingCode = '';
+  private gone = false;
 
   constructor(
     private app: App,
     error = '',
   ) {
     this.error = error;
-    this.ball = app.settings.ballIndex;
-    // Connect to the lobby straight away, so the menu shows who's about.
-    this.lobby = new LobbySocket();
+    // Something went wrong: say so before going back on.
+    this.stage = error ? 'menu' : 'king';
+    app.settings.member = undefined;
   }
 
-  /** Thumb controls are up during the knock-about. */
+  /** Thumb controls are up while you're on court. */
   get touchPlay(): boolean {
-    return this.knock !== null;
+    return this.court !== null;
   }
 
   /** On court while waiting for someone (and for the moment it takes to join them). */
-  private updateKnock(dt: number): void {
-    const waiting = this.stage === 'queued' || this.stage === 'hosting' || (this.stage === 'joining' && this.knock !== null);
-    if (!waiting) this.knock = null;
-    else this.knock ??= new MatchScene(this.app, null, this.stage === 'queued' ? this.ball : this.app.settings.ballIndex);
-    this.knock?.update(dt);
+  private updateCourt(dt: number): void {
+    const waiting = this.stage === 'king' || this.stage === 'hosting' || (this.stage === 'joining' && this.court !== null);
+    if (!waiting) {
+      this.leaveKing();
+      return;
+    }
+    if (!this.king && !this.finding && !this.noKing) void this.findKing();
+    if (this.king && !this.kingOn) this.pollKing(this.king);
+    if (this.stage === 'king' || this.stage === 'hosting' || this.stage === 'joining') {
+      this.court ??= new MatchScene(this.app, null, this.app.settings.ballIndex);
+      this.court.update(dt);
+    }
+  }
+
+  private async findKing(not: number | null = null): Promise<void> {
+    this.finding = true;
+    const n = await findCourt(not);
+    this.finding = false;
+    // Moved on while we were asking.
+    if (this.gone || this.king || (this.stage !== 'king' && this.stage !== 'hosting')) return;
+    if (n === null) this.kingFailed('closed');
+    else {
+      this.courtNo = n;
+      this.king = new RoomSocket(`KING${n}`, 'auto');
+    }
+  }
+  private courtNo = 0;
+
+  private pollKing(socket: RoomSocket): void {
+    for (const m of socket.take()) {
+      if (m.t === 'start') {
+        this.enterKing(socket, m);
+        return;
+      }
+      if (m.t !== 'error') continue;
+      socket.close();
+      this.king = null;
+      if (m.reason === 'taken' && this.kingCode) this.hostKing();
+      else if (m.reason === 'full' && !this.kingCode && ++this.tries < MAX_TRIES) void this.findKing(this.courtNo);
+      else this.kingFailed(m.reason);
+      return;
+    }
+    if (socket.state === 'closed') this.kingFailed('closed');
+  }
+
+  /** On to the court: it's already going. */
+  private enterKing(socket: RoomSocket, start: Extract<ServerMsg, { t: 'start' }>): void {
+    const session = new OnlineSession(start, (msg) => socket.send(msg));
+    this.king = socket;
+    this.kingOn = true;
+    this.tries = 0;
+    this.court = new MatchScene(this.app, {
+      session,
+      socket,
+      onQuit: (reason) => this.kingFailed(reason ?? 'closed'),
+      onMatch: (m) => this.takeMatch(m),
+    });
+  }
+
+  /** No King's court to be had (or we've lost it). If that's what you were here for, back to the menu; otherwise it's a knock-about. */
+  private kingFailed(why: string): void {
+    this.leaveKing();
+    this.noKing = true;
+    if (this.stage !== 'king') return;
+    this.error = ONLINE_ERRORS[why] ?? ONLINE_ERRORS.closed;
+    this.stage = 'menu';
+  }
+
+  private leaveKing(): void {
+    this.king?.close();
+    this.king = null;
+    this.kingOn = false;
+    this.court = null;
+  }
+
+  /** A challenge taken up: a member to play here, or a room for the two of you. */
+  private takeMatch(m: ChallengeMatch): void {
+    if ('code' in m) {
+      this.ball = m.ball;
+      this.room?.close();
+      this.join(m.code, 'auto');
+      return;
+    }
+    this.close();
+    this.app.settings.mode = 'online';
+    this.app.settings.member = m.member;
+    this.app.go(new MatchScene(this.app));
+  }
+
+  private close(): void {
+    this.gone = true;
+    this.room?.close();
+    this.room = null;
+    this.leaveKing();
   }
 
   update(dt = 1 / 120): void {
     const inp = this.app.input;
     // On court, only keys that don't also play a shot.
-    if (inp.wasPressed(...(this.knock ? ['Escape', 'PadBack'] : BACK_KEYS))) {
+    if (inp.wasPressed(...(this.court ? ['Escape'] : BACK_KEYS))) {
       this.app.sound.play('ui_back');
       this.back();
-      this.updateKnock(dt);
+      if (!this.gone) this.updateCourt(dt);
       return;
     }
     const up = inp.wasPressed(...UP_KEYS);
@@ -92,22 +193,16 @@ export class OnlineScene implements Scene {
       if (confirm) {
         this.app.sound.play('ui_select');
         this.error = '';
-        if (this.choice === 0) this.stage = 'balls';
-        else if (this.choice === 1) this.host();
+        this.noKing = false;
+        this.tries = 0;
+        this.kingCode = '';
+        if (this.choice === 0) this.stage = 'king';
+        else if (this.choice === 1) this.hostKing();
+        else if (this.choice === 2) this.host();
         else {
           this.stage = 'typing';
           this.code = '';
         }
-      }
-    } else if (this.stage === 'balls') {
-      if (up || down) {
-        this.ball = (this.ball + (down ? 1 : BALL_TYPES.length - 1)) % BALL_TYPES.length;
-        this.app.sound.play('ui_move');
-      }
-      if (confirm && this.lobby) {
-        this.app.sound.play('ui_select');
-        this.lobby.send({ t: 'queue', ball: this.ball });
-        this.stage = 'queued';
       }
     } else if (this.stage === 'typing') {
       for (let c = 65; c <= 90; c++) {
@@ -120,25 +215,21 @@ export class OnlineScene implements Scene {
         else this.error = ONLINE_ERRORS.noroom;
       }
     }
-    this.pollLobby();
     if (this.room) this.pollRoom(this.room);
-    this.updateKnock(dt);
+    if (!this.gone) this.updateCourt(dt);
   }
 
-  /** ESC: one step back (cancelling a queue or a room), and from the menu to setup. */
+  /** ESC: one step back, and from the menu to setup. */
   private back(): void {
     if (this.stage === 'menu') {
-      this.lobby?.close();
+      this.close();
       this.app.go(new SetupScene(this.app));
-      return;
-    }
-    if (this.stage === 'queued') {
-      this.lobby?.send({ t: 'cancel' });
-      this.stage = 'balls';
       return;
     }
     this.room?.close();
     this.room = null;
+    this.kingCode = '';
+    this.leaveKing();
     this.stage = 'menu';
   }
 
@@ -149,28 +240,28 @@ export class OnlineScene implements Scene {
     this.stage = 'hosting';
   }
 
+  /** King with friends: a court of our own, on our ball. */
+  private hostKing(): void {
+    this.kingCode = newRoomCode();
+    this.king = new RoomSocket(this.kingCode, 'host', { ball: this.app.settings.ballIndex, gamesToWin: 1, scoring: 'king' });
+    this.kingOn = false;
+    this.stage = 'king';
+  }
+
   private join(code: string, role: 'guest' | 'auto'): void {
     this.code = code;
-    this.room = new RoomSocket(code, role, role === 'auto' ? { ball: this.ball, ...QUICK } : undefined);
+    this.room = new RoomSocket(code, role, role === 'auto' ? { ball: this.ball, ...SINGLES } : undefined);
     this.stage = 'joining';
   }
-
-  private pollLobby(): void {
-    if (!this.lobby) return;
-    for (const m of this.lobby.take()) {
-      if (m.t === 'counts') this.counts = m;
-      else if (m.t === 'matched' && this.stage === 'queued') this.join(m.code, 'auto');
-    }
-    if (this.lobby.state === 'closed' && (this.stage === 'balls' || this.stage === 'queued')) {
-      this.error = ONLINE_ERRORS.closed;
-      this.stage = 'menu';
-      this.lobby = null;
-    }
-  }
+  private ball = 0;
 
   private pollRoom(socket: RoomSocket): void {
-    for (const m of socket.take()) this.onRoomMessage(socket, m);
-    if (this.room === socket && socket.state === 'closed') {
+    for (const m of socket.take()) {
+      this.onRoomMessage(socket, m);
+      // It's someone else's now (or we've gone on court): the rest is for them.
+      if (this.room !== socket) return;
+    }
+    if (socket.state === 'closed') {
       this.error = ONLINE_ERRORS.closed;
       this.room = null;
       this.stage = 'menu';
@@ -179,22 +270,26 @@ export class OnlineScene implements Scene {
 
   private onRoomMessage(socket: RoomSocket, m: ServerMsg): void {
     if (m.t === 'error') {
+      socket.close();
       if (m.reason === 'taken' && this.stage === 'hosting') {
-        socket.close();
         this.host();
         return;
       }
       this.error = ONLINE_ERRORS[m.reason];
       this.room = null;
-      socket.close();
       this.stage = m.reason === 'noroom' ? 'typing' : 'menu';
+    } else if (m.t === 'start' && m.config.scoring === 'king') {
+      // The code was for a King of the Court.
+      this.room = null;
+      this.kingCode = this.code;
+      this.stage = 'king';
+      this.enterKing(socket, m);
     } else if (m.t === 'start') {
       const names: [string, string] = m.you === 0 ? ['YOU', 'OPPONENT'] : ['OPPONENT', 'YOU'];
       const session = new OnlineSession(m, (msg) => socket.send(msg), names, PLAYER_COLORS);
       this.room = null;
-      this.lobby?.close();
+      this.close();
       this.app.settings.mode = 'online';
-      this.knock = null;
       this.app.sound.play('point_won');
       this.app.go(new MatchScene(this.app, { session, socket }));
     }
@@ -202,9 +297,9 @@ export class OnlineScene implements Scene {
 
   render(ctx: CanvasRenderingContext2D, alpha = 0): void {
     const inp = this.app.input;
-    if (this.knock) {
-      this.knock.render(ctx, alpha);
-      this.drawWaiting(ctx, this.knock);
+    if (this.court) {
+      this.court.render(ctx, alpha);
+      this.drawWaiting(ctx, this.court);
       return;
     }
     inp.clearZones();
@@ -212,7 +307,6 @@ export class OnlineScene implements Scene {
     text(ctx, 'PLAY ONLINE', VIEW_W / 2, 70, { size: 40, weight: '900' });
     const cx = VIEW_W / 2;
     if (this.stage === 'menu') this.drawMenu(ctx);
-    else if (this.stage === 'balls') this.drawBalls(ctx);
     else if (this.stage !== 'hosting') {
       text(ctx, this.stage === 'joining' ? `Joining${this.dots()}` : 'Type the room code', cx, 200, { size: 20, color: '#b8c0d6', weight: '600' });
       this.drawCode(ctx, this.code.padEnd(4, '·'), 280);
@@ -228,23 +322,34 @@ export class OnlineScene implements Scene {
     text(ctx, `You play with: ${DEVICE_LABEL[this.app.settings.devices[0]]} (Player 1's input on the setup screen)  ·  ↑↓ choose  ·  ENTER pick  ·  ESC back`, cx, 690, { size: 14, color: '#9aa4bf', weight: '500' });
   }
 
-  /** Over the knock-about: who we're waiting for (or the code to send), the rally, and the way out. */
-  private drawWaiting(ctx: CanvasRenderingContext2D, knock: MatchScene): void {
+  /** Over the court: the way out, and a code to send if there is one (or, in a knock-about, what we're waiting for). */
+  private drawWaiting(ctx: CanvasRenderingContext2D, court: MatchScene): void {
     const cx = VIEW_W / 2;
-    const { shots, best } = knock.rally!;
-    const rally = `Knock-about while you wait  ·  rally ${shots}  ·  best ${best}`;
+    const { touch } = this.app.input;
+    button(ctx, this.app.input, 14, 8, 150, 40, touch ? 'BACK' : 'ESC  LEAVE', 'Escape', { size: 16 });
+    const code = this.stage === 'hosting' ? this.code : this.kingCode;
+    if (this.kingOn) {
+      if (this.stage === 'joining') {
+        roundRect(ctx, cx - 170, 200, 340, 56, 14, 'rgba(18,24,42,0.95)', '#5be49b');
+        text(ctx, `Off to your match${this.dots()}`, cx, 228, { size: 24, color: '#5be49b', weight: '800' });
+      } else if (code) {
+        roundRect(ctx, 14, 330, 244, 84, 10, 'rgba(10,14,26,0.88)', '#5be49b');
+        text(ctx, this.stage === 'hosting' ? 'PRIVATE MATCH: SEND THIS CODE' : 'SEND YOUR FRIENDS THIS CODE', 136, 350, { size: 12, color: '#b8c0d6', weight: '700' });
+        text(ctx, [...code].join(' '), 136, 387, { size: 40, color: '#ffd23a', weight: '900' });
+      }
+      return;
+    }
+    const { shots, best } = court.rally ?? { shots: 0, best: 0 };
     roundRect(ctx, cx - 330, 8, 660, 82, 12, 'rgba(10,14,26,0.88)', '#5be49b');
     if (this.stage === 'hosting') {
       text(ctx, 'ROOM CODE', cx - 304, 28, { size: 17, align: 'left', color: '#b8c0d6', weight: '700' });
-      text(ctx, [...this.code].join(' '), cx - 304, 60, { size: 40, align: 'left', color: '#ffd23a', weight: '900' });
+      text(ctx, [...code].join(' '), cx - 304, 60, { size: 40, align: 'left', color: '#ffd23a', weight: '900' });
       text(ctx, `Send it to your friend${this.dots()}`, cx + 304, 34, { size: 20, align: 'right', weight: '700' });
       text(ctx, `Rally ${shots}  ·  best ${best}`, cx + 304, 64, { size: 18, align: 'right', color: '#5be49b', weight: '700' });
     } else {
-      const name = BALL_TYPES[this.ball].name;
-      text(ctx, this.stage === 'joining' ? 'Opponent found!' : `Looking for an opponent on ${name}${this.dots()}`, cx, 34, { size: 23, color: '#ffd23a', weight: '800' });
-      text(ctx, rally, cx, 65, { size: 18, color: '#5be49b', weight: '700' });
+      text(ctx, this.stage === 'joining' ? `Off to your match${this.dots()}` : `Finding you a court${this.dots()}`, cx, 34, { size: 23, color: '#ffd23a', weight: '800' });
+      text(ctx, `Rally ${shots}  ·  best ${best}`, cx, 65, { size: 18, color: '#5be49b', weight: '700' });
     }
-    button(ctx, this.app.input, 40, 18, 210, 60, this.app.input.touch ? 'BACK' : 'ESC  STOP WAITING', 'Escape', { size: this.app.input.touch ? 22 : 17 });
   }
 
   private drawMenu(ctx: CanvasRenderingContext2D): void {
@@ -255,41 +360,8 @@ export class OnlineScene implements Scene {
       roundRect(ctx, cx - 320, y - 36, 640, 72, 12, sel ? 'rgba(91,228,155,0.14)' : 'rgba(255,255,255,0.05)', sel ? '#5be49b' : undefined);
       text(ctx, m.label, cx, y - 6, { size: 24 });
       this.app.input.zone(cx - 320, y - 36, 640, 72, () => ((this.choice = i), this.app.input.press('Enter')));
-      let sub = m.sub;
-      if (i === 0 && this.counts) {
-        const playing = this.counts.playing.reduce((a, b) => a + b, 0);
-        const waiting = this.counts.waiting.reduce((a, b) => a + b, 0);
-        sub = `${playing} playing  ·  ${waiting} waiting`;
-      }
-      if (i === 1) sub = `${m.sub}. You pick: ${BALL_TYPES[this.app.settings.ballIndex].name}, settings as on the settings screen`;
+      const sub = i === 1 || i === 2 ? `${m.sub}. Your ball: ${BALL_TYPES[this.app.settings.ballIndex].name}` : m.sub;
       text(ctx, sub, cx, y + 20, { size: 14, color: '#b8c0d6', weight: '500' });
-    });
-  }
-
-  /** Quick match: each ball with how many are playing and waiting; the chosen one highlighted. */
-  private drawBalls(ctx: CanvasRenderingContext2D): void {
-    const cx = VIEW_W / 2;
-    text(ctx, 'QUICK MATCH: pick a ball', cx, 140, {
-      size: 20,
-      color: '#dfe4f2',
-      weight: '700',
-    });
-    BALL_TYPES.forEach((b, i) => {
-      const y = 210 + i * 84;
-      const sel = i === this.ball;
-      roundRect(ctx, cx - 320, y - 32, 640, 64, 12, sel ? 'rgba(91,228,155,0.14)' : 'rgba(255,255,255,0.05)', sel ? '#5be49b' : undefined);
-      drawBallBadge(ctx, b, cx - 280, y, 14);
-      this.app.input.zone(cx - 320, y - 32, 640, 64, () => ((this.ball = i), this.app.input.press('Enter')));
-      text(ctx, b.name.toUpperCase(), cx - 250, y, { size: 20, align: 'left' });
-      const playing = this.counts?.playing[i] ?? 0;
-      const waiting = this.counts?.waiting[i] ?? 0;
-      const label = this.counts ? `${playing} playing  ·  ${waiting} waiting` : 'connecting…';
-      text(ctx, label, cx + 296, y, { size: 16, align: 'right', color: waiting > 0 ? '#5be49b' : '#b8c0d6', weight: '600' });
-    });
-    text(ctx, 'One game, point-a-rally. You can have a knock-about while you wait. Nobody about? Make a private room and send a friend the code.', cx, 560, {
-      size: 14,
-      color: '#9aa4bf',
-      weight: '500',
     });
   }
 

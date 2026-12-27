@@ -9,6 +9,7 @@ import { knockContact } from '../game/between';
 import { CpuControl, HumanControl, IdleControl, RemoteControl, stepWith, type Controller } from '../game/controllers';
 import { distToT } from '../game/court';
 import { DRILLS, DrillRunner } from '../game/drills';
+import { kingName } from '../game/king';
 import { TutorialRunner } from '../game/tutorial';
 import { LADDER, rungSkill } from '../game/ladder';
 import { Match } from '../game/match';
@@ -24,18 +25,20 @@ import { drawReplayR } from '../render/replayR';
 import { drawWipe } from '../render/wipe';
 import { drawTimingGuide } from '../render/timingGuide';
 import { drawWallTitle } from '../render/wallTitle';
-import { newOpponents } from '../render/looks';
+import { memberAt, newOpponents } from '../render/looks';
 import { CourtWear } from '../render/wear';
 import { Effects } from '../render/effects';
 import { predictContact } from '../render/contact';
 import { drawBall, drawLandingMarker, drawPlayer, drawShadows, drawTArrow, drawTrail, hidesBall } from '../render/entityRenderer';
+import { KingMode } from './kingMode';
 import { KnockMode } from './knockMode';
 import { DrillMode } from './drillMode';
 import { MatchAudio } from './matchAudio';
 import type { MatchMode, ModeHost } from './matchMode';
 import { BACK_KEYS, CONFIRM_KEYS, PLAYER_COLORS, type App, type Scene } from './scene';
 import { NO_INTENT, bindingsOf, padSlots } from '../game/controls';
-import { QUICK_CHAT } from '../net/protocol';
+import { KING_CHAT, QUICK_CHAT } from '../net/protocol';
+import { ChallengeDesk, type ChallengeMatch } from './challenge';
 import { VoiceChat } from '../net/voice';
 import { ONLINE_ERRORS, OnlineScene } from './online';
 import { SetupScene } from './setup';
@@ -66,14 +69,17 @@ function human(app: App, player: 0 | 1, label: string, twoPlayer: boolean): Huma
 function setUp(app: App, rng: SeededRng): Setup {
   const s = app.settings;
   const rung = s.mode === 'ladder' ? LADDER[s.rung] : null;
+  // Taken up a challenge from the King's court: that member, on the ball you've chosen.
+  const member = s.member === undefined ? null : LADDER[s.member];
   const ballType = BALL_TYPES[rung ? rung.ballIndex : s.ballIndex];
   const skill = rung ? rungSkill(rung) : ballType.cpu;
   const solo = s.mode === 'drills' || s.mode === 'tutorial';
-  const names: [string, string] = ['PLAYER 1', solo ? 'FEEDER' : s.mode === '2p' ? 'PLAYER 2' : rung ? rung.short : 'CPU'];
+  const names: [string, string] = ['PLAYER 1', solo ? 'FEEDER' : s.mode === '2p' ? 'PLAYER 2' : (rung ?? member)?.short ?? 'CPU'];
   newOpponents();
   const o = app.options;
   const match = new Match(o.gamesToWin, o.scoring);
   const sim = new MatchSim(ballType, names, PLAYER_COLORS, [1, s.mode === '2p' || solo ? 1 : skill.aimError], rng, match);
+  if (names[1] === 'CPU') sim.players[1].manner = memberAt(1);
   sim.players[0].lefty = s.lefty[0];
   sim.players[1].lefty = s.mode === '2p' && s.lefty[1];
   const humansOff = (controllers: [Controller, Controller]) => {
@@ -100,7 +106,7 @@ function setUp(app: App, rng: SeededRng): Setup {
   const p1 = demo ? new CpuControl(sim, 0, BALL_TYPES[3].cpu, rng, undefined, 'P1') : human(app, 0, 'P1', false);
   // About one CPU in eight plays left-handed.
   sim.players[1].lefty = rng() < 0.125;
-  return { sim, controllers: humansOff([p1, new CpuControl(sim, 1, skill, rng, rung?.style)]) };
+  return { sim, controllers: humansOff([p1, new CpuControl(sim, 1, skill, rng, (rung ?? member)?.style)]) };
 }
 
 /** A knock-about with a club member: steady, friendly hitting on this ball. */
@@ -123,6 +129,10 @@ function knockSetup(app: App, ballIndex: number, rng: SeededRng): Setup {
 export interface OnlineLink {
   session: OnlineSession;
   socket: RoomConnection;
+  /** Where you go afterwards, if it isn't the online menu (why, if it wasn't your idea). */
+  onQuit?: (reason?: 'left' | 'closed' | 'away') => void;
+  /** King of the Court: a challenge has been taken up. */
+  onMatch?: (m: ChallengeMatch) => void;
 }
 
 /** After the opponent leaves (or the connection drops), back to the lobby after this long. */
@@ -141,7 +151,13 @@ const CHAT_PICK: readonly string[][] = [
 
 /** Online: you play with your Player 1 keys whichever side you are; the opponent is remote. */
 function onlineSetup(app: App, link: OnlineLink): Setup {
-  const you = link.session.you;
+  const { you, sim } = link.session;
+  if (sim.king) {
+    // Who's in the seats changes with every rally: see `seatKing`.
+    sim.bodies[you].lefty = app.settings.lefty[0];
+    link.session.setTimed(app.options.shotControl === 'timing');
+    return { sim, controllers: [new RemoteControl(), new RemoteControl()] };
+  }
   const controllers: [Controller, Controller] = you === 0
     ? [human(app, 0, 'YOU', false), new RemoteControl()]
     : [new RemoteControl(), human(app, 0, 'YOU', false)];
@@ -175,12 +191,17 @@ export class MatchScene implements Scene, ModeHost {
   readonly controllers: [Controller, Controller];
   readonly effects = new Effects();
   readonly audio: MatchAudio;
+  /** King of the Court: your controls, on court or off it; and challenges. */
+  private me: HumanControl;
+  private desk: ChallengeDesk | null = null;
   private mode: MatchMode;
   readonly cam = new Camera();
   /** The club around the court (cosmetic). */
   private club = new Clubhouse(this.cam);
   /** Rubber on the walls and sweat on the floor (cosmetic). */
   private wear = new CourtWear(this.cam);
+  /** The last shot was a power kill. */
+  private hot = false;
   /** Players whose current dive has already left its sweat. */
   private sweated = new Set<Player>();
   private paused = false;
@@ -206,11 +227,36 @@ export class MatchScene implements Scene, ModeHost {
     const { sim, controllers, drill, tutorial } = link ? onlineSetup(app, link) : knockBall !== null ? knockSetup(app, knockBall, rng) : setUp(app, rng);
     this.sim = sim;
     this.controllers = controllers;
+    this.me = human(app, 0, 'YOU', false);
+    if (sim.king && link) {
+      this.desk = new ChallengeDesk(app, link.session, (m) => link.onMatch?.(m));
+      this.seatKing();
+    }
     this.audio = new MatchAudio(app.sound, sim.ballType);
-    this.mode = knockBall !== null ? new KnockMode(this) : drill ? new DrillMode(this, drill) : tutorial ? new TutorialMode(this, tutorial) : new VersusMode(this);
+    this.mode = knockBall !== null ? new KnockMode(this) : drill ? new DrillMode(this, drill) : tutorial ? new TutorialMode(this, tutorial) : sim.king ? new KingMode(this) : new VersusMode(this);
     // Voice is for friends who shared a code; quick matches are with strangers.
     if (link?.session.isPrivate) this.voice = new VoiceChat((d) => link.session.signal(d), link.session.you === 0);
     this.cam.fit(VIEW_W, VIEW_H, { top: this.mode.courtTop, bottom: 8, side: 40 });
+  }
+
+  get you(): number {
+    return this.link?.session.you ?? 0;
+  }
+
+  /** Nothing to pause in a knock-about, or while you wait on the King's court: life goes on. */
+  private get canPause(): boolean {
+    return this.knockBall === null && !this.sim.king;
+  }
+
+  /** King of the Court: give each seat to whoever has it now, and everyone their name. */
+  private seatKing(): void {
+    const { sim, you } = this;
+    const k = sim.king;
+    if (!k) return;
+    k.seats.forEach((n, i) => {
+      if ((this.controllers[i] === this.me) !== (n === you)) this.controllers[i] = n === you ? this.me : new RemoteControl();
+    });
+    sim.bodies.forEach((p, n) => (p.name = kingName(k, n, you)));
   }
 
   get touchPlay(): boolean {
@@ -280,8 +326,7 @@ export class MatchScene implements Scene, ModeHost {
   update(dt: number): void {
     const inp = this.app.input;
     this.time += dt;
-    // Nothing to pause in a knock-about: someone may turn up any moment.
-    const canPause = this.knockBall === null;
+    const { canPause } = this;
     if (canPause && inp.wasPressed('Escape', 'KeyP', 'PadStart')) {
       this.paused = !this.paused;
       this.app.sound.play(this.paused ? 'ui_back' : 'ui_select');
@@ -312,8 +357,11 @@ export class MatchScene implements Scene, ModeHost {
         this.effects.mark(ev.e);
         this.wear.hit(ev.e);
       }
-      else if (ev.type === 'strike' || ev.type === 'serveReady') this.trail = [];
-      else if (ev.type === 'rallyEnd' && !ev.result.replay && !sim.practice) this.club.cheer(ev.result.winner === (this.link?.session.you ?? 0) ? 0 : 1);
+      else if (ev.type === 'strike' || ev.type === 'serveReady') {
+        this.trail = [];
+        this.hot = ev.type === 'strike' && ev.power === true;
+      }
+      else if (ev.type === 'rallyEnd' && !ev.result.replay && !sim.practice) this.club.cheer(this.pleased(ev.result.winner) ? 0 : 1);
       else if (ev.type === 'mistime' && this.mode.guides >= 1) {
         const p = sim.players[ev.player];
         this.effects.float(p.x, 2.2, p.z, ev.early ? 'TOO EARLY' : 'TOO LATE', '#ff8a7a', 20, 0.9);
@@ -340,24 +388,38 @@ export class MatchScene implements Scene, ModeHost {
     }
   }
 
+  /** Did that go your way? (If you're waiting for your turn, it's all good.) */
+  private pleased(winner: number): boolean {
+    const seat = this.sim.king ? this.sim.king.seats.indexOf(this.you) : this.you;
+    return seat < 0 || seat === winner;
+  }
+
   /** One frame of the match: locally, or through the online session (which talks to the server). */
   private step(dt: number): SimEvent[] {
     const link = this.link;
     if (!link) return stepWith(this.sim, this.controllers, dt);
     for (const m of link.socket.take()) link.session.onMessage(m);
+    if (link.session.status === 'away') this.quit('away');
     if ((link.session.status === 'left' || link.socket.state === 'closed') && !this.sim.matchOver) {
       if (this.leftFor < 0) this.leftFor = 0;
       this.leftFor += dt;
       if (this.leftFor > LEFT_DELAY) this.quit(link.session.status === 'left' ? 'left' : 'closed');
     }
     const you = link.session.you;
-    let intent = this.paused ? NO_INTENT : this.controllers[you].think(dt, this.sim);
-    this.updateChat(dt);
+    let intent = this.paused ? NO_INTENT : (this.sim.king ? this.me : this.controllers[you]).think(dt, this.sim);
+    const busy = this.desk?.open;
+    this.desk?.update(dt);
+    if (!busy) this.updateChat(dt);
     // With the chat menu open, the pick buttons don't also play shots.
-    if (this.chatOpen > 0) intent = { ...intent, hard: false, soft: false };
+    if (this.chatOpen > 0 || busy) intent = { ...intent, hard: false, soft: false };
     const events = link.session.update(dt, intent);
+    this.seatKing();
     for (const ev of events) for (const c of this.controllers) c.onEvent(ev);
     return events;
+  }
+
+  private get phrases(): readonly string[] {
+    return this.sim.king ? KING_CHAT : QUICK_CHAT;
   }
 
   /** Quick chat: open the menu, pick a phrase, and show phrases as they arrive. */
@@ -378,19 +440,22 @@ export class MatchScene implements Scene, ModeHost {
     for (const d of session.rtc.splice(0)) void this.voice?.onSignal(d);
     if (this.voice && this.voice.state !== 'off' && inp.wasPressed('KeyV')) void this.voice.toggleMic();
     for (const c of session.chats.splice(0)) {
-      const p = this.sim.players[c.from];
-      this.effects.float(p.x, 2.7, p.z, `"${QUICK_CHAT[c.id]}"`, p.color, 22, 2.2);
+      const p = (this.sim.king ? this.sim.bodies : this.sim.players)[c.from];
+      this.effects.float(p.x, 2.7, p.z, `"${this.phrases[c.id]}"`, p.color, 22, 2.2);
       this.app.sound.play('ui_select');
     }
   }
 
   /** Leave the match: back to setup, or online back to the lobby (with why). */
-  private quit(reason?: 'left' | 'closed'): void {
+  private quit(reason?: 'left' | 'closed' | 'away'): void {
     this.voice?.close();
-    if (this.link) {
+    if (this.link?.onQuit) {
+      this.link.socket.close();
+      this.link.onQuit(reason);
+    } else if (this.link) {
       this.link.socket.close();
       this.app.go(new OnlineScene(this.app, reason ? ONLINE_ERRORS[reason] : ''));
-    } else this.app.go(new SetupScene(this.app));
+    } else this.app.go(this.app.settings.member === undefined ? new SetupScene(this.app) : new OnlineScene(this.app));
   }
 
   /** Landing ring strength: the ball level's, unless the settings say always or off. */
@@ -430,7 +495,8 @@ export class MatchScene implements Scene, ModeHost {
       this.app.input.zone(-2000, -2000, 6000, 6000, 'Enter');
       return;
     }
-    this.renderLive(ctx, alpha);
+    if (this.link) this.link.session.eased(() => this.renderLive(ctx, alpha));
+    else this.renderLive(ctx, alpha);
   }
 
   private renderLive(ctx: CanvasRenderingContext2D, alpha: number): void {
@@ -457,24 +523,28 @@ export class MatchScene implements Scene, ModeHost {
       for (const p of shown) if (p.timed && this.controllers[p.id].kind !== 'remote') drawTimingGuide(ctx, this.cam, ball, this.sim.referee, p, mode.guides >= 3);
     }
     const ballShown = !(mode.hideHeldBall && ball.held);
-    drawShadows(ctx, this.cam, shown, ballShown ? ball : null, alpha);
-    drawTrail(ctx, this.cam, this.trail);
-    this.drawBodies(ctx, ballShown ? ball : null, shown, alpha, true);
+    const { king, bodies } = this.sim;
+    const waiting = king ? king.queue.map((n) => bodies[n]) : [];
+    drawShadows(ctx, this.cam, [...shown, ...waiting], ballShown ? ball : null, alpha);
+    drawTrail(ctx, this.cam, this.trail, this.hot);
+    this.drawBodies(ctx, ballShown ? ball : null, shown, alpha, true, waiting);
     drawBackGlass(ctx, this.cam);
     this.effects.drawTexts(ctx, this.cam);
     ctx.restore();
 
     mode.drawHud(ctx, this.time);
     if (this.link) this.drawOnline(ctx);
-    if (this.app.input.touch && !this.paused && this.knockBall === null) this.drawPauseButton(ctx);
+    this.desk?.draw(ctx);
+    if (this.app.input.touch && !this.paused && this.canPause) this.drawPauseButton(ctx);
     if (this.paused) this.drawPause(ctx);
   }
 
   /** Players and ball, depth sorted (further from the camera first). */
-  private drawBodies(ctx: CanvasRenderingContext2D, ball: Ball | null, players: readonly Player[], alpha: number, cues: boolean): void {
+  private drawBodies(ctx: CanvasRenderingContext2D, ball: Ball | null, players: readonly Player[], alpha: number, cues: boolean, waiting: readonly Player[] = []): void {
     const { ballType } = this.sim;
     const items: { z: number; draw: () => void }[] = [
       ...(ball ? [{ z: ball.z, draw: () => drawBall(ctx, this.cam, ball, ballType, alpha, false) }] : []),
+      ...waiting.map((p) => ({ z: p.z, draw: () => drawPlayer(ctx, this.cam, { p, label: p.name, showTCue: false }, alpha, this.time, false) })),
       ...players.map((p) => ({
         z: p.z,
         draw: () => {
@@ -482,7 +552,7 @@ export class MatchScene implements Scene, ModeHost {
           const showTCue = cues && this.mode.guides >= 3 && c.kind === 'human' && p.recovering && distToT(p.x, p.z) > 1.4;
           // Live play: predict the hit so the swing meets the ball on time.
           const contact = cues && p.anim?.phase === 'prep' && !p.dive ? knockContact(this.sim.between, p) ?? predictContact(this.sim.ball, this.sim.referee, p) : null;
-          drawPlayer(ctx, this.cam, { p, label: c.label, showTCue, contact }, alpha, this.time, ball !== null && hidesBall(this.cam, p, ball, alpha));
+          drawPlayer(ctx, this.cam, { p, label: this.sim.king ? p.name : c.label, showTCue, contact }, alpha, this.time, ball !== null && hidesBall(this.cam, p, ball, alpha));
         },
       })),
     ];
@@ -529,28 +599,30 @@ export class MatchScene implements Scene, ModeHost {
     const ping = s.rtt === null ? '…' : `${Math.round(s.rtt)} ms`;
     // Under the right-hand score, clear of the front wall.
     const lines = [`ONLINE  ·  ping ${ping}  ·  ${this.app.input.touch ? 'tap: quick chat' : 'C / Back: quick chat'}`, ...(this.voice ? [this.voiceLabel()] : [])];
-    roundRect(ctx, VIEW_W - 314, 68, 300, 10 + lines.length * 17, 8, 'rgba(10,14,26,0.78)');
-    lines.forEach((l, i) => text(ctx, l, VIEW_W - 28, 82 + i * 17, { size: 11, align: 'right', color: '#9aa4bf', weight: '700' }));
+    const y0 = this.sim.king ? 78 : 68;
+    roundRect(ctx, VIEW_W - 314, y0, 300, 10 + lines.length * 17, 8, 'rgba(10,14,26,0.78)');
+    lines.forEach((l, i) => text(ctx, l, VIEW_W - 28, y0 + 14 + i * 17, { size: 11, align: 'right', color: '#9aa4bf', weight: '700' }));
     if (this.app.input.touch) {
-      this.app.input.zone(VIEW_W - 314, 68, 300, 27, 'KeyC');
+      this.app.input.zone(VIEW_W - 314, y0, 300, 27, 'KeyC');
       if (this.voice) this.app.input.zone(VIEW_W - 314, 96, 300, 27, 'KeyV');
     }
     if (this.chatOpen > 0) {
       const w = 300;
       const x = 24;
-      const y = VIEW_H - 24 - QUICK_CHAT.length * 34 - 20;
-      roundRect(ctx, x, y, w, QUICK_CHAT.length * 34 + 20, 12, 'rgba(10,14,26,0.88)', '#5be49b');
+      const { phrases } = this;
+      const y = VIEW_H - 24 - phrases.length * 34 - 20;
+      roundRect(ctx, x, y, w, phrases.length * 34 + 20, 12, 'rgba(10,14,26,0.88)', '#5be49b');
       const pad = ['X', 'Y', 'A', 'B'];
-      QUICK_CHAT.forEach((_, i) => this.app.input.zone(x, y + 9 + i * 34, w, 34, CHAT_PICK[i][0]));
-      QUICK_CHAT.forEach((phrase, i) =>
+      phrases.forEach((_, i) => this.app.input.zone(x, y + 9 + i * 34, w, 34, CHAT_PICK[i][0]));
+      phrases.forEach((phrase, i) =>
         text(ctx, `${i + 1} / ${pad[i]}   ${phrase}`, x + 20, y + 26 + i * 34, { size: 17, align: 'left', color: '#ffffff', weight: '600' }),
       );
     }
-    if (this.time < FOUND_SHOWN && this.leftFor < 0) {
+    if (this.time < FOUND_SHOWN && this.leftFor < 0 && !this.sim.king) {
       ctx.save();
       ctx.globalAlpha = Math.min(1, (FOUND_SHOWN - this.time) / 0.4);
       roundRect(ctx, VIEW_W / 2 - 230, 196, 460, 62, 14, 'rgba(18,24,42,0.95)', '#5be49b');
-      text(ctx, 'OPPONENT FOUND: GAME ON!', VIEW_W / 2, 228, { size: 27, weight: '900', color: '#5be49b', alpha: ctx.globalAlpha });
+      text(ctx, 'GAME ON!', VIEW_W / 2, 228, { size: 27, weight: '900', color: '#5be49b', alpha: ctx.globalAlpha });
       ctx.restore();
     }
     if (this.leftFor >= 0) {

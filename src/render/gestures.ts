@@ -85,6 +85,61 @@ export function gesturePose(kind: ActKind, t: number): Pose | null {
       return pose({ lean: 0.1, free: [-0.22, 1.15, -0.42] });
     case 'bounce':
       return pose({ crouch: 0.14, lean: 0.38, footL: [-0.22, 0, 0.02], footR: [0.22, 0, -0.02], look: [0, 0.6, -1] });
+    case 'stretch': {
+      // One arm pulled across the chest, held there by the racquet arm.
+      const pull = 0.03 * Math.sin(t * 3);
+      return pose({ lean: 0.02, torsoYaw: 0.25, hand: [0.06, 1.26, -0.3], aim: [-0.25, 1.75, -0.32], face: [0, 0, -1], free: [0.3 + pull, 1.36, -0.26] });
+    }
+    case 'lunge': {
+      // Calves: a long step forward, hands on the front knee, easing into it.
+      const deep = 0.27 + 0.04 * Math.sin(t * 2.4);
+      return pose({ crouch: deep, lean: 0.35, footL: [-0.12, 0, -0.46], footR: [0.13, 0, 0.42], heelR: 0.04, hand: [0.05, 0.72, -0.42], aim: [0.4, 0.5, -0.75], free: [-0.16, 0.7, -0.44] });
+    }
+    case 'glance':
+    case 'glanceR': {
+      // A look back over the shoulder, left or right: where are they standing?
+      const way = kind === 'glance' ? -1 : 1;
+      const u = step(t, 0.05, 0.3) * (1 - step(t, 0.6, 0.85));
+      return pose({ lean: 0.08, torsoYaw: 0.55 * way * u, hipYaw: 0.12 * way * u, look: [1.4 * way * u, 1.5, lerp(-1, 0.9, u)] });
+    }
+    case 'check':
+      // Racquet up in front, straightening the strings.
+      return pose({ lean: 0.2, torsoYaw: 0.1, hand: [0.24, 1.02, -0.32], aim: [-0.1 + 0.03 * Math.sin(t * 16), 1.44, -0.5], face: [0.15, 0.35, 0.9], look: [0, 1.25, -0.8] });
+    case 'tapShoe': {
+      // Two knocks of the racquet on the side of the shoe.
+      const knock = 0.5 + 0.5 * Math.cos(2 * Math.PI * clamp((t - 0.15) / 0.24, 0, 2));
+      return pose({ crouch: 0.16, lean: 0.5, side: 0.12, hand: [0.36 + 0.1 * knock, 0.56, -0.12], aim: [0.24 + 0.24 * knock, 0.02, -0.12], face: [1, 0, 0], look: [0.3, 0, -0.5] });
+    }
+    case 'loosen': {
+      // Shoulders rolled one way, then the other.
+      const s = Math.sin(2 * Math.PI * clamp(t / 0.85, 0, 1));
+      return pose({ lean: 0.02, side: 0.16 * s, torsoYaw: 0.22 * s, hand: [0.4, 0.84 + 0.05 * s, -0.08], aim: [0.55, 0.3, -0.4] });
+    }
+    case 'toes': {
+      // Up and down on the toes.
+      const up = Math.abs(Math.sin(t * 9));
+      return pose({ crouch: 0.17 - 0.09 * up, lean: 0.24, heelL: 0.07 * up, heelR: 0.07 * up, footL: [-0.21, 0, 0], footR: [0.21, 0, 0], hand: [0.28, 1.0, -0.3], aim: [0.06, 1.42, -0.62], face: [0.7, 0, -0.6], free: [-0.18, 1.06, -0.34] });
+    }
+    case 'twirl': {
+      // The grip spun in the fingers, twice round.
+      const a = 4 * Math.PI * step(t, 0.12, 0.9);
+      return pose({ crouch: 0.08, lean: 0.16, hand: [0.24, 1.0, -0.34], aim: [0.1, 1.5, -0.62], face: [Math.cos(a), 0, Math.sin(a)], free: [-0.12, 1.06, -0.34] });
+    }
+    case 'tug': {
+      // Shorts hitched up at the hip.
+      const u = step(t, 0.15, 0.35) * (1 - step(t, 0.45, 0.65));
+      return pose({ lean: 0.1, side: -0.06, hand: [0.32, 0.88, -0.2], aim: [0.42, 0.45, -0.6], free: [-0.23, 0.9 + 0.08 * u, 0.0], look: [-0.15, 0.8, -1] });
+    }
+    case 'brow': {
+      // The back of the hand across the forehead.
+      const u = step(t, 0.2, 0.75);
+      return pose({ lean: 0.08, crouch: 0.05, free: [lerp(0.1, -0.16, u), 1.7, -0.19], look: [0, 1.35, -1] });
+    }
+    case 'lace': {
+      // Down on one knee, both hands at the front shoe.
+      const tie = 0.03 * Math.sin(t * 13);
+      return pose({ crouch: 0.46, lean: 0.85, footL: [-0.14, 0, -0.3], footR: [0.16, 0, 0.34], heelR: 0.12, hand: [-0.04 + tie, 0.24, -0.42], aim: [0.5, 0.06, -0.62], face: [0, 1, 0], free: [-0.2 - tie, 0.24, -0.42], look: [-0.14, 0.1, -0.4] });
+    }
     default:
       return null;
   }
@@ -115,7 +170,9 @@ export function withAct(base: Pose, inp: RigInput): Pose {
   // On the move, the legs keep running and the body stays over them.
   const still = 1 - clamp((inp.speed - 0.4) / 1.4, 0, 1);
   const lay = (kind: ActKind, t: number, k: number) => {
-    const g = gesturePose(kind, t);
+    // A left-hander is drawn mirrored, but the receiver is where they are.
+    const seen = !inp.lefty ? kind : kind === 'glance' ? 'glanceR' : kind === 'glanceR' ? 'glance' : kind;
+    const g = gesturePose(seen, t);
     if (!g || k <= 0) return;
     // A racquet that's waiting for the ball is placed below, not by the pose.
     p = lerpPose(p, { ...g, crouch: lerp(base.crouch, g.crouch, Math.max(still, kind === 'scoop' ? 0.7 : 0)) }, k, k * still);

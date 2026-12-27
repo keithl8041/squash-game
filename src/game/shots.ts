@@ -157,6 +157,13 @@ export function shotSpec(kind: ShotKind, bx: number, bz: number): ShotSpec {
   }
 }
 
+/** A fully charged kill: flatter and much harder, and it skids off the floor, so even a lively ball stays down. */
+export const POWER = { pace: 1.2, zLand: 5.2, ty: 0.76, skid: 0.44 } as const;
+
+export function powerSpec(spec: ShotSpec): ShotSpec {
+  return spec.kind === 'aim' ? { ...spec, zLand: POWER.zLand, ty: POWER.ty } : spec;
+}
+
 /** Random aim error, scaled by the shot's base error and a multiplier (timing / skill). */
 export function perturb(spec: ShotSpec, mul: number, rng: Rng): ShotSpec {
   const e = spec.err * mul;

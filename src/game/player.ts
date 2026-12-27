@@ -3,7 +3,7 @@ import type { Ball } from './ball';
 import type { PlayerIntent } from './controls';
 import { ACT_TIME, type Act, type ActKind } from './reactions';
 import type { Referee } from './referee';
-import { LATE_SOFT, LEAD, arrivals, depthOf, judge, timedShot, type Depth, type Timing } from './timing';
+import { LATE_SOFT, LEAD, arrivals, depthOf, judge, nearest, timedShot, zoneAt, type Depth, type Timing } from './timing';
 import { chooseShot, isServe, type RallyShot, type ShotKind } from './shots';
 
 export const PLAYER = {
@@ -65,9 +65,20 @@ export const PLAYER = {
   holdMax: 1.0,
   /** Accuracy left after holding past the sweet spot, or changing the shot at release. */
   holdPenalty: 0.9,
+  /** Power kill: holding hard for this long is a full charge (s)... */
+  chargeFull: 1.0,
+  /** ...your feet slow to this share of full pace as it builds, by this long in (s)... */
+  chargePace: 0.5,
+  chargeSlow: 0.5,
+  /** ...it can be held this long in all, and let go this long before the ball's in reach (Direction control). */
+  chargeMax: 3,
+  releaseEarly: 0.25,
   /** Accuracy left after switching to the other button's shot late. */
   switchPenalty: 0.8,
 } as const;
+
+/** A power kill is at least this well struck: you've had all day. */
+const POWER_QUALITY = 0.85;
 
 /** Run stride (m from the centre to the front of a step) at a given speed. */
 export function strideFor(speed: number): number {
@@ -80,6 +91,8 @@ export interface HitResult {
   quality: number;
   /** Timing control: when it was met. */
   zone?: Timing['zone'];
+  /** A fully charged kill. */
+  power?: boolean;
 }
 
 export type AnimPhase = 'prep' | 'swing';
@@ -116,6 +129,10 @@ export interface ShotAnim {
   pressT?: number;
   /** Timing control: how the press was timed; null = no ball was due. */
   timing?: Timing | null;
+  /** Let go fully charged: a power kill, if it's met cleanly. */
+  power?: boolean;
+  /** Direction control: let go after charging, it waits for the ball until `t` gets here. */
+  until?: number;
 }
 
 export interface DiveState {
@@ -164,6 +181,10 @@ export class Player {
   lefty = false;
   /** Timing control (humans who chose it): when you swing picks the shot. See `timing.ts`. */
   timed = false;
+  /** Holding hard while the ball comes: how long for (s), or null. A full charge is a power kill. */
+  charge: number | null = null;
+  /** Timing control: how the press that began it was timed, in case it was only a tap. */
+  private chargeTap: Timing | null = null;
   /** Timing control: holding forward (a kill) or back (a lob), for the guide. */
   depth: Depth = null;
   /** Timing control: just swung at nothing, too early or too late. The sim reports it and clears it. */
@@ -180,12 +201,21 @@ export class Player {
   /** Between points: free to turn right round, toward `faceAt` (yaw) if there's something to look at. */
   relaxed = false;
   faceAt: number | null = null;
+  /** Who they are to look at, wherever they play from (`id` is the seat, which can change in King of the Court). */
+  who: number;
+  /** Their racquet, if one's been dealt; otherwise it goes by name. */
+  racquet: number | undefined = undefined;
+  /** Which club member they are, for their habits; otherwise it goes by `who`. */
+  manner: number | undefined = undefined;
 
   constructor(
-    public readonly id: number,
+    /** Their seat in the sim: 0 or 1. */
+    public id: number,
     public name: string,
     public color: string,
-  ) {}
+  ) {
+    this.who = id;
+  }
 
   place(x: number, z: number): void {
     this.x = this.px = x;
@@ -202,6 +232,7 @@ export class Player {
   newRally(): void {
     this.relaxed = false;
     this.faceAt = null;
+    this.charge = null;
     this.anim = null;
     this.mistimed = null;
     this.depth = null;
@@ -257,6 +288,11 @@ export class Player {
     this.anim = { kind, side, phase: 'swing', t: 0, contactY, shown };
   }
 
+  /** How charged a power kill is: 0..1, 1 = ready. */
+  charged(): number {
+    return this.charge === null ? 0 : Math.max(0, Math.min(1, (this.charge - PLAYER.holdStart) / (PLAYER.chargeFull - PLAYER.holdStart)));
+  }
+
   speed(): number {
     return Math.hypot(this.vx, this.vz);
   }
@@ -286,6 +322,12 @@ export class Player {
     }
     let top = PLAYER.maxSpeed * this.speedMul;
     if (this.isSwinging()) top *= 0.45;
+    if (this.charge !== null) {
+      this.charge += dt;
+      // Winding up plants your feet.
+      const k = Math.max(0, Math.min(1, (this.charge - PLAYER.holdStart) / (PLAYER.chargeSlow - PLAYER.holdStart)));
+      top *= 1 - (1 - PLAYER.chargePace) * k;
+    }
 
     const ready = this.readyTimer > 0;
     if (ready) {
@@ -320,7 +362,7 @@ export class Player {
     this.turn(dt);
   }
 
-  private integrate(dt: number): void {
+  protected integrate(dt: number): void {
     this.x += this.vx * dt;
     this.z += this.vz * dt;
     const m = PLAYER.radius;
@@ -382,6 +424,7 @@ export class Player {
     const l = Math.hypot(dx, dz) || 1;
     dx /= l;
     dz /= l;
+    this.charge = null;
     this.dive = { t: 0, dx, dz };
     // Forehand if the ball is on the right of the dive direction.
     const side = (ball.x - this.x) * -dz + (ball.z - this.z) * dx >= 0 ? 1 : -1;
@@ -437,18 +480,23 @@ export class Player {
           kind, shown: kind, side: ball.x >= this.x ? 1 : -1, phase: 'prep', t: 0, contactY: 1, button,
           held: !!intent.hold?.[button], aimed: !!intent.shotDir, late: 1,
         };
+        if (button === 'hard' && intent.hold?.hard && !intent.shotDir && referee?.awaiting(this.id)) this.charge = 0;
       } else if (prep && intent[other] && prep.held && intent.hold?.[prep.button!] && !isServe(prep.kind)) {
         // Holding one button, press the other: a late switch to its shot, played as soon as the ball is in reach.
         const dir = intent.shotDir ?? this.shotModifier(intent);
         prep.kind = chooseShot(other, dir.mx, dir.mz, this.x);
         prep.button = other;
         prep.held = false;
+        this.charge = null;
         prep.late = Math.min(prep.late ?? 1, PLAYER.switchPenalty);
         fireNow = true;
       }
     }
     const anim = this.anim;
-    if (!anim || anim.phase !== 'prep') return null;
+    if (!anim || anim.phase !== 'prep') {
+      this.charge = null;
+      return null;
+    }
     if (this.dive) return this.diveHitCheck(anim, ball, canHit);
 
     const down = !!(anim.held && anim.button && intent.hold?.[anim.button]);
@@ -468,6 +516,15 @@ export class Player {
         anim.late = Math.min(anim.late ?? 1, PLAYER.holdPenalty);
         fireNow = true;
       }
+      if (this.charge !== null) {
+        if (this.charged() === 1 && anim.kind !== 'boast') {
+          anim.kind = anim.kind === 'crossDrive' || anim.kind === 'crossKill' ? 'crossKill' : 'kill';
+          anim.power = true;
+          anim.late = 1;
+        }
+        anim.until = Math.max(PLAYER.bufferTime, anim.t + PLAYER.releaseEarly);
+        this.charge = null;
+      }
     }
 
     const dx = ball.x - this.x;
@@ -480,7 +537,7 @@ export class Player {
     const leaving = inReach && !inBand && dx * ball.vx + dz * ball.vz > 0;
     const sweet = inBand && ball.y >= 0.12 && ball.y <= PLAYER.sweetTop;
     const overhead = inBand && ball.y > PLAYER.sweetTop;
-    const expiring = anim.t >= (holding ? PLAYER.holdMax : PLAYER.bufferTime);
+    const expiring = anim.t >= (!holding ? (anim.until ?? PLAYER.bufferTime) : this.charge !== null ? PLAYER.chargeMax : PLAYER.holdMax);
     if (d < 2) anim.side = dx >= 0 ? 1 : -1;
     // Holding: let the ball come; only a ball about to get past forces the swing.
     if (holding && (sweet || overhead)) anim.waited = true;
@@ -497,11 +554,17 @@ export class Player {
               ? 0.75
               : 0.35;
       const kind = isServe(anim.kind) ? 'drive' : anim.kind;
+      this.charge = null;
       this.startSwing(kind, anim.side, ball.y, anim.shown);
       this.stats.shots++;
+      // Stretching for it, there's no weight behind it.
+      if (anim.power && (sweet || overhead)) return { kind, quality: Math.max(quality, POWER_QUALITY), power: true };
       return { kind, quality: quality * (anim.late ?? 1) };
     }
-    if (expiring) this.startSwing(anim.kind, anim.side, 1, anim.shown);
+    if (expiring) {
+      this.charge = null;
+      this.startSwing(anim.kind, anim.side, 1, anim.shown);
+    }
     return null;
   }
 
@@ -516,13 +579,17 @@ export class Player {
     if (this.dive) return this.anim?.phase === 'prep' ? this.diveHitCheck(this.anim, ball, canHit) : null;
     const side = ball.x >= this.x ? 1 : -1;
     const pressed = this.anim?.phase === 'prep' && !this.anim.auto ? this.anim : null;
+    if (this.charge !== null && !intent.soft) return this.windUp(intent, ball, canHit, referee, side);
     const tapped = intent.hard || intent.soft;
     if (tapped) {
-      const second = pressed && pressed.t - pressed.pressT! <= PLAYER.diveWindow && intent[pressed.button === 'hard' ? 'soft' : 'hard'];
+      const second = this.charge !== null ? this.charge <= PLAYER.diveWindow
+        : pressed && pressed.t - pressed.pressT! <= PLAYER.diveWindow && intent[pressed.button === 'hard' ? 'soft' : 'hard'];
       if ((intent.hard && intent.soft && !this.isSwinging()) || second) {
         this.startDive(intent, ball);
         return this.diveHitCheck(this.anim!, ball, canHit);
       }
+      // Changed your mind: a soft shot after all.
+      this.charge = null;
     }
     if (!pressed && (!this.anim || this.anim.auto)) {
       const coming = arrivals(ball, referee, this, 0.3);
@@ -531,6 +598,12 @@ export class Player {
         const timing = judge(coming.filter((a) => a.d <= this.reach() + 0.05), this.assist);
         const kind = timedShot(button, this.depth, timing?.zone ?? 'on');
         const t = this.anim?.t ?? 0;
+        if (button === 'hard' && intent.hold?.hard && (!timing || timing.zone === 'tooEarly') && referee.awaiting(this.id)) {
+          // Not due yet, and still held: wind up for a big one. (If it's only a tap, it's judged as one.)
+          this.charge = 0;
+          this.chargeTap = timing;
+          return this.windUp(intent, ball, canHit, referee, side);
+        }
         this.anim = { kind, shown: this.anim?.shown ?? kind, side, phase: 'prep', t, contactY: 1, button, pressT: t, timing };
       } else {
         const due = coming.some((a) => a.t < 0.45 && a.t > -0.2);
@@ -541,6 +614,41 @@ export class Player {
         return null;
       }
     }
+    return this.timedSwing(ball, canHit, side);
+  }
+
+  /** Timing control, winding up: hard is held with the ball on its way. Letting go is the swing, timed like any other. */
+  private windUp(intent: PlayerIntent, ball: Ball, canHit: boolean, referee: Referee, side: 1 | -1): HitResult | null {
+    if (!referee.awaiting(this.id)) {
+      this.charge = null;
+      return null;
+    }
+    this.anim ??= { kind: 'drive', shown: 'drive', side, phase: 'prep', t: 0, contactY: 1, auto: true };
+    const coming = arrivals(ball, referee, this, 0.05);
+    if (intent.hold?.hard) {
+      this.anim.side = side;
+      const n = nearest(coming);
+      if (n && zoneAt(n.off, this.assist) === 'tooLate' && !coming.some((a) => a.t > 0)) {
+        // Held on too long: it's gone.
+        this.charge = null;
+        this.mistimed = 'late';
+        this.startSwing('kill', side, 1, this.anim.shown);
+      }
+      return null;
+    }
+    const tap = this.charge! < PLAYER.holdStart;
+    const full = this.charged() === 1;
+    this.charge = null;
+    const timing = tap ? this.chargeTap : judge(coming, this.assist);
+    const zone = timing?.zone ?? 'on';
+    const power = full && (zone === 'early' || zone === 'on');
+    const { t, shown } = this.anim;
+    this.anim = { kind: timedShot('hard', power ? 'forward' : this.depth, zone), shown, side, phase: 'prep', t, contactY: 1, button: 'hard', pressT: t, timing, power };
+    return this.timedSwing(ball, canHit, side);
+  }
+
+  /** Timing control: the swing is on its way; the hit comes a moment after the press. */
+  private timedSwing(ball: Ball, canHit: boolean, side: 1 | -1): HitResult | null {
     const anim = this.anim;
     if (!anim || anim.phase !== 'prep' || anim.pressT === undefined) return null;
     const since = anim.t - anim.pressT;
@@ -560,6 +668,7 @@ export class Player {
         this.startSwing(kind, side, ball.y, anim.shown);
         this.stats.shots++;
         const loose = timing.zone === 'late' && anim.button === 'soft' ? LATE_SOFT : 1;
+        if (anim.power) return { kind, quality: Math.max(timing.quality, POWER_QUALITY), zone: timing.zone, power: true };
         return { kind, quality: timing.quality * loose, zone: timing.zone };
       }
     }

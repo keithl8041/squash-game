@@ -1,7 +1,7 @@
 import type { MatchSim } from '../game/sim';
 import { snapshot } from '../game/snapshot';
 import { createOnlineSim } from './onlineMatch';
-import { CHAT_GAP_MS, IDLE, QUICK_CHAT, SNAP_EVERY, TICK_RATE, decodeIntent, serverDecides, withoutPresses, type ClientMsg, type MatchConfig, type ServerMsg, type WireIntent } from './protocol';
+import { CHAT_GAP_MS, IDLE, QUICK_CHAT, SNAP_EVERY, TICK_RATE, decodeIntent, serverDecides, serverTells, withoutPresses, type ClientMsg, type MatchConfig, type ServerMsg, type WireIntent } from './protocol';
 
 /** A connected player, however the transport works (a WebSocket on Cloudflare, a fake in tests). */
 export interface Conn {
@@ -162,7 +162,7 @@ export class MatchRoom {
     }) as [ReturnType<typeof decodeIntent>, ReturnType<typeof decodeIntent>];
     const events = sim.step(1 / TICK_RATE, intents);
     this.tickNo++;
-    for (const e of events) if (serverDecides(e)) this.broadcast({ t: 'ev', tick: this.tickNo, e });
+    for (const e of events) if (serverDecides(e) || serverTells(e)) this.broadcast({ t: 'ev', tick: this.tickNo, e });
     if (this.tickNo % SNAP_EVERY === 0) this.broadcastSnap();
     if (sim.matchOver && sim.stateTimer <= 0) {
       this.broadcastSnap();

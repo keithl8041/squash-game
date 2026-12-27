@@ -21,6 +21,8 @@ The master list lives in `src/audio/sounds.ts`. A test checks that this brief co
 | `racket_soft` | Soft touch: drop shot. A short, muted "tock". | 6 |
 | `racket_lob` | Open-faced lift: lob, lob serve. A brushed "pock". | 6 |
 | `racket_volley` | Overhead volley, punched, ball above head height. | 4 |
+| `power_ready` | Power kill fully charged: a quick rising shimmer. | 1 |
+| `power_hit` | Power kill: a deep thump under the racket crack. | 3 |
 | `racket_whiff` | Swing and miss: racket swishing through air, no ball. | 4 |
 
 ### Ball on the court

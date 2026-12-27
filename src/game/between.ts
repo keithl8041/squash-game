@@ -93,7 +93,7 @@ export function handOf(p: Player): V3 {
 }
 
 /** How long before this player can set off (s): lying on the floor, or making a point of something. */
-function busyFor(p: Player): number {
+export function busyFor(p: Player): number {
   const dive = p.dive ? PLAYER.diveTime - p.dive.t : 0;
   const act = p.act ? (ACT_STAND[p.act.kind] ?? 0) - p.act.t : 0;
   return Math.max(0, dive, act);

@@ -3,7 +3,12 @@ import type { Call } from './referee';
 /** What a player's body is doing besides running and hitting: a reaction, or handling the ball. */
 export type ActKind =
   | 'fist' | 'bigFist' | 'headDown' | 'strings' | 'applaud' | 'argue' | 'shrug' | 'slump' | 'armsUp' | 'despair' | 'shake'
-  | 'scoop' | 'throw' | 'catch' | 'bounce' | 'none';
+  | 'scoop' | 'throw' | 'catch' | 'bounce' | 'none'
+  // Waiting for a turn.
+  | 'stretch' | 'lunge'
+  // Habits before a serve (`habits.ts`): the server's, then the receiver's.
+  | 'glance' | 'glanceR' | 'check' | 'tapShoe' | 'loosen'
+  | 'toes' | 'twirl' | 'tug' | 'brow' | 'lace';
 
 export interface Act {
   kind: ActKind;
@@ -17,6 +22,9 @@ export interface Act {
 export const ACT_TIME: Readonly<Record<ActKind, number>> = {
   fist: 0.9, bigFist: 1.3, headDown: 1.2, strings: 1.3, applaud: 1.2, argue: 1.3, shrug: 0.9, slump: 1.5, armsUp: 1.9, despair: 1.9, shake: 0.9,
   scoop: 0.45, throw: 0.4, catch: 0.4, bounce: 1e9, none: 0.2,
+  stretch: 2.6, lunge: 2.8,
+  glance: 0.9, glanceR: 0.9, check: 0.95, tapShoe: 0.9, loosen: 0.9,
+  toes: 1.5, twirl: 1.1, tug: 1, brow: 1.1, lace: 2.1,
 };
 
 /** The big ones are done standing still, turned to the referee and the crowd behind the glass, for this long (s). */
@@ -37,7 +45,7 @@ export interface PointEnd {
   saved: boolean;
 }
 
-const ERRORS: ReadonlySet<Call> = new Set(['TIN', 'OUT', 'DOWN', 'FAULT', 'FOOT FAULT']);
+const ERRORS: ReadonlySet<Call> = new Set(['TIN', 'OUT', 'DOWN', 'FAULT', 'FOOT FAULT', 'TOO SLOW']);
 
 /** A number in 0..1 from some integers: variety that's the same on both sides of an online match. */
 export function mix(...ns: number[]): number {

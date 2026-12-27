@@ -6,6 +6,7 @@ import { forecast } from './interference';
 import type { CpuStyle } from './ladder';
 import { PLAYER, type Player, type ShotAnim } from './player';
 import type { Referee } from './referee';
+import { bouncesFor } from './habits';
 import { BOUNCE_AFTER, TOSS_END, nthBounce, strikeTime } from './serve';
 import { intentForServe, intentForShot, shotSpec, type RallyShot, type ServeKind, type ShotKind } from './shots';
 import { clamp, gaussian, lerp, weightedPick, type Rng } from '../engine/math';
@@ -20,6 +21,8 @@ export interface CpuWorld {
   /** Seconds since the server threw the ball up, or null while it's in their hand (0 while it's being gathered to throw). */
   toss: number | null;
   opponent: Player;
+  /** King of the Court, where a ball in the waiting quarter is out: would this shot from here go in there? */
+  intoPen?: (kind: RallyShot) => boolean;
 }
 
 const PREDICT_DT = 1 / 120;
@@ -65,7 +68,7 @@ export function predictStand(ball: Ball, ref: Referee, self: Player, delay: numb
   return rushed ?? fallback ?? { ...HOME, t: 0 };
 }
 
-export function chooseCpuShot(self: Player, opp: Player, ball: Ball, skill: CpuSkill, rng: Rng, style: CpuStyle = {}): RallyShot {
+export function chooseCpuShot(self: Player, opp: Player, ball: Ball, skill: CpuSkill, rng: Rng, style: CpuStyle = {}, intoPen?: (kind: RallyShot) => boolean): RallyShot {
   const deep = ball.z > 6.3;
   const front = ball.z < 4;
   const w: Record<RallyShot, number> = deep
@@ -96,6 +99,10 @@ export function chooseCpuShot(self: Player, opp: Player, ball: Ball, skill: CpuS
     w.crossLob *= 2;
   }
   for (const [k, m] of Object.entries(style.shots ?? {}) as [RallyShot, number][]) w[k] *= m;
+  if (intoPen) {
+    const safe = (Object.keys(w) as RallyShot[]).filter((k) => !intoPen(k));
+    if (safe.length) for (const k of Object.keys(w) as RallyShot[]) if (!safe.includes(k)) w[k] = 0;
+  }
   return weightedPick(w, rng);
 }
 
@@ -187,8 +194,8 @@ export class CpuController {
     this.oppBall = null;
     this.fake = null;
     this.serving = null;
-    // Bounce it once, twice or three times, then serve.
-    this.serveDelay = BOUNCE_AFTER + nthBounce(1 + Math.floor(this.rng() * 3)) + 0.2;
+    // Bounce it about as often as they usually do, then serve.
+    this.serveDelay = BOUNCE_AFTER + nthBounce(bouncesFor(this.self, this.rng())) + 0.2;
   }
 
   onStrike(byId: number): void {
@@ -289,7 +296,7 @@ export class CpuController {
       if (canPress && this.pressDelay >= 0) {
         this.pressDelay -= dt;
         if (this.pressDelay < 0) {
-          const kind = chooseCpuShot(me, w.opponent, ball, this.skill, this.rng, this.style);
+          const kind = chooseCpuShot(me, w.opponent, ball, this.skill, this.rng, this.style, w.intoPen);
           const s = intentForShot(kind, me.x);
           if ((kind === 'drop' || kind === 'crossDrop') && this.rng() < (this.skill.disguise ?? 0)) {
             // Disguise: show the matching drive, then switch to the drop late.

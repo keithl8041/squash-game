@@ -8,7 +8,8 @@ import { Stepper } from '../src/render/footwork';
 import { RACQUETS, drawRacquet } from '../src/render/racquet';
 import { drawRig, stanceFeet, SWING_TIMELINE, type RigInput } from '../src/render/rig';
 import type { ShotAnim } from '../src/game/player';
-import { NO_INTENT } from '../src/game/controls';
+import { NO_INTENT, type PlayerIntent } from '../src/game/controls';
+import { arrivals, nearest } from '../src/game/timing';
 import type { ActKind } from '../src/game/reactions';
 import { SERVES, RALLY_SHOTS, type ShotKind } from '../src/game/shots';
 import { asCtx, RasterContext } from './tools/raster';
@@ -28,6 +29,11 @@ import { DT, newSim } from './headless';
 import { Input } from '../src/engine/input';
 import { PoseLabScene } from '../src/scenes/poseLab';
 import { TitleScene } from '../src/scenes/title';
+import { MatchScene } from '../src/scenes/match';
+import { SetupScene } from '../src/scenes/setup';
+import { OnlineSession } from '../src/net/session';
+import type { ServerMsg } from '../src/net/protocol';
+import { KingNet } from './tools/kingNet';
 import { DEFAULT_OPTIONS } from '../src/game/options';
 import type { App, Scene } from '../src/scenes/scene';
 import type { SoundEngine } from '../src/audio/engine';
@@ -343,9 +349,94 @@ function clubShot(seconds: number, cheering: boolean): RasterContext {
   return r;
 }
 
+/** Under a lob in a real match: the ring filling, full, and the ball on its way. */
+function powerShots(): void {
+  const input = new Input({ addEventListener() {} } as unknown as Pick<Window, 'addEventListener'>);
+  const app = {
+    input,
+    sound: { play() {}, muted: false } as unknown as SoundEngine,
+    settings: { mode: '2p', ballIndex: 1, rung: 0, drill: 0, devices: ['arrows', 'wasd'], lefty: [false, false] },
+    options: { ...DEFAULT_OPTIONS },
+    seed: 6,
+    go(_: Scene) {},
+  } as App;
+  const shot = (name: string, scene: Scene) => {
+    const r = new RasterContext(1280, 720);
+    scene.render(asCtx(r), 1);
+    save(name, r);
+  };
+  shot('setup-timing', new SetupScene(app));
+  shot('setup-direction', new SetupScene({ ...app, options: { ...app.options, shotControl: 'direction' } } as App));
+  const scene = new MatchScene(app);
+  const { sim } = scene;
+  sim.state = 'rally';
+  sim.players[0].place(1.6, 6.4);
+  sim.players[1].place(3.4, 5.4);
+  sim.ball.held = false;
+  sim.ball.set(3.2, 1.2, 5.5);
+  (sim as unknown as { launchAt(s: unknown, e: number): void }).launchAt({ kind: 'aim', xLand: 1.1, zLand: 5.4, ty: 3.6, err: 0 }, 0);
+  sim.referee.onStrike(1, false);
+  const hold: PlayerIntent = { ...NO_INTENT, hold: { hard: true, soft: false } };
+  let after = -1;
+  const done = new Set<string>();
+  const once = (name: string) => !done.has(name) && (done.add(name), shot(name, scene));
+  let t = 0;
+  scene.controllers[0].think = () => {
+    const p = sim.players[0];
+    const n = nearest(arrivals(sim.ball, sim.referee, p));
+    if (p.charged() === 1 && n && n.off >= 0) return NO_INTENT;
+    return t < DT * 1.5 ? { ...hold, hard: true } : hold;
+  };
+  for (; t < 4 && after < 30; t += DT) {
+    scene.update(DT);
+    const p = sim.players[0];
+    if (p.charged() > 0.6 && p.charged() < 1) once('power-charging');
+    const n = nearest(arrivals(sim.ball, sim.referee, p));
+    if (p.charged() === 1 && n && n.off > -0.05) once('power-ready');
+    if (sim.lastStriker === 0 && after++ === 24) once('power-hit');
+  }
+}
+
+/** King of the Court through the real match screen: in a rally, then through the first changeover, and the setup screen. */
+function kingShots(): void {
+  const input = new Input({ addEventListener() {} } as unknown as Pick<Window, 'addEventListener'>);
+  const net = new KingNet(0.03, 6);
+  const app = {
+    input,
+    sound: { play() {}, muted: false } as unknown as SoundEngine,
+    settings: { mode: 'online', ballIndex: 1, rung: 0, drill: 0, devices: ['arrows', 'wasd'], lefty: [false, false] },
+    options: { ...DEFAULT_OPTIONS },
+    seed: 6,
+    go(_: Scene) {},
+  } as App;
+  const shot = (name: string, scene: Scene) => {
+    const r = new RasterContext(1280, 720);
+    scene.render(asCtx(r), 1);
+    save(name, r);
+  };
+  shot('king-setup', new SetupScene(app));
+  // You and three more people.
+  const links = Array.from({ length: 4 }, () => net.connect());
+  for (let i = 0; i < 10; i++) net.step(DT);
+  const start = links[0].take().find((m) => m.t === 'start')!;
+  const session = new OnlineSession(start as Extract<ServerMsg, { t: 'start' }>, (m) => links[0].send(m));
+  const scene = new MatchScene(app, { session, socket: links[0] });
+  let since = -1;
+  let n = 0;
+  for (let i = 0; i < 120 * 60 && n < 7; i++) {
+    if (scene.sim.state === 'serve' && scene.sim.match.server === 0 && (i % 240 === 0 || i % 240 === 116)) input.press('Period');
+    net.step(DT);
+    scene.update(DT);
+    input.endStep();
+    if (i === 120 * 3) shot('king-serve', scene);
+    if (scene.sim.king!.leaving !== null && since < 0) since = i;
+    if (since >= 0 && (i - since) % 75 === 60) shot(`king-swap-${n++}`, scene);
+  }
+}
+
 /** Every gesture at four moments, from in front (as the camera sees a player who has turned round) and from the side. */
 function gestureSheet(lefty = false): RasterContext {
-  const kinds: ActKind[] = ['fist', 'bigFist', 'headDown', 'strings', 'applaud', 'argue', 'shrug', 'slump', 'armsUp', 'despair', 'shake', 'scoop', 'throw', 'catch', 'bounce'];
+  const kinds: ActKind[] = ['fist', 'bigFist', 'headDown', 'strings', 'applaud', 'argue', 'shrug', 'slump', 'armsUp', 'despair', 'shake', 'scoop', 'throw', 'catch', 'bounce', 'stretch', 'lunge', 'glance', 'glanceR', 'check', 'tapShoe', 'loosen', 'toes', 'twirl', 'tug', 'brow', 'lace'];
   const [cw, ch] = [125, 185];
   const r = new RasterContext(cw * 8, ch * kinds.length, '#1b2236');
   const ctx = asCtx(r);
@@ -423,6 +514,14 @@ describe.skipIf(!RENDER)('render', () => {
   it('the club around the court: quiet, and as a point is won', () => {
     save('club-quiet', clubShot(3, false));
     save('club-cheer', clubShot(9, true));
+  });
+
+  it('King of the Court: a rally with people waiting, and a changeover', () => {
+    kingShots();
+  });
+
+  it('a power kill: charging, ready, and just hit; and the setup screens', () => {
+    powerShots();
   });
 
   it('title screen demo', () => {

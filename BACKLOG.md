@@ -219,6 +219,31 @@ A third mode on the setup screen. There are eight opponents (`src/game/ladder.ts
 
 The win is saved on the winning point, so closing the game during the closing replay doesn't lose it.
 
+### KNG-001 — King of the Court `built, needs a playtest`
+The way in to online play: an endless game to wait in, on three quarters of a court. Rules in `src/game/king.ts` (plain-data `KingState`, in snapshots) with a `'king'` scoring in `Match`. `MatchSim` still has two seats, but every one of the 8 places has a body, and `step` takes an intent per place, so people waiting in the back-right quarter are moved by the same code as people playing. A first bounce in that quarter is OUT. The newcomer serves; the King receives. Your own keys always beat the automatic walk on and off. Members fill in up to three on court. On the public courts' ball between CPUs: about 3.6 shots a rally, 2 s between rallies. Tests: `tests/king.test.ts`.
+**Playtest:** the public courts use the blue ball. Two good players can keep a rally going for half a minute on it; is that too long for five people to wait?
+
+### KNG-002 — King's courts online `built, needs a playtest`
+`KingRoom` (`src/net/kingRoom.ts`) runs a court for up to 6 people, dropping in and out at any time; a member takes over from anyone who leaves mid-rally. Private courts for friends use a code. `src/net/courts.ts` (in the `GameLobby` Durable Object) sends arrivals to the busiest court with room and opens another when they're full. Each court is a Durable Object of its own, so there's no fixed limit; the allocator is the one shared part, and it is only asked once per arrival. Tests: `tests/courts.test.ts` (1,000 arrivals), `tests/kingOnline.test.ts`.
+
+### KNG-003 — Challenges `built, needs a playtest`
+`src/scenes/challenge.ts`: ask anyone on your court for a singles match; both get a fresh room code. Members accept at once, as a local match. Only people on the same court can be challenged.
+
+### SRV-HAB — Habits before the serve, server and receiver `built, needs a playtest`
+**Requirements**
+- Server, ball in hand: look back at the receiver (toward whichever side they're on), straighten the strings, tap a shoe, loosen the shoulders. Then bounce the ball. Kept waiting, they catch it and start again.
+- Receiver: bounce on the toes, twirl the racquet, hitch the shorts, wipe the brow, and rarely tie a lace.
+- Everyone has two favourites for each and a usual number of bounces (1 to 3), so you come to know them.
+- Never in the way: habits fill waiting that was already there. A tap, a movement key or the throw ends them at once, and serve timing is unchanged.
+- The same at both ends of an online match, and safe in snapshots.
+
+**Built:** `src/game/habits.ts` (who does what, picked with `mix()`), run by `MatchSim.settle` and `fidget`, posed in `gestures.ts`. Between CPUs about 9 serves in 10 have at least one. Tests: `tests/habits.test.ts`.
+**Dropped:** wiping a hand on the side wall. The server has the ball in that hand, and the receiver isn't near a wall.
+**Playtest:** charming or distracting?
+
+### WRM-001 — Warm-up and racquet spin `todo`
+### MRK-001 — The marker calls the score, and a break between games `todo`
+
 ### TRN-001 — Coaching drills `done`
 A fourth setup mode with three drills (`src/game/drills.ts`): Length & Recover, Drop & Recover and Ghosting. Drills run on a `MatchSim` in practice mode, where player 2 is an unseen feeder and `feed()` plays any shot spec. The ball drills score the shot (bounce zone) and the recovery (on the T within 2 s); ghosting is timed. Floor guides show the target zone or spot. Bests are saved in `localStorage`.
 
@@ -249,6 +274,25 @@ Per `ART_BRIEF.md`: Quaternius model → Mixamo rig → keyed shot clips (8 shot
 ### ART-008 — Integrate player art `todo`
 Route A: three.js layer that shares the camera, plays glTF clips driven by `Player.anim` and blends by the same timeline. Route B: sprite atlas loader, picking elevation and facing.
 
+### ART-011 — Spike: make the players look real `todo`
+**Problem (Keith, 2026-12-27):** the player animations and rendering look like *Alone in the Dark*: spooky, scary and from the 90s. How do we make them more realistic? Go deep, with plenty of analysis, before choosing. This comes before ART-006 to 008 and may replace them.
+
+**First, why it looks that way.** Render today's players next to video of real players and list what's wrong, worst first. Suspects:
+- *Shape:* limbs are flat-shaded tubes joined at visible balls; no neck, hands, knees or cloth to speak of; tiny feet; mask-like faces with dots for eyes.
+- *Light:* one flat colour a part, no shading across it, no shadow from one part onto another, soft ellipses for shadows.
+- *Movement:* poses are blended by hand, so weight doesn't shift, hips and shoulders don't lead the arm, and nothing follows through or settles. Heads stay level; everyone moves alike.
+- *Setting:* the players are drawn in a different style from the club around them.
+
+**Routes to prototype,** each on the same three shots (a running forehand drive, a backhand drop at full stretch, waiting to receive), through the game camera:
+1. **Better drawing on the current rig:** smooth skinned outlines, two or three tones of shade, real hands and shoes, cloth, softer faces. Also try a deliberate flat, illustrated style: realism may be the wrong target at this size.
+2. **3D models in WebGL** (three.js or similar) sharing the game camera, with a skinned character and proper lights and shadows.
+3. **Sprites pre-rendered** from a 3D character at many angles.
+
+**Movement, separately from looks:** motion-capture clips (check squash or tennis libraries and their licences), extracting motion from video, or physics on top of the current poses (springs, weight shift, follow-through). Any of them must still meet the ball where and when the sim says, and keep feet planted.
+
+**Judge each on:** how it looks at game size and in replays; frame rate on a mid-range phone; download size (the whole game is about 260 kB now); 8 looks plus kit colours and left-handers; readable backswings; licences; time to finish.
+**Done when:** there's a page of side-by-side pictures and clips, a recommendation with costs, and Keith has picked a route. Then ART-006 to 008 are rewritten to match.
+
 ### ART-009 — Disguise / hold mechanic `moved`
 Now DEP-001.
 
@@ -276,6 +320,17 @@ Lets and strokes, ladder, drills, stats, gamepads, deploy and phone aids all lan
 
 ### DEP-001 — Disguise and holding the shot `done`
 A press works as before. A key held past 0.18 s is a **hold**: the swing waits for the release (up to 1 s), and the direction at release re-aims it. Pressing the other key while holding switches to its shot and plays it as soon as the ball is in reach. A ball about to get past forces the swing. `ShotAnim.shown` keeps the first preparation; the rig draws it and the CPU reads it. Late changes cost accuracy (×0.9 hold/re-aim, ×0.8 switch). CPUs with `disguise` skill (yellow 0.15, double 0.3, Shot-Maker ×2, Champion ×1.3) show a drive, hold, and switch to the drop as the ball arrives. Tests in `tests/disguise.test.ts`. Needs a human playtest for the 0.18 s threshold and the penalties.
+
+### DEP-008 — Power kill `built, needs a playtest`
+Hold hard under a high ball to charge; let go to hit it. Works in both shot controls, on keys, pad and touch.
+- **Charge:** full after 1 s (`PLAYER.chargeFull`), and it only counts once the opponent has hit. The median time between shots is 0.85 to 1.33 s after a drive and 1.4 to 1.8 s after a lob, so in practice it needs a lob or a loose ball. Feet slow to half pace.
+- **Timing control:** a press that's too soon for the ball, and still held, winds up instead of missing. Letting go is the swing: early goes across, on time straight, late is an ordinary boast. A quick tap is judged as before.
+- **Direction control:** let go up to 0.25 s before the ball's in reach. A boast, or a ball you have to stretch for, gets no power.
+- **The shot** (`POWER` in `shots.ts`): 1.2 times the pace, aimed deeper, with a low first bounce (`Ball.skid`) and a rushed return. Without the skid it won no more points than a plain kill on blue and red, because it sat up. From in front of a CPU on the T it wins outright 76 to 86% of the time on every ball; a kill wins 44 to 58%.
+- **On screen:** a ring round the feet fills, then glows with a few sparks; "LET GO!" on the timing guide; a flame trail, a small shake and a thump on the hit. The opponent sees the ring too.
+
+Tests: `tests/power.test.ts`.
+**Playtest:** is a second right? Does it come up often enough? Should the sharper ladder players have it?
 
 ### DEP-002 — Deliberate volleys `done`
 A strike after the front wall and before the bounce is a volley (`strike.volley`): launched at ×1.08 pace with ×1.3 aim error. "VOLLEY …" label, the punchier racket sound, and a count in the stats and results. New drill **Volley & Recover**: feeds that pass the T at about 1.4 m; +1 for a volley that reaches the front wall, +1 for the recovery. The ball drills now share one rule table (`BALL_DRILLS` in `drills.ts`). Pace and error need a human playtest.
@@ -366,19 +421,18 @@ Implemented as `src/game/sim.ts` (`MatchSim`). `tests/sim.test.ts` plays full CP
 **Why:** this makes lockstep, rollback, or an authoritative server running in a Durable Object possible later, reusing the same TypeScript simulation code.
 
 ### MP-002 — Online multiplayer via Cloudflare `built, needs a real test`
-**Server-authoritative with client prediction.** A Durable Object per room code (`worker/index.ts`, `GameRoom`) runs the real `MatchSim` at 120 Hz through `MatchRoom` (`src/net/room.ts`, transport-free): inputs buffered by tick, late presses carried to the next tick, snapshots at 20 Hz, rally results pushed as events. Each browser runs `OnlineSession` (`src/net/session.ts`): it simulates ahead of the server with its own inputs and the opponent's last known input, rewinds to every snapshot and replays its inputs since, and nudges its clock ±5% to keep inputs arriving 2–10 ticks early. Rally results only ever come from the server. `src/game/snapshot.ts` saves and restores the full match state (seeded RNG included); restored matches replay bit-for-bit. Because the server corrects everyone 20 times a second, small floating-point differences between browsers don't matter.
-- Online screen (`src/scenes/online.ts`): **quick match** by ball with live counts, or a private room (create with a 4-letter code and the host's ball and settings, or join by code); errors for no such room, full, connection lost; "opponent left" handling.
-- **Quick-match lobby** (`src/net/lobby.ts`, the `GameLobby` Durable Object, one for everyone): a queue per ball; the first two waiting on the same ball get the same fresh code and join it with role `auto` (first in hosts). Everyone in the lobby sees waiting and playing counts per ball; rooms, private ones too, report their match start and end to it. Entries a room never closed expire after an hour.
-- **Ran for real** on Cloudflare's runtime (`wrangler dev`): `tests/live.test.ts` plays a private room and a quick match with two CPU players over real WebSockets, checks that both sides agree on the score, and checks the counts go 0 → 2 playing → 0.
+**Server-authoritative with client prediction.** A Durable Object per room code (`worker/index.ts`, `GameRoom`) runs the real `MatchSim` at 120 Hz through `MatchRoom` (`src/net/room.ts`, transport-free): inputs buffered by tick, late presses carried to the next tick, snapshots at 20 Hz, rally results pushed as events. Each browser runs `OnlineSession` (`src/net/session.ts`): it simulates ahead of the server with its own inputs and the opponent's last known input, rewinds to every snapshot and replays its inputs since, and nudges its clock ±5% to keep inputs arriving 2–10 ticks early. Rally results only ever come from the server. `src/game/snapshot.ts` saves and restores the full match state (seeded RNG included); restored matches replay bit-for-bit. Corrections are eased in on screen (`OnlineSession.eased`), and other players' hits are sent as events, since they can't be predicted. Because the server corrects everyone 20 times a second, small floating-point differences between browsers don't matter.
+- Online screen (`src/scenes/online.ts`): straight on to a King's court (KNG-002), with codes for private King courts and private matches a step back; a knock-about when there's no court to be had; errors for no such room, full, connection lost; "opponent left" handling. This replaced the quick-match queue per ball.
+- **Runs for real** on Cloudflare's runtime (`wrangler dev`): `tests/live.test.ts` plays a private room and a King's court with three CPU players over real WebSockets, checks everyone agrees, and takes a challenge through to its match.
 - Hosting moved from Pages to one Worker with static assets plus the Durable Object (`wrangler.toml`); `npm run dev:worker` for local testing.
 - Tests: whole matches over a simulated network at 40 ms and 120 ms each way end with both clients on the server's score (`tests/online.test.ts`); the real match screen plays a whole online match through a room (`tests/scenes.test.ts`).
-**Not yet:** two people playing it over the internet (the deployed live tests pass, with CPU players), visual smoothing of the opponent's corrections, reconnecting after a drop, rematch in the same room.
+**Not yet:** two people playing it over the internet (the deployed live tests pass, with CPU players), reconnecting after a drop, rematch in the same room.
 
 ### MP-005 — Quick chat and voice chat `built; voice untested in a browser`
 **Quick chat**, all online matches: four fixed phrases (`QUICK_CHAT`), `C` / pad Back then `1`–`4` / X Y A B; shots are off while the menu is open; the room passes on one phrase per player every 1.2 s; shown over the sender on both screens. **Voice**, private rooms only (the room relays `rtc` setup messages only when it was made with a code; `start.private` tells the clients): `src/net/voice.ts`, WebRTC peer-to-peer audio, host offers, Cloudflare's STUN server, mic off by default, `V` toggles it with echo cancellation, and both mics' states are shown. No TURN relay yet, so pairs behind strict networks get "voice couldn't connect" (Cloudflare Realtime TURN would fix that, at a cost per GB). Voice hasn't been run in a real browser yet.
 
 ### MP-004 — Keep it on the free plan `done`
-Durable Objects bill incoming WebSocket messages (20 per request) and awake time. Inputs now go in batches of 4 ticks (30 messages a second per player, presses sent at once), with the client's lead raised by a batch to absorb it: about 900 requests per 5-minute match, so roughly 110 matches a day on the free plan (it was about 27). The lobby uses WebSocket hibernation, so people sitting on the online screen cost no awake time; queue places live on each socket and the matches in progress in storage, rebuilt on wake. Rooms stay awake only while a match runs (about 38 GB-s each). Past the free plan, Workers Paid is US$5 a month.
+Durable Objects bill incoming WebSocket messages (20 per request) and awake time. Inputs now go in batches of 4 ticks (30 messages a second per player, presses sent at once), with the client's lead raised by a batch to absorb it: about 900 requests per 5-minute match, so roughly 110 matches a day on the free plan (it was about 27). On a King's court, someone standing still sends about 2-3 messages a second, and three minutes without a press gives up the place. A court stays awake while anyone is on it, so awake time is now worth watching: people can stay for hours where a match lasted minutes. Past the free plan, Workers Paid is US$5 a month.
 
 ### MP-003 — Netcode strategy spike `done`
 Chose server-authoritative with client prediction and rewind (see MP-002) over lockstep (input delay hurts a reaction game, and browsers' maths can differ) and full rollback of both players (more complex for little gain with a server in the middle).
@@ -389,3 +443,8 @@ Chose server-authoritative with client prediction and rewind (see MP-002) over l
 
 - **MOB-001** Touch controls for mobile `done` (see above)
 - **SET-001** Key rebinding UI `later`
+- Court lights on a coin meter, dimming as it runs low `later`
+- The next booking knocking on the door `later`
+- A club-night honours board by the bar `later`
+- Box leagues `later`
+- Choosing your own look `later`

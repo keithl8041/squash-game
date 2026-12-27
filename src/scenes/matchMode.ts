@@ -16,6 +16,8 @@ export interface ModeHost {
   readonly controllers: readonly [Controller, Controller];
   readonly effects: Effects;
   readonly audio: MatchAudio;
+  /** Your seat online (your place, in King of the Court); 0 otherwise. */
+  readonly you: number;
   /** An online match: the clock can't stop (no replays mid-match, no hitstop). */
   readonly online: boolean;
   /** Freeze the action briefly (a hard hit). */

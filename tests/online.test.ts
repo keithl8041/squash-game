@@ -52,7 +52,7 @@ class Client {
     if (m.t === 'start') {
       this.session = new OnlineSession(m, this.sendToServer, ['A', 'B'], ['#00f', '#f00']);
       const type = BALL_TYPES[m.config.ball];
-      this.cpu = new CpuControl(this.session.sim, m.you, type.cpu, mulberry32(m.you + 5));
+      this.cpu = new CpuControl(this.session.sim, m.you as 0 | 1, type.cpu, mulberry32(m.you + 5));
     } else this.session?.onMessage(m);
   }
   step(): void {

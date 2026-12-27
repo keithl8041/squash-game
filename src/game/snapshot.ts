@@ -1,3 +1,4 @@
+import type { KingState } from './king';
 import type { MatchSim } from './sim';
 
 /**
@@ -9,6 +10,8 @@ import type { MatchSim } from './sim';
 export interface SimSnapshot {
   ball: Record<string, unknown>;
   players: [Record<string, unknown>, Record<string, unknown>];
+  /** King of the Court: everyone waiting, by place. */
+  waiting?: [number, Record<string, unknown>][];
   referee: Record<string, unknown>;
   match: Record<string, unknown>;
   sim: Record<string, unknown>;
@@ -16,10 +19,13 @@ export interface SimSnapshot {
 }
 
 /** MatchSim's own changing fields (its parts are snapshotted separately). */
-const SIM_FIELDS = ['state', 'stateTimer', 'matchOver', 'lastStriker', 'toss', 'tossKind', 'pressure', 'thrownFrom', 'serveSide', 'serveLean', 'blockT', 'practice', 'warmth', 'queued', 'serveT', 'bounce', 'gather', 'between', 'rallyShots'] as const;
+const SIM_FIELDS = ['state', 'stateTimer', 'matchOver', 'lastStriker', 'toss', 'tossKind', 'pressure', 'thrownFrom', 'serveSide', 'serveLean', 'blockT', 'practice', 'warmth', 'queued', 'serveT', 'bounce', 'gather', 'between', 'rallyShots', 'king', 'serveWait', 'holds', 'waited'] as const;
 
 // Handedness is how each side draws its players, not match state.
-const PLAYER_SKIP = ['id', 'name', 'color', 'lefty'];
+const PLAYER_SKIP = ['id', 'name', 'color', 'lefty', 'who', 'racquet', 'manner'];
+
+/** All that matters of someone who's waiting (the rest is reset as they come on). */
+const WAITING_FIELDS = ['x', 'z', 'px', 'pz', 'vx', 'vz', 'facing', 'act', 'runPhase', 'timed', 'speedMul'] as const;
 
 const plain = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 
@@ -39,6 +45,7 @@ export function snapshot(sim: MatchSim): SimSnapshot {
     ball: fields(sim.ball),
     // Names and colours are each side's own ("YOU" / "OPPONENT"), not match state.
     players: [fields(sim.players[0], PLAYER_SKIP), fields(sim.players[1], PLAYER_SKIP)],
+    ...(sim.king ? { waiting: sim.king.queue.map((n): [number, Record<string, unknown>] => [n, plain(Object.fromEntries(WAITING_FIELDS.map((f) => [f, sim.bodies[n][f]])))]) } : {}),
     referee: fields(sim.referee),
     match: fields(sim.match),
     sim: plain(own),
@@ -50,6 +57,12 @@ export function snapshot(sim: MatchSim): SimSnapshot {
 export function restore(sim: MatchSim, snap: SimSnapshot): void {
   const copy = plain(snap);
   Object.assign(sim.ball, copy.ball);
+  // King of the Court: the right people in the seats first.
+  if (copy.sim.king) {
+    sim.king = copy.sim.king as KingState;
+    sim.takeSeats();
+    for (const [n, p] of copy.waiting ?? []) Object.assign(sim.bodies[n], p);
+  }
   Object.assign(sim.players[0], copy.players[0]);
   Object.assign(sim.players[1], copy.players[1]);
   Object.assign(sim.referee, copy.referee);

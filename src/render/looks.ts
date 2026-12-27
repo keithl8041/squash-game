@@ -73,11 +73,15 @@ const hatted = (l: Look): Look => ({ ...l, santa: true });
 const FESTIVE = hatted(PLAYERS[0]);
 const FESTIVE_MEMBERS = MEMBERS.map(hatted);
 
+/** Which member is playing the CPU's part this time. */
+export const memberAt = (id: number) => (visit * 2 + id) % MEMBERS.length;
+
 /** What this player looks like. Player 1 (and the first of the title screen's two CPUs) wears a Christmas hat all December. Online, both ends see the same two people whatever they're labelled. */
 export function lookFor(name: string, id: number, today = new Date()): Look {
   if (Object.hasOwn(CAST, name)) return CAST[name];
   const hat = id % 2 === 0 && today.getMonth() === 11;
-  if (name === 'CPU') return (hat ? FESTIVE_MEMBERS : MEMBERS)[(visit * 2 + id) % MEMBERS.length];
-  if (hat) return FESTIVE;
-  return PLAYERS[id % 2];
+  if (name === 'CPU') return (hat ? FESTIVE_MEMBERS : MEMBERS)[memberAt(id)];
+  // King of the Court has more than two people.
+  if (id > 1) return (hat ? FESTIVE_MEMBERS : MEMBERS)[id % MEMBERS.length];
+  return hat ? FESTIVE : PLAYERS[id];
 }

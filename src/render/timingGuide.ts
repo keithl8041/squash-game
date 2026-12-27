@@ -63,7 +63,7 @@ export function drawTimingGuide(ctx: CanvasRenderingContext2D, cam: Camera, ball
     const r = Math.max(9, 0.13 * c.scale);
     ellipse(ctx, c.x, c.y, r, r, undefined, ZONE_COLOR[now], 3);
     // Late, a hard shot is a boast whatever you hold.
-    const variation = p.depth === 'back' ? 'LOB' : p.depth === 'forward' && now !== 'late' ? 'KILL' : null;
+    const variation = p.charged() === 1 && now !== 'late' ? 'LET GO!' : p.depth === 'back' ? 'LOB' : p.depth === 'forward' && now !== 'late' ? 'KILL' : null;
     if (labels && variation) text(ctx, variation, c.x, c.y - r - 12, { size: 15, color: ZONE_COLOR[now], weight: '800', shadow: true });
   }
   ctx.restore();

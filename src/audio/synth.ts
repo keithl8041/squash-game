@@ -215,6 +215,13 @@ const GENERATORS: Record<SoundId, Gen> = {
     rub(out, sr, rng, 900 * jit(rng, 0.12), 0.16, 0.3, 0.03);
     return normalize(out, 0.6);
   },
+  power_ready: (sr) => chime(sr, [784, 1175], 0.05, 0.09),
+  power_hit: (sr, rng) => {
+    const out = buf(sr, 0.35);
+    tone(out, sr, { f0: 170 * jit(rng, 0.08), f1: 48, decay: 0.09, amp: 1 });
+    noise(out, sr, rng, { amp: 0.35, decay: 0.05, lp: 0.3, start: 0, attack: 0.002 });
+    return normalize(out, 0.8);
+  },
   dive_thud: (sr, rng) => {
     const out = buf(sr, 0.4);
     tone(out, sr, { f0: 90 * jit(rng, 0.1), f1: 45, decay: 0.07, amp: 1 });

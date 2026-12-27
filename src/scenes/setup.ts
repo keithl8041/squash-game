@@ -53,7 +53,7 @@ export class SetupScene implements Scene {
       } else if (row === 'drill') s.drill = (s.drill + dir + DRILLS.length) % DRILLS.length;
       else if (row === 'input1' || row === 'input2') {
         const p = row === 'input1' ? 0 : 1;
-        const d = nextDevice(s.devices, p, dir as 1 | -1, s.mode === '2p');
+        const d = nextDevice(s.devices, p, dir as 1 | -1, this.two);
         s.devices = p === 0 ? [d, s.devices[1]] : [s.devices[0], d];
         // A deliberate choice: stop following the last input used.
         s.devicesChosen = true;
@@ -83,6 +83,11 @@ export class SetupScene implements Scene {
     }
   }
 
+  /** Two people on this computer. */
+  private get two(): boolean {
+    return this.app.settings.mode === '2p';
+  }
+
   private rows(): readonly Row[] {
     const mode = this.app.settings.mode;
     if (mode === 'drills') return ['mode', 'drill', 'ball', 'input1'];
@@ -101,15 +106,16 @@ export class SetupScene implements Scene {
     text(ctx, s.mode === 'drills' ? 'DRILL SETUP' : 'MATCH SETUP', VIEW_W / 2, 60, { size: 40, weight: '900' });
 
     const rows = this.rows();
-    const rowY = rows.map((r) => ROW_Y[rows.indexOf(r)]);
+    const rowY = rows.map((_, i) => ROW_Y[i]);
+    const half = 36;
     for (let i = 0; i < rows.length; i++) {
       if (rows[i] === 'input1' || rows[i] === 'input2') continue;
       const sel = i === this.row;
-      roundRect(ctx, 240, rowY[i] - 36, 800, 72, 12, sel ? 'rgba(91,228,155,0.14)' : 'rgba(255,255,255,0.05)', sel ? '#5be49b' : undefined);
+      roundRect(ctx, 240, rowY[i] - half, 800, half * 2, 12, sel ? 'rgba(91,228,155,0.14)' : 'rgba(255,255,255,0.05)', sel ? '#5be49b' : undefined);
       // Tap the left part of a row for the one before, the right for the next.
       const change = (key: string) => () => ((this.row = i), inp.press(key));
-      inp.zone(240, rowY[i] - 36, 450, 72, change('ArrowLeft'));
-      inp.zone(690, rowY[i] - 36, 350, 72, change('ArrowRight'));
+      inp.zone(240, rowY[i] - half, 450, half * 2, change('ArrowLeft'));
+      inp.zone(690, rowY[i] - half, 350, half * 2, change('ArrowRight'));
     }
     text(ctx, 'MODE', 280, rowY[0], { size: 16, align: 'left', color: '#9aa4bf' });
     text(ctx, `◀  ${MODE_LABEL[s.mode]}  ▶`, 680, rowY[0], { size: 24 });
@@ -127,26 +133,33 @@ export class SetupScene implements Scene {
       text(ctx, `${ball.name} ball  ·  ${rung.blurb}`, 700, rowY[1] + 18, { size: 14, color: '#b8c0d6', weight: '500' });
     } else {
       const ball = BALL_TYPES[s.ballIndex];
-      text(ctx, 'BALL', 280, rowY[1], { size: 16, align: 'left', color: '#9aa4bf' });
-      drawBallBadge(ctx, ball, 520, rowY[1] - 6, 16);
-      text(ctx, `◀  ${ball.name.toUpperCase()}  ▶`, 700, rowY[1] - 10, { size: 24 });
-      text(ctx, ball.blurb, 700, rowY[1] + 18, { size: 14, color: '#b8c0d6', weight: '500' });
+      const y = rowY[rows.indexOf('ball')];
+      text(ctx, 'BALL', 280, y, { size: 16, align: 'left', color: '#9aa4bf' });
+      drawBallBadge(ctx, ball, 520, y - 6, 16);
+      text(ctx, `◀  ${ball.name.toUpperCase()}  ▶`, 700, y - 10, { size: 24 });
+      text(ctx, ball.blurb, 700, y + 16, { size: 14, color: '#b8c0d6', weight: '500' });
       for (let i = 0; i < BALL_TYPES.length; i++) {
         ctx.fillStyle = i <= s.ballIndex ? '#5be49b' : 'rgba(255,255,255,0.18)';
-        ctx.fillRect(950 + i * 18, rowY[1] - 4, 12, 8);
+        ctx.fillRect(950 + i * 18, y - 4, 12, 8);
       }
     }
 
     this.controlsCard(ctx, 240, 300, 0);
-    if (s.mode === '2p') {
+    if (this.two) {
       this.controlsCard(ctx, 650, 300, 1);
-    } else if (s.mode === 'ladder') {
-      this.ladderCard(ctx, 650, 300);
     } else if (s.mode === 'online') {
       roundRect(ctx, 650, 300, 390, 250, 12, 'rgba(255,255,255,0.05)');
-      text(ctx, 'ONLINE', 845, 350, { size: 28, color: PLAYER_COLORS[1] });
-      ['Create a room and send the code,', "or type a friend's code to join.", 'Whoever creates it picks the ball', 'and the match settings.'].forEach((line, i) =>
-        text(ctx, line, 845, 398 + i * 26, { size: 15, color: '#b8c0d6', weight: '500' }));
+      text(ctx, 'KING OF THE COURT', 845, 334, { size: 24, color: '#ffd23a' });
+      [
+        'Straight on court with whoever is about.',
+        'Winner stays on. Lose, and you wait your',
+        'turn in the back corner: bounce the ball',
+        'in there first and it is out.',
+        'Challenge anyone there to a proper match,',
+        'on the ball above. Friends? ESC for codes.',
+      ].forEach((line, i) => text(ctx, line, 845, 374 + i * 28, { size: 16, color: '#dfe4f2', weight: '500' }));
+    } else if (s.mode === 'ladder') {
+      this.ladderCard(ctx, 650, 300);
     } else {
       roundRect(ctx, 650, 300, 390, 250, 12, 'rgba(255,255,255,0.05)');
       text(ctx, 'CPU', 845, 380, { size: 28, color: PLAYER_COLORS[1] });
@@ -163,9 +176,10 @@ export class SetupScene implements Scene {
     text(ctx, timing ? 'Your timing picks the shot:  early = cross-court  ·  on time = straight  ·  late = boast  ·  forward + hard = kill  ·  back + soft = lob' : 'Hold a direction as you hit:  neutral = straight  ·  toward far side = cross-court  ·  forward + hard = kill  ·  back = boast / lob', VIEW_W / 2, 590, { size: 15, color: '#dfe4f2', weight: '500' });
     text(ctx, 'After every shot, get BACK TO THE T — being there when your opponent hits gives you a speed + reach boost.', VIEW_W / 2, 618, { size: 15, color: '#5be49b', weight: '600' });
     text(ctx, 'Serving:  tap to pick a serve and throw the ball up  ·  tap again when the needle is in the green  ·  soft = lob, hard = hard, back + either = corner', VIEW_W / 2, 646, { size: 14, color: '#dfe4f2', weight: '500' });
-    if (!timing) text(ctx, 'Disguise:  hold the shot key to delay the swing  ·  while holding, press the other key to switch shot late', VIEW_W / 2, 668, { size: 13, color: '#ffd23a', weight: '600' });
+    text(ctx, 'Power kill:  under a lob, hold hard until the ring fills, then let go as the ball arrives', VIEW_W / 2, timing ? 668 : 664, { size: 13, color: '#ffb02e', weight: '600' });
+    if (!timing) text(ctx, 'Disguise:  hold the shot key to delay the swing  ·  while holding, press the other key to switch shot late', VIEW_W / 2, 681, { size: 13, color: '#ffd23a', weight: '600' });
     if (this.app.input.touch) this.touchButtons(ctx);
-    else text(ctx, '↑↓ choose  ·  ←→ change  ·  ENTER start  ·  O settings  ·  ESC back', VIEW_W / 2, 690, { size: 14, color: '#9aa4bf', weight: '500' });
+    else text(ctx, '↑↓ choose  ·  ←→ change  ·  ENTER start  ·  O settings  ·  ESC back', VIEW_W / 2, timing ? 690 : 701, { size: 14, color: '#9aa4bf', weight: '500' });
   }
 
   private touchButtons(ctx: CanvasRenderingContext2D): void {
@@ -252,7 +266,7 @@ export class SetupScene implements Scene {
 
   private controlsCard(ctx: CanvasRenderingContext2D, x: number, y: number, player: 0 | 1): void {
     const s = this.app.settings;
-    const two = s.mode === '2p';
+    const { two } = this;
     const device = s.devices[player];
     const slot = two ? padSlots(s.devices)[player] : 0;
     const b = bindingsOf(device, slot);

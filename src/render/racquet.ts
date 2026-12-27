@@ -23,10 +23,14 @@ export const RACQUETS: readonly Racquet[] = [
 ];
 
 /** Everyone keeps the same racquet for life, and two players on court never share one. */
-export function racquetFor(name: string, id: number): Racquet {
+export function racquetFor(name: string, id: number, dealt?: number): Racquet {
+  return RACQUETS[(dealt ?? usual(name, id)) % RACQUETS.length];
+}
+
+function usual(name: string, id: number): number {
   let h = 0;
   for (const c of name) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  return RACQUETS[(h % (RACQUETS.length / 2)) * 2 + (id % 2)];
+  return (h % (RACQUETS.length / 2)) * 2 + (id % 2);
 }
 
 /**

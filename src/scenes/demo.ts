@@ -10,7 +10,7 @@ import { predictContact } from '../render/contact';
 import { drawBall, drawPlayer, drawShadows, hidesBall } from '../render/entityRenderer';
 import { Clubhouse } from '../render/clubhouse';
 import { drawWallTitle } from '../render/wallTitle';
-import { newOpponents } from '../render/looks';
+import { memberAt, newOpponents } from '../render/looks';
 import { CourtWear } from '../render/wear';
 import { PLAYER_COLORS } from './scene';
 
@@ -43,6 +43,7 @@ export class DemoMatch {
     this.count++;
     newOpponents();
     this.sim = new MatchSim(type, ['CPU', 'CPU'], PLAYER_COLORS, [type.cpu.aimError, type.cpu.aimError], rng);
+    this.sim.players.forEach((p, i) => (p.manner = memberAt(i)));
     this.cpus = [new CpuControl(this.sim, 0, type.cpu, rng), new CpuControl(this.sim, 1, type.cpu, rng)];
   }
 

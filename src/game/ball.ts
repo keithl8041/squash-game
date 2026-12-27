@@ -70,6 +70,8 @@ export class Ball {
   pz = 0;
   held = false;
   rolling = false;
+  /** Hit so hard it skids: its first bounce comes up with no more than this much of its speed. Set after `set`. */
+  skid: number | null = null;
 
   constructor(public phys: BallPhysics) {}
 
@@ -87,6 +89,7 @@ export class Ball {
     this.vy = vy;
     this.vz = vz;
     this.rolling = false;
+    this.skid = null;
   }
 
   speed(): number {
@@ -163,7 +166,8 @@ export class Ball {
       this.y = r;
       if (this.vy < -BOUNCE_MIN_SPEED) {
         emit('floor', false, -this.vy);
-        this.vy = -this.vy * this.phys.floorRestitution;
+        this.vy = -this.vy * Math.min(this.phys.floorRestitution, this.skid ?? 1);
+        this.skid = null;
         this.vx *= FLOOR_FRICTION;
         this.vz *= FLOOR_FRICTION;
       } else {

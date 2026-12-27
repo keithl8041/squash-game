@@ -1,4 +1,5 @@
-import { Lobby, type LobbyConn, type PlayingEntry } from '../src/net/lobby';
+import { COURT_REPORT_MS, Courts, type CourtEntry } from '../src/net/courts';
+import { KingRoom } from '../src/net/kingRoom';
 import { isRoomCode, type MatchConfig } from '../src/net/protocol';
 import { MatchRoom, type Conn } from '../src/net/room';
 
@@ -8,7 +9,7 @@ interface Env {
   ASSETS: Fetcher;
 }
 
-/** There's one quick-match lobby for everyone. */
+/** One place that knows how busy each King of the Court court is. */
 const lobbyOf = (env: Env) => env.LOBBY.get(env.LOBBY.idFromName('main'));
 
 /** Accepts a server-side WebSocket and wraps it as a connection that never throws on send. */
@@ -30,22 +31,20 @@ function accept(): { client: WebSocket; server: WebSocket; conn: Conn } {
 
 /**
  * The whole site: `/api/rooms/ABCD` (a WebSocket) goes to that room's
- * Durable Object, `/api/lobby` to the quick-match lobby; everything else is
- * the game's static files.
+ * Durable Object, and `/api/rooms/KING3` to that King of the Court court's;
+ * `/api/court` says which court to join. Everything else is the game's static
+ * files.
  */
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
-    const room = url.pathname.match(/^\/api\/rooms\/([A-Z]{4})$/);
+    const room = url.pathname.match(/^\/api\/rooms\/([A-Z]{4}|KING[1-9]\d{0,5})$/);
     if (room) {
-      if (!isRoomCode(room[1])) return new Response('Unknown room code', { status: 404 });
+      if (!isRoomCode(room[1]) && !/^KING\d+$/.test(room[1])) return new Response('Unknown room code', { status: 404 });
       if (request.headers.get('Upgrade') !== 'websocket') return new Response('Expected a WebSocket', { status: 426 });
       return env.ROOMS.get(env.ROOMS.idFromName(room[1])).fetch(request);
     }
-    if (url.pathname === '/api/lobby') {
-      if (request.headers.get('Upgrade') !== 'websocket') return new Response('Expected a WebSocket', { status: 426 });
-      return lobbyOf(env).fetch(request);
-    }
+    if (url.pathname === '/api/court') return lobbyOf(env).fetch(new Request(`https://lobby/assign${url.search}`));
     return env.ASSETS.fetch(request);
   },
 };
@@ -59,16 +58,16 @@ function hostSettings(q: URLSearchParams): Omit<MatchConfig, 'seed'> {
     const v = Math.floor(Number(q.get(k)));
     return Number.isFinite(v) && v >= lo && v <= hi ? v : d;
   };
-  return { ball: n('ball', 0, 3, 0), gamesToWin: n('games', 1, 3, 1) as 1 | 2 | 3, scoring: q.get('scoring') === 'english' ? 'english' : 'par' };
+  return { ball: n('ball', 0, 3, 0), gamesToWin: n('games', 1, 3, 1) as 1 | 2 | 3, scoring: q.get('scoring') === 'english' ? 'english' : q.get('scoring') === 'king' ? 'king' : 'par' };
 }
 
-/** One room code = one Durable Object, running at most one match at a time. */
+/** One room code = one Durable Object, running at most one match (or King of the Court court) at a time. */
 export class GameRoom {
-  private room: MatchRoom | null = null;
+  private room: MatchRoom | KingRoom | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
-  private code = '';
-  /** This room's match has been reported to the lobby as started (and not yet ended). */
-  private reported = false;
+  /** The public King of the Court court this is, if it is one, and when it last reported in (ms). */
+  private court: number | null = null;
+  private reportedAt = 0;
 
   constructor(
     _state: DurableObjectState,
@@ -78,15 +77,24 @@ export class GameRoom {
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
     const q = url.searchParams;
-    this.code = url.pathname.slice(-4);
-    const role = q.get('role') === 'host' ? 'host' : q.get('role') === 'auto' ? 'auto' : 'guest';
-    // A host (or the first of a quick-match pair) starts a fresh room when the last match is over, or there's none yet.
+    const court = url.pathname.match(/KING(\d+)$/);
+    this.court = court ? Number(court[1]) : null;
+    const role = court ? 'auto' : q.get('role') === 'host' ? 'host' : q.get('role') === 'auto' ? 'auto' : 'guest';
+    const settings = role === 'guest' ? undefined : hostSettings(q);
+    // A host (or the first of a pair) starts a fresh room when the last match is over, or there's none yet.
     const fresh = !this.room || this.room.over;
-    if (role !== 'guest' && fresh) this.room = new MatchRoom(() => Date.now());
+    if (role !== 'guest' && fresh) {
+      this.room = court || settings!.scoring === 'king'
+        ? new KingRoom(() => Date.now(), undefined, court ? 0 : settings!.ball, (n) => this.report(n))
+        : new MatchRoom(() => Date.now());
+    }
     const room = this.room && !this.room.over ? this.room : new MatchRoom(() => Date.now());
 
     const { client, server, conn } = accept();
-    if (!room.join(conn, role, role === 'guest' ? undefined : hostSettings(q))) {
+    // Hosting on a code whose King of the Court is already going: that code is taken.
+    const taken = room instanceof KingRoom && role === 'host' && !fresh;
+    if (taken) conn.send(JSON.stringify({ t: 'error', reason: 'taken' }));
+    if (taken || !(room instanceof KingRoom ? room.join(conn) : room.join(conn, role, settings))) {
       server.close(1000, 'refused');
       return new Response(null, { status: 101, webSocket: client });
     }
@@ -97,132 +105,61 @@ export class GameRoom {
     };
     server.addEventListener('close', gone);
     server.addEventListener('error', gone);
-    if (room.started && !this.reported) {
-      this.reported = true;
-      this.report({ code: this.code, event: 'start', ball: room.ball ?? 0 });
-    }
     if (room.started && !this.timer) {
       this.timer = setInterval(() => {
         room.tick();
+        if (this.court !== null && Date.now() - this.reportedAt > COURT_REPORT_MS && room instanceof KingRoom) this.report(room.people);
         this.stopIfOver(room);
       }, TICK_MS);
     }
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  private stopIfOver(room: MatchRoom): void {
-    if (!room.over) return;
+  private stopIfOver(room: MatchRoom | KingRoom): void {
+    // (A straggler from the last match mustn't stop the clock on this one.)
+    if (!room.over || room !== this.room) return;
     if (this.timer) {
       clearInterval(this.timer);
       this.timer = null;
     }
-    if (this.reported) {
-      this.reported = false;
-      this.report({ code: this.code, event: 'end' });
-    }
   }
 
-  /** Tell the lobby a match started or ended, for its "playing" counts. Best effort. */
-  private report(body: { code: string; event: 'start' | 'end'; ball?: number }): void {
+  /** Tell the allocator how many are on this court. Best effort. */
+  private report(people: number): void {
+    if (this.court === null) return;
+    this.reportedAt = Date.now();
     lobbyOf(this.env)
-      .fetch(new Request('https://lobby/report', { method: 'POST', body: JSON.stringify(body) }))
+      .fetch(new Request('https://lobby/report', { method: 'POST', body: JSON.stringify({ court: this.court, people }) }))
       .catch(() => {});
   }
 }
 
-/** What each lobby socket remembers while the lobby sleeps: the ball it's queued for, and since when. */
-interface LobbyAttachment {
-  ball: number | null;
-  at: number;
-}
-
 /**
- * The quick-match lobby (one for everyone): queues per ball and live counts.
- * It uses WebSocket hibernation, so people sitting on the online screen cost
- * nothing between messages. Asleep, it forgets everything in memory, so each
- * socket carries its queue place and the matches in progress are in storage;
- * `wake()` rebuilds the Lobby from them.
+ * Sends newcomers to a King of the Court court (one of these for everyone, but
+ * it only hears of comings and goings). What it knows is in storage, so it can
+ * sleep in between.
  */
 export class GameLobby {
-  private lobby: Lobby | null = null;
-  private conns = new Map<WebSocket, LobbyConn>();
-  private sockets = new Map<LobbyConn, WebSocket>();
+  private courts: Courts | null = null;
 
   constructor(
     private state: DurableObjectState,
     _env: Env,
   ) {}
 
-  private connOf(ws: WebSocket): LobbyConn {
-    let c = this.conns.get(ws);
-    if (!c) {
-      c = {
-        send: (data) => {
-          try {
-            ws.send(data);
-          } catch {
-            // Socket already closed.
-          }
-        },
-      };
-      this.conns.set(ws, c);
-      this.sockets.set(c, ws);
-    }
-    return c;
-  }
-
-  private async wake(): Promise<Lobby> {
-    if (this.lobby) return this.lobby;
-    const lobby = new Lobby(Date.now, undefined, {
-      queued: (conn, ball) => this.sockets.get(conn)?.serializeAttachment({ ball, at: Date.now() } satisfies LobbyAttachment),
-      playing: (entries) => void this.state.storage.put('playing', entries),
-    });
-    const playing = (await this.state.storage.get<[string, PlayingEntry][]>('playing')) ?? [];
-    const conns = this.state
-      .getWebSockets()
-      .map((ws) => ({ ws, a: (ws.deserializeAttachment() as LobbyAttachment | null) ?? { ball: null, at: 0 } }))
-      .sort((x, y) => x.a.at - y.a.at)
-      .map(({ ws, a }) => ({ conn: this.connOf(ws), ball: a.ball }));
-    lobby.restore(playing, conns);
-    this.lobby = lobby;
-    return lobby;
-  }
-
   async fetch(request: Request): Promise<Response> {
-    const lobby = await this.wake();
+    const saved = this.courts ? null : await this.state.storage.get<[number, CourtEntry][]>('courts');
+    const courts = (this.courts ??= new Courts(Date.now, new Map(saved ?? [])));
     const url = new URL(request.url);
-    if (url.pathname === '/report' && request.method === 'POST') {
-      try {
-        const r = (await request.json()) as { code: string; event: 'start' | 'end'; ball?: number };
-        if (r.event === 'start') lobby.roomStarted(r.code, r.ball ?? 0);
-        else lobby.roomEnded(r.code);
-      } catch {
-        return new Response('bad report', { status: 400 });
-      }
+    if (url.pathname === '/report') {
+      const { court, people } = (await request.json()) as { court: number; people: number };
+      courts.report(court, people);
+      await this.state.storage.put('courts', courts.entries);
       return new Response(null, { status: 204 });
     }
-    const pair = new WebSocketPair();
-    const [client, server] = [pair[0], pair[1]];
-    this.state.acceptWebSocket(server);
-    server.serializeAttachment({ ball: null, at: Date.now() } satisfies LobbyAttachment);
-    lobby.connect(this.connOf(server));
-    return new Response(null, { status: 101, webSocket: client });
-  }
-
-  async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
-    const lobby = await this.wake();
-    lobby.message(this.connOf(ws), typeof message === 'string' ? message : '');
-  }
-
-  async webSocketClose(ws: WebSocket): Promise<void> {
-    const lobby = await this.wake();
-    const conn = this.connOf(ws);
-    lobby.leave(conn);
-    this.conns.delete(ws);
-    this.sockets.delete(conn);
-  }
-
-  async webSocketError(ws: WebSocket): Promise<void> {
-    await this.webSocketClose(ws);
+    const not = Number(url.searchParams.get('not'));
+    const court = courts.assign(Number.isInteger(not) && not > 0 ? not : null);
+    await this.state.storage.put('courts', courts.entries);
+    return Response.json({ court });
   }
 }

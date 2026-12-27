@@ -17,7 +17,7 @@ import { drawBanner, drawHud, type Banner } from '../render/hud';
 import { saveWin } from '../game/ladder';
 import { GameOverScene } from './gameOver';
 import type { MatchMode, ModeHost } from './matchMode';
-import { CONFIRM_KEYS } from './scene';
+import { CONFIRM_KEYS, type Scene } from './scene';
 
 /** Middle of the call banner ("NOT UP"), px from the top. */
 const BANNER_Y = 74;
@@ -26,6 +26,7 @@ const SERVED_SHOWN = 2.6;
 const OUT_OF_BOX = 'Get back in the box, or it\'s a foot fault!';
 const HITSTOP = 0.045;
 const HITSTOP_MIN_SPEED = 13;
+const POWER_HITSTOP = 0.09;
 /** Point replay: the last this-many seconds, at this speed. */
 const REPLAY_SECONDS = 4;
 const REPLAY_SPEED = 0.45;
@@ -43,6 +44,7 @@ const CALL_TEXT: Record<RallyResult['call'], string> = {
   'NOT UP': 'NOT UP',
   FAULT: 'FAULT',
   'FOOT FAULT': 'FOOT FAULT',
+  'TOO SLOW': 'TOO SLOW',
   NICK: 'NICK!',
   LET: 'LET',
   STROKE: 'STROKE',
@@ -53,20 +55,20 @@ const CALL_TEXT: Record<RallyResult['call'], string> = {
 export class VersusMode implements MatchMode {
   readonly courtTop = 24;
   readonly hideHeldBall = false;
-  private banner: Banner | null = null;
+  protected banner: Banner | null = null;
   /** The serve a player here just hit: how it was timed and where it landed, shown for a moment. */
   private served: { kind: ServeKind; t: number; miss: number; right: boolean; assist: number; age: number; landed: { x: number; z: number } | null } | null = null;
-  private stats = new MatchStats();
+  protected stats = new MatchStats();
   private recorder = new RallyRecorder();
   private stepEvents: SimEvent[] = [];
   /** The point's replay has been watched (once per point). */
-  private replayed = false;
+  protected replayed = false;
   private bestShown = false;
   /** A nick just happened: replay it once its frame is recorded. */
   private ladderUnlocked = false;
   private nickReplay = false;
 
-  constructor(private host: ModeHost) {}
+  constructor(protected host: ModeHost) {}
 
   get guides(): GuideLevel {
     return this.host.sim.ballType.guides;
@@ -117,13 +119,16 @@ export class VersusMode implements MatchMode {
             // To the court side of the server, clear of their own labels.
             effects.float(ev.x + (p.x > COURT.width / 2 ? -0.9 : 0.9), ev.y + 0.2, ev.z, v ? v.title : SHOT_LABEL[ev.kind], v ? v.color : p.color, 18, 0.9);
           }
+        } else if (ev.power) {
+          effects.float(ev.x, ev.y + 0.6, ev.z, ev.volley ? 'POWER SMASH!' : 'POWER KILL!', '#ffb02e', 28, 1.1);
+          effects.shake(7);
         } else {
           const label = ev.volley ? `VOLLEY ${SHOT_LABEL[ev.kind]}` : SHOT_LABEL[ev.kind];
           // Timing control: say when it was met, so the link to the shot is plain.
           const timed = this.guides >= 1 && ev.zone && ev.zone !== 'on' ? `${ev.zone.toUpperCase()}: ${label}` : label;
           effects.float(ev.x, ev.y + 0.5, ev.z, ev.zone ? timed : ev.quality >= 0.95 ? label : `${label}…`, p.color, 18, 0.8);
         }
-        if (ev.speed > HITSTOP_MIN_SPEED) this.host.hitstop(HITSTOP);
+        if (ev.speed > HITSTOP_MIN_SPEED) this.host.hitstop(ev.power ? POWER_HITSTOP : HITSTOP);
         break;
       }
       case 'ball':
@@ -141,19 +146,7 @@ export class VersusMode implements MatchMode {
         const call = CALL_TEXT[ev.result.call];
         this.banner = {
           title: call,
-          sub: ev.result.replay
-            ? 'Play the point again'
-            : ev.outcome.matchWon
-              ? `${winner.name} wins the match!`
-              : ev.outcome.handOut
-                ? `Hand out: ${winner.name} to serve`
-                : ev.outcome.gameWon
-                  ? `Game to ${winner.name}  ·  ${sim.match.games[0]}-${sim.match.games[1]}`
-              : ev.result.call === 'STROKE'
-                ? `Point to ${winner.name}: clear the ball!`
-                : ev.result.call === 'NICK'
-                  ? `Point to ${winner.name}: unreturnable!`
-                  : `Point to ${winner.name}`,
+          sub: ev.result.replay ? 'Play the point again' : this.pointLine(ev, winner),
           color: ev.result.replay ? '#ffffff' : winner.color,
           age: 0,
         };
@@ -167,6 +160,28 @@ export class VersusMode implements MatchMode {
         this.replayed = false;
         break;
     }
+  }
+
+  /** What the point meant, under the call. */
+  protected pointLine(ev: Extract<SimEvent, { type: 'rallyEnd' }>, winner: Player): string {
+    const { match } = this.host.sim;
+    if (ev.outcome.matchWon) return `${winner.name} wins the match!`;
+    if (ev.outcome.handOut) return `Hand out: ${winner.name} to serve`;
+    if (ev.outcome.gameWon) return `Game to ${winner.name}  ·  ${match.games[0]}-${match.games[1]}`;
+    if (ev.result.call === 'STROKE') return `Point to ${winner.name}: clear the ball!`;
+    if (ev.result.call === 'NICK') return `Point to ${winner.name}: unreturnable!`;
+    return `Point to ${winner.name}`;
+  }
+
+  /** The screen after the match. */
+  protected results(): Scene {
+    const { app, sim } = this.host;
+    return new GameOverScene(app, sim.players, sim.match, sim.ballType, this.stats, this.ladderUnlocked);
+  }
+
+  protected drawScores(ctx: CanvasRenderingContext2D): void {
+    const { sim } = this.host;
+    drawHud(ctx, sim.players, sim.match, sim.ballType, sim.warmth);
   }
 
   afterStep(): void {
@@ -183,7 +198,7 @@ export class VersusMode implements MatchMode {
       }
     }
     if (sim.matchOver && sim.stateTimer <= 0) {
-      const toResults = () => app.go(new GameOverScene(app, sim.players, sim.match, sim.ballType, this.stats, this.ladderUnlocked));
+      const toResults = () => app.go(this.results());
       this.recorder.finish();
       const best = this.recorder.best;
       if (!this.bestShown && best && best.shots >= BEST_RALLY_MIN_SHOTS) {
@@ -214,7 +229,7 @@ export class VersusMode implements MatchMode {
 
   drawHud(ctx: CanvasRenderingContext2D, time: number): void {
     const { sim } = this.host;
-    drawHud(ctx, sim.players, sim.match, sim.ballType, sim.warmth);
+    this.drawScores(ctx);
     if (sim.state === 'serve' && this.guides > 0) this.drawServePrompt(ctx, time);
     const s = this.served;
     if (s) drawServeMeter(ctx, this.host.cam, s.right, s.kind, s.t, s.assist, { miss: s.miss }, Math.min(1, (SERVED_SHOWN - s.age) / 0.3));
