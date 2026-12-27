@@ -19,7 +19,7 @@ import { PLAYER, type Player } from '../game/player';
 import { MatchSim, type SimEvent } from '../game/sim';
 import type { OnlineSession } from '../net/session';
 import type { RoomConnection } from '../net/socket';
-import { drawBackGlass, drawBackdrop, drawCourt } from '../render/courtRenderer';
+import { drawBackGlass, drawBackdrop, drawCourt, drawGloom } from '../render/courtRenderer';
 import { Clubhouse } from '../render/clubhouse';
 import { drawReplayR } from '../render/replayR';
 import { drawWipe } from '../render/wipe';
@@ -43,6 +43,7 @@ import { VoiceChat } from '../net/voice';
 import { ONLINE_ERRORS, OnlineScene } from './online';
 import { SetupScene } from './setup';
 import { WarmUpMode } from './warmUpMode';
+import { CourtLights } from './courtLights';
 import { TutorialMode } from './tutorialMode';
 import { REPLAY_KEYS, VersusMode } from './versusMode';
 
@@ -207,6 +208,8 @@ export class MatchScene implements Scene, ModeHost {
   private wear = new CourtWear(this.cam);
   /** The last shot was a power kill. */
   private hot = false;
+  /** The coin meter, in matches here. */
+  private lights: CourtLights | null = null;
   /** Players whose current dive has already left its sweat. */
   private sweated = new Set<Player>();
   private paused = false;
@@ -240,6 +243,7 @@ export class MatchScene implements Scene, ModeHost {
       this.seatKing();
     }
     this.audio = new MatchAudio(app.sound, sim.ballType, app.options.marker !== 'off');
+    if (versus && app.options.lights === 'meter') this.lights = new CourtLights(app, sim, this.effects);
     if (versus && rematch) sim.warmUp();
     const warmUp = versus && !rematch && app.options.warmUp;
     if (warmUp) this.easyHitters(rng);
@@ -400,8 +404,10 @@ export class MatchScene implements Scene, ModeHost {
         const p = sim.players[ev.player];
         this.effects.float(p.x, 2.2, p.z, ev.early ? 'TOO EARLY' : 'TOO LATE', '#ff8a7a', 20, 0.9);
       }
+      this.lights?.onEvent(ev);
       this.mode.onEvent(ev);
     }
+    this.lights?.update(dt);
     this.audio.afterStep(dt, sim.players);
     this.mode.afterStep(dt);
 
@@ -562,11 +568,19 @@ export class MatchScene implements Scene, ModeHost {
     drawShadows(ctx, this.cam, [...shown, ...waiting], ballShown ? ball : null, alpha);
     drawTrail(ctx, this.cam, this.trail, this.hot);
     this.drawBodies(ctx, ballShown ? ball : null, shown, alpha, true, waiting);
+    const dark = this.lights?.meter.dark ?? 0;
+    if (dark > 0) {
+      drawGloom(ctx, this.cam, dark);
+      // The ball still catches what light there is.
+      if (ballShown && !ball.held) drawBall(ctx, this.cam, ball, this.sim.ballType, alpha, true);
+    }
     drawBackGlass(ctx, this.cam);
     this.effects.drawTexts(ctx, this.cam);
     ctx.restore();
 
     mode.drawHud(ctx, this.time);
+    // (Warming up on a phone, the skip button's there.)
+    if (!(this.app.input.touch && mode instanceof WarmUpMode)) this.lights?.drawHud(ctx);
     if (this.link) this.drawOnline(ctx);
     this.desk?.draw(ctx);
     if (this.app.input.touch && !this.paused && this.canPause) this.drawPauseButton(ctx);

@@ -17,9 +17,11 @@ export interface Options {
   warmUp: boolean;
   /** Who you hear: the referee's calls and the marker's score, just the calls, or neither. */
   marker: 'score' | 'calls' | 'off';
+  /** The court lights: on a coin meter, or just on. */
+  lights: 'meter' | 'on';
 }
 
-export const DEFAULT_OPTIONS: Readonly<Options> = { volume: 8, landing: 'auto', assist: 'auto', shotControl: 'timing', gamesToWin: 1, scoring: 'par', warmUp: true, marker: 'score' };
+export const DEFAULT_OPTIONS: Readonly<Options> = { volume: 8, landing: 'auto', assist: 'auto', shotControl: 'timing', gamesToWin: 1, scoring: 'par', warmUp: true, marker: 'score', lights: 'meter' };
 
 export interface OptionRow<K extends keyof Options = keyof Options> {
   key: K;
@@ -97,6 +99,15 @@ export const OPTION_ROWS: readonly OptionRow[] = [
       { value: 'off', label: 'Off' },
     ],
     help: 'The voice at the back of the court. Calls and score: "Not up. Hand out, three-four." Off: just the sound of the squash.',
+  },
+  {
+    key: 'lights',
+    label: 'Court lights',
+    values: [
+      { value: 'meter', label: 'Coin meter' },
+      { value: 'on', label: 'Always on' },
+    ],
+    help: 'Coin meter: they dim when the time runs out, and whoever loses that rally pays to bring them back. L puts a coin in early. Not online.',
   },
 ];
 

@@ -222,6 +222,23 @@ const GENERATORS: Record<SoundId, Gen> = {
     noise(out, sr, rng, { amp: 0.35, decay: 0.05, lp: 0.3, start: 0, attack: 0.002 });
     return normalize(out, 0.8);
   },
+  coin: (sr, rng) => {
+    // Two clinks on the way down, then the dial.
+    const out = buf(sr, 0.8);
+    for (const [at, f, amp] of [[0, 3100, 0.6], [0.09, 2650, 0.45]]) {
+      tone(out, sr, { f0: f * jit(rng, 0.03), decay: 0.07, amp, start: at, attack: 0.001 });
+      tone(out, sr, { f0: f * 1.52, decay: 0.04, amp: amp * 0.5, start: at, attack: 0.001 });
+    }
+    for (const at of [0.34, 0.4, 0.46]) noise(out, sr, rng, { amp: 0.3, decay: 0.008, lp: 0.6, hp: 0.1, start: at });
+    tone(out, sr, { f0: 190, f1: 110, decay: 0.04, amp: 0.7, start: 0.54 });
+    return normalize(out, 0.6);
+  },
+  lights_clunk: (sr, rng) => {
+    const out = buf(sr, 0.5);
+    tone(out, sr, { f0: 120 * jit(rng, 0.05), f1: 62, decay: 0.07, amp: 1 });
+    noise(out, sr, rng, { amp: 0.5, decay: 0.015, lp: 0.35 });
+    return normalize(out, 0.7);
+  },
   dive_thud: (sr, rng) => {
     const out = buf(sr, 0.4);
     tone(out, sr, { f0: 90 * jit(rng, 0.1), f1: 45, decay: 0.07, amp: 1 });

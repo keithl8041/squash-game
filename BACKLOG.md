@@ -272,6 +272,19 @@ The way in to online play: an endless game to wait in, on three quarters of a co
 **Changed from the plan:** they rest by the back wall, not at a door, as the King redesign dropped the door.
 **Playtest:** is the browser's voice good enough, or is it worth recording a real one? A recording would need every score.
 
+### LGT-001 — Court lights on a coin meter `built, needs a playtest`
+**Requirements**
+- For 1 player, ladder and 2 player matches, the warm-up included. Not drills, the tutorial, King or online.
+- Two minutes left on it by the last booking; a coin buys four, and it holds eight at most.
+- They fade over the last 20 s, then go out with a clunk. It's gloomy but playable: the ball keeps its outline, the club outside stays lit.
+- Fades only, never flashes, so it's safe for people sensitive to flicker.
+- A rally is always played out. Then its loser pays, by themselves: nobody has to press anything. `L` (or a tap on the meter) puts a coin in early.
+- It stops with the match, and while paused or in a replay. Looks and sounds only: the rally is the same with it on or off.
+- A **Court lights** setting: coin meter (default) or always on.
+
+**Built:** `src/game/lightMeter.ts`, `src/scenes/courtLights.ts`, `drawGloom`; sounds `coin` and `lights_clunk` (placeholders, in `SOUND_BRIEF.md`). Tests: `tests/lights.test.ts`.
+**Playtest:** fun or annoying? Is it dark enough, or too dark on a phone outdoors?
+
 ### TRN-001 — Coaching drills `done`
 A fourth setup mode with three drills (`src/game/drills.ts`): Length & Recover, Drop & Recover and Ghosting. Drills run on a `MatchSim` in practice mode, where player 2 is an unseen feeder and `feed()` plays any shot spec. The ball drills score the shot (bounce zone) and the recovery (on the T within 2 s); ghosting is timed. Floor guides show the target zone or spot. Bests are saved in `localStorage`.
 
@@ -471,7 +484,6 @@ Chose server-authoritative with client prediction and rewind (see MP-002) over l
 
 - **MOB-001** Touch controls for mobile `done` (see above)
 - **SET-001** Key rebinding UI `later`
-- Court lights on a coin meter, dimming as it runs low `later`
 - The next booking knocking on the door `later`
 - A club-night honours board by the bar `later`
 - Box leagues `later`

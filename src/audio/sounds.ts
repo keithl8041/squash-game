@@ -13,6 +13,9 @@ export const SOUNDS = {
   racket_whiff: { group: 'Racket', what: 'Swing and miss: a racket swish through air, no ball.', takes: 4 },
   power_ready: { group: 'Racket', what: 'Power kill fully charged: a quick rising shimmer.', takes: 1 },
   power_hit: { group: 'Racket', what: 'Power kill: a deep thump under the racket crack.', takes: 3 },
+  // The club
+  coin: { group: 'Club', what: 'A coin dropping into the light meter, and the dial being turned.', takes: 2 },
+  lights_clunk: { group: 'Club', what: 'The lights going off: the relay in the meter, a heavy clunk.', takes: 2 },
   // Ball on the court
   wall_front: { group: 'Ball', what: 'Ball into the front wall: hollow "thock" with court echo.', takes: 8 },
   wall_side: { group: 'Ball', what: 'Ball off a side wall, glancing.', takes: 6 },

@@ -72,6 +72,14 @@ export function drawCourt(ctx: CanvasRenderingContext2D, cam: Camera, o: CourtOp
   drawTZone(ctx, cam, o);
 }
 
+/** The court lights are down: everything inside the walls goes dark (0..1), and the club outside stays lit. */
+export function drawGloom(ctx: CanvasRenderingContext2D, cam: Camera, dark: number): void {
+  if (dark <= 0) return;
+  const { width: W, length: L, wallHeight: H, backOut } = COURT;
+  const top = backOut + 0.35;
+  poly(ctx, [cam.project(0, H, 0), cam.project(W, H, 0), cam.project(W, top, L), cam.project(W, 0, L), cam.project(0, 0, L), cam.project(0, top, L)], `rgba(9,12,30,${dark.toFixed(3)})`);
+}
+
 /** From the camera, is this point in front of a glass side wall (rather than the white front wall or the floor)? */
 export function overGlass(cam: Camera, x: number, y: number, z: number): boolean {
   const c = cam.pos;

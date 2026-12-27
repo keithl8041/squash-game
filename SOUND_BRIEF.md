@@ -25,6 +25,12 @@ The master list lives in `src/audio/sounds.ts`. A test checks that this brief co
 | `power_hit` | Power kill: a deep thump under the racket crack. | 3 |
 | `racket_whiff` | Swing and miss: racket swishing through air, no ball. | 4 |
 
+### The club
+| id | What to record | Takes |
+|---|---|---|
+| `coin` | A coin dropping into the light meter, then the dial being turned. | 2 |
+| `lights_clunk` | The lights going off: the heavy clunk of the relay in the meter. | 2 |
+
 ### Ball on the court
 | id | What to record | Takes |
 |---|---|---|
