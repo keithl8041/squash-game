@@ -308,9 +308,21 @@ The way in to online play: an endless game to wait in, on three quarters of a co
 - 1 player, ladder, challenges, online singles and King count. 2 players at one keyboard, drills and the tutorial don't, nor does a computer playing for you.
 - Saved in the browser only. Nothing's sent anywhere.
 
-**The figures:** in 48 even games between computer players, the longest rally beat 14 shots in 8, and a player hit more than 10 winners in about 1 in 5.
+**The figures:** in 48 even games between computer players, the longest rally beat 14 shots in 7, and a player hit more than 10 winners about 1 time in 6.
 **Built:** `src/game/honours.ts`, `src/scenes/honours.ts`, `paintHonours` in the clubhouse. Tests: `tests/honours.test.ts`.
 **Later:** a board everyone online shares would need accounts or names, and someone to look after it.
+
+### BAR-002 — A pool table in the bar `todo`
+Asked for by Keith: less pub-table drinking, more pool. Feasible: the bar's people already walk, stand, drink and put glasses down, all drawn in code.
+**Requirements**
+- A pool table in place of one of the two drinking tables (the nearer one has the most room), with green cloth, pockets, a lamp over it and a cue rack on the wall.
+- One or two members playing: walk round to the cue ball, chalk up, bend down to it, shoot, and stand back to watch.
+- A drink on the go: a pint on the edge of the table or a ledge, picked up for a sip between shots. They still go to the bar for another.
+- The balls roll, knock into each other and drop into pockets; the table's racked again when it's cleared. Simple 2D physics or worked-out shots, whichever looks right at this size.
+- They look up when a point's won, like everyone else, but not halfway through a shot.
+- Looks only: nothing changes in the squash, and it has to stay cheap to draw. Quiet clicks at most, never over the ball on court.
+
+**To check first:** a 7-foot table would be about 170 to 210 pixels long on screen, with balls 4 or 5 pixels across: small, but readable. It takes more floor than a drinking table, so it may need the space of both. Try a still picture before building the movement. Bending over a cue needs a new pose, and the dog's bed and the paths to the bar have to stay clear.
 
 ### TRN-001 — Coaching drills `done`
 A fourth setup mode with three drills (`src/game/drills.ts`): Length & Recover, Drop & Recover and Ghosting. Drills run on a `MatchSim` in practice mode, where player 2 is an unseen feeder and `feed()` plays any shot spec. The ball drills score the shot (bounce zone) and the recovery (on the T within 2 s); ghosting is timed. Floor guides show the target zone or spot. Bests are saved in `localStorage`.
