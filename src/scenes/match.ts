@@ -239,7 +239,7 @@ export class MatchScene implements Scene, ModeHost {
       this.desk = new ChallengeDesk(app, link.session, (m) => link.onMatch?.(m));
       this.seatKing();
     }
-    this.audio = new MatchAudio(app.sound, sim.ballType);
+    this.audio = new MatchAudio(app.sound, sim.ballType, app.options.marker !== 'off');
     if (versus && rematch) sim.warmUp();
     const warmUp = versus && !rematch && app.options.warmUp;
     if (warmUp) this.easyHitters(rng);

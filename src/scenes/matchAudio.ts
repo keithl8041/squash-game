@@ -67,6 +67,8 @@ export class MatchAudio {
   constructor(
     private sound: SoundEngine,
     ballType: BallType,
+    /** The referee's voice. */
+    private calls = true,
   ) {
     this.dead = clamp((0.62 - ballType.floorRestitution) / 0.29, 0, 1);
     this.watch = [0, 1].map(() => ({ vx: 0, vz: 0, phase: null, burstT: -1, diveT: -1, squeakCd: 0, charged: false }));
@@ -119,7 +121,8 @@ export class MatchAudio {
         break;
       }
       case 'rallyEnd': {
-        this.sound.play(CALL[ev.result.call], { vol: 0.9, wet: 0.3 });
+        // (A nick gets applause, not a call.)
+        if (this.calls || ev.result.call === 'NICK') this.sound.play(CALL[ev.result.call], { vol: 0.9, wet: 0.3 });
         if (ev.outcome.matchWon) this.sound.play('match_won', { vol: 0.8, wet: 0.2 });
         else if (!ev.result.replay) this.sound.play('point_won', { vol: 0.5, wet: 0.2 });
         if (this.rallyShots >= APPLAUSE_SHOTS || ev.outcome.matchWon) this.sound.play('applause', { vol: 0.55, wet: 0.4 });

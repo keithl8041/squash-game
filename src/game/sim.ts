@@ -1,5 +1,5 @@
 import type { SeededRng } from '../engine/math';
-import { GIVE_UP, KNOCK_TIME, allReady, busyFor, handOf, handleBall, newBetween, shaken, steerBetween, type Between, type Handling, type Spot, type V3 } from './between';
+import { BREAK_TIME, endRest, GIVE_UP, KNOCK_TIME, allReady, busyFor, handOf, handleBall, newBetween, shaken, steerBetween, type Between, type Handling, type Spot, type V3 } from './between';
 import { Ball, physicsFor, type BallEvent } from './ball';
 import type { BallType } from './ballTypes';
 import { NO_INTENT, type PlayerIntent } from './controls';
@@ -324,6 +324,16 @@ export class MatchSim {
     return this.state === 'point' && this.between ? this.between.t : 0;
   }
 
+  /** The break between games: seconds left (0 = not in one). */
+  get breakLeft(): number {
+    return this.state === 'point' && this.between ? Math.max(0, this.between.rest - this.between.t) : 0;
+  }
+
+  /** Cut the break short. */
+  endBreak(): void {
+    if (this.state === 'point' && this.between) endRest(this.between, this.players);
+  }
+
   /** Practice with a partner: they have the ball and everyone's in place, so they can start another. */
   get partnerReady(): boolean {
     return this.partner && this.state === 'point' && this.between !== null && this.between.ready;
@@ -446,7 +456,7 @@ export class MatchSim {
         // Don't cut off the handshake, or the knock after it.
         if (!shaken(b) && b.t < GIVE_UP + 1) this.stateTimer = Math.max(this.stateTimer, KNOCK_TIME);
       } else if (b && !this.practice) {
-        if (b.ready || b.t > GIVE_UP) {
+        if (b.ready || b.t > b.rest + GIVE_UP) {
           if (this.king) this.substitute(out);
           if (b.ready) this.beginServe([this.ball.x, this.ball.y, this.ball.z]);
           else this.setupServe();
@@ -869,7 +879,7 @@ export class MatchSim {
     this.state = 'point';
     this.blockT = 0;
     this.stateTimer = this.matchOver ? MATCH_PAUSE : POINT_PAUSE;
-    this.between = this.practice && !this.partner ? null : newBetween(this.practice ? 1 : this.match.server);
+    this.between = this.practice && !this.partner ? null : newBetween(this.practice ? 1 : this.match.server, outcome.gameWon && !outcome.matchWon ? BREAK_TIME : 0);
     if (this.king && this.between && !result.replay) this.between.holder = result.winner;
     for (const p of this.players) {
       p.recovering = false;

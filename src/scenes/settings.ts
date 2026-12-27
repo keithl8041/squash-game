@@ -1,14 +1,16 @@
 import { button } from '../render/button';
 import { roundRect, text } from '../engine/draw';
 import { VIEW_H, VIEW_W } from '../engine/view';
-import { OPTION_ROWS, cycle, saveOptions } from '../game/options';
+import { OPTION_ROWS, cycle, saveOptions, type Options } from '../game/options';
 import { drawBackdrop } from '../render/courtRenderer';
 import { BACK_KEYS, CONFIRM_KEYS, DOWN_KEYS, LEFT_KEYS, RIGHT_KEYS, UP_KEYS, type App, type Scene } from './scene';
 
 /** Closer together as there are more of them, leaving room for the help below. */
 const ROW_H = Math.min(68, 440 / OPTION_ROWS.length);
-const BOX = ROW_H - 12;
+const BOX = ROW_H - 6;
 const TOP = 140;
+/** The middle of a setting's row, px from the top. */
+export const rowY = (key: keyof Options) => TOP + OPTION_ROWS.findIndex((r) => r.key === key) * ROW_H;
 
 /** Options: ←→ changes, saved as you go; ESC (or ENTER) goes back. */
 export class SettingsScene implements Scene {

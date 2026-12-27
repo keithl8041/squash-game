@@ -4,6 +4,7 @@ import { roundRect, text } from '../engine/draw';
 import { VIEW_W } from '../engine/view';
 import { keyLabel, keysLabel } from '../game/controls';
 import { shaken } from '../game/between';
+import { markerCall, openingCall } from '../game/marker';
 import type { GuideLevel } from '../game/ballTypes';
 import { COURT, inServiceBox } from '../game/court';
 import type { Player } from '../game/player';
@@ -23,6 +24,8 @@ import { CONFIRM_KEYS, type Scene } from './scene';
 const BANNER_Y = 74;
 /** How long the result of your serve stays up (s). */
 const SERVED_SHOWN = 2.6;
+/** The marker gives the score this long after the referee's call (s). */
+const SCORE_AFTER = 0.9;
 const OUT_OF_BOX = 'Get back in the box, or it\'s a foot fault!';
 const HITSTOP = 0.045;
 const HITSTOP_MIN_SPEED = 13;
@@ -68,7 +71,26 @@ export class VersusMode implements MatchMode {
   private ladderUnlocked = false;
   private nickReplay = false;
 
-  constructor(protected host: ModeHost) {}
+  /** What the marker has yet to say: once it's time to serve, or a moment after the point. */
+  private toSay: { text: string; serving: boolean } | null = null;
+  /** Games finished when the marker last opened one. */
+  private opened = 0;
+  /** Who's serving, or served the rally that's just ended. */
+  private serverWas: number;
+
+  constructor(protected host: ModeHost) {
+    const { match } = host.sim;
+    this.serverWas = match.server;
+    if (match.scoring !== 'king') this.toSay = { text: openingCall(match), serving: true };
+  }
+
+  private markerSpeaks(): void {
+    const { sim, app } = this.host;
+    const s = this.toSay;
+    if (!s || (s.serving ? sim.state !== 'serve' : sim.state === 'point' && sim.sincePoint < SCORE_AFTER)) return;
+    this.toSay = null;
+    if (app.options.marker === 'score') app.sound.say(s.text);
+  }
 
   get guides(): GuideLevel {
     return this.host.sim.ballType.guides;
@@ -80,6 +102,7 @@ export class VersusMode implements MatchMode {
 
   update(dt: number): void {
     if (this.banner) this.banner.age += dt;
+    if (!this.host.online && this.host.sim.breakLeft > 0 && this.host.app.input.wasPressed(...CONFIRM_KEYS)) this.host.sim.endBreak();
     // Seen enough of the knock after the match.
     if (this.knocking && this.host.app.input.wasPressed(...CONFIRM_KEYS, ...REPLAY_KEYS)) this.host.sim.stateTimer = 0;
     if (this.served && (this.served.age += dt) > SERVED_SHOWN) this.served = null;
@@ -143,6 +166,8 @@ export class VersusMode implements MatchMode {
         const { mode, rung } = this.host.app.settings;
         if (ev.outcome.matchWon && mode === 'ladder' && ev.result.winner === 0) this.ladderUnlocked = saveWin(rung);
         const winner = sim.players[ev.result.winner];
+        const reign = sim.king?.records[sim.king.seats[ev.result.winner]].reign;
+        this.toSay = { text: markerCall(sim.match, { ...ev, reign, served: this.serverWas }, [sim.players[0].name, sim.players[1].name]), serving: false };
         const call = CALL_TEXT[ev.result.call];
         this.banner = {
           title: call,
@@ -156,6 +181,11 @@ export class VersusMode implements MatchMode {
         break;
       }
       case 'serveReady':
+        this.serverWas = sim.match.server;
+        if (sim.match.scoring !== 'king' && sim.match.gameScores.length > this.opened) {
+          this.opened = sim.match.gameScores.length;
+          this.toSay = { text: openingCall(sim.match), serving: true };
+        }
         this.banner = null;
         this.replayed = false;
         break;
@@ -188,6 +218,7 @@ export class VersusMode implements MatchMode {
     const { app, sim } = this.host;
     this.recorder.record(sim, this.stepEvents);
     this.stepEvents = [];
+    this.markerSpeaks();
     if (this.nickReplay && !this.host.online && !this.replayed && sim.sincePoint > 0.5) {
       // Let the ball roll out a moment, then show it again, slowly.
       this.nickReplay = false;
@@ -244,6 +275,10 @@ export class VersusMode implements MatchMode {
           text(ctx, 'ENTER: carry on', VIEW_W / 2, BANNER_Y + 62, { size: 14, color: '#dfe4f2', shadow: true, weight: '600' });
         }
       }
+      if (sim.breakLeft > 0) {
+        this.drawBreak(ctx);
+        return;
+      }
       if (!this.host.online && sim.state === 'point' && !sim.matchOver && !this.replayed) {
         if (inp.touch) {
           button(ctx, inp, VIEW_W / 2 - 100, BANNER_Y + 52, 200, 48, 'REPLAY', 'KeyR', { size: 20 });
@@ -253,6 +288,26 @@ export class VersusMode implements MatchMode {
         text(ctx, 'R / Back: replay', VIEW_W / 2, BANNER_Y + 62, { size: 14, color: '#dfe4f2', shadow: true, weight: '600' });
       }
     }
+  }
+
+  /** Between games: how they've gone, and how long until the next. */
+  private drawBreak(ctx: CanvasRenderingContext2D): void {
+    const { sim, online, app } = this.host;
+    const { match } = sim;
+    const inp = app.input;
+    const y = BANNER_Y + 52;
+    roundRect(ctx, VIEW_W / 2 - 220, y, 440, online || inp.touch ? 44 : 64, 12, 'rgba(10,14,26,0.85)');
+    const w = 74;
+    match.gameScores.forEach(([a, b], i) => {
+      const x = VIEW_W / 2 - 200 + w / 2 + i * w;
+      text(ctx, `${a}-${b}`, x, y + 22, { size: 19, weight: '800', color: sim.players[a > b ? 0 : 1].color });
+    });
+    text(ctx, `next game in ${Math.ceil(sim.breakLeft)}`, VIEW_W / 2 + 200, y + 22, { size: 15, align: 'right', color: '#dfe4f2', weight: '600' });
+    if (online) return;
+    if (inp.touch) {
+      button(ctx, inp, VIEW_W / 2 - 210, y + 52, 200, 48, 'PLAY ON', 'Enter', { size: 20 });
+      if (!this.replayed) button(ctx, inp, VIEW_W / 2 + 10, y + 52, 200, 48, 'REPLAY', 'KeyR', { size: 20 });
+    } else text(ctx, `ENTER: play on${this.replayed ? '' : '   ·   R / Back: replay'}`, VIEW_W / 2, y + 49, { size: 13, color: '#9aa4bf', weight: '600' });
   }
 
   private promptLine(ctx: CanvasRenderingContext2D, line: string, color: string): void {

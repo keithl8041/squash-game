@@ -15,9 +15,11 @@ export interface Options {
   scoring: Scoring;
   /** A knock-up and a racquet spin before a match. */
   warmUp: boolean;
+  /** Who you hear: the referee's calls and the marker's score, just the calls, or neither. */
+  marker: 'score' | 'calls' | 'off';
 }
 
-export const DEFAULT_OPTIONS: Readonly<Options> = { volume: 8, landing: 'auto', assist: 'auto', shotControl: 'timing', gamesToWin: 1, scoring: 'par', warmUp: true };
+export const DEFAULT_OPTIONS: Readonly<Options> = { volume: 8, landing: 'auto', assist: 'auto', shotControl: 'timing', gamesToWin: 1, scoring: 'par', warmUp: true, marker: 'score' };
 
 export interface OptionRow<K extends keyof Options = keyof Options> {
   key: K;
@@ -85,6 +87,16 @@ export const OPTION_ROWS: readonly OptionRow[] = [
       { value: false, label: 'Off' },
     ],
     help: 'On: 45 seconds of hitting to warm the ball, then a racquet spin for the serve. ENTER skips it. Off: straight in with a cold ball.',
+  },
+  {
+    key: 'marker',
+    label: 'Marker',
+    values: [
+      { value: 'score', label: 'Calls and score' },
+      { value: 'calls', label: 'Calls only' },
+      { value: 'off', label: 'Off' },
+    ],
+    help: 'The voice at the back of the court. Calls and score: "Not up. Hand out, three-four." Off: just the sound of the squash.',
   },
 ];
 

@@ -155,14 +155,19 @@ export class SoundEngine {
     src.start();
   }
 
-  /** Placeholder referee voice. Returns false if the browser can't speak. */
-  private speak(text: string): boolean {
+  /** The marker: said after whatever's being said now. */
+  say(text: string): void {
+    if (this.ctx && !this.muted) this.speak(text, true);
+  }
+
+  /** Placeholder referee voice. `after`: wait for the last thing to finish, instead of cutting it off. Returns false if the browser can't speak. */
+  private speak(text: string, after = false): boolean {
     if (typeof speechSynthesis === 'undefined' || typeof SpeechSynthesisUtterance === 'undefined') return false;
     const u = new SpeechSynthesisUtterance(text);
     u.rate = 1.05;
     u.pitch = 0.9;
     u.volume = this.volume;
-    speechSynthesis.cancel();
+    if (!after) speechSynthesis.cancel();
     speechSynthesis.speak(u);
     return true;
   }

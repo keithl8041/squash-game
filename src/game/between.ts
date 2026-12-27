@@ -3,7 +3,7 @@ import { GRAVITY, type Ball, type BallEvent } from './ball';
 import { NO_INTENT, type PlayerIntent } from './controls';
 import { COURT } from './court';
 import { PLAYER, type Player } from './player';
-import { ACT_STAND } from './reactions';
+import { ACT_STAND, ACT_TIME } from './reactions';
 import { solveShot } from './shots';
 
 /**
@@ -41,6 +41,9 @@ export interface Between {
   hits: number;
   /** Everyone's in place and the ball's in the right hand. */
   ready: boolean;
+  /** Between games: how long the break lasts, before anyone goes for the ball (s, 0 = none), and what each has done with theirs (drink, towel). */
+  rest: number;
+  rested: [number, number];
 }
 
 export type Handling = 'pickup' | 'throw' | 'catch' | 'knock';
@@ -61,6 +64,10 @@ const FAVOUR = 0.25;
 const ON_MARK = 0.12;
 /** Whatever happens, the next serve starts by now (s). */
 export const GIVE_UP = 6;
+/** The break between games (s). */
+export const BREAK_TIME = 9;
+/** Where they go for it: by the back wall, where their things are. */
+const REST_SPOTS: readonly [Spot, Spot] = [{ x: 2.3, z: 8.7 }, { x: 4.1, z: 8.7 }];
 /** Hands clasped for this long. */
 const SHAKE = 0.9;
 /** After the handshake there's this long to have a knock (s). */
@@ -77,8 +84,8 @@ const KNOCK_BEHIND = 0.1;
 const DROP_TIME = 0.55;
 const KNOCK_PREP = 0.4;
 
-export function newBetween(to: number): Between {
-  return { t: 0, phase: 'loose', holder: -1, to, meet: null, replan: 0, from: [0, 0, 0], u: 0, dur: 0, mid: null, shook: 0, hits: 0, ready: false };
+export function newBetween(to: number, rest = 0): Between {
+  return { t: 0, phase: 'loose', holder: -1, to, meet: null, replan: 0, from: [0, 0, 0], u: 0, dur: 0, mid: null, shook: 0, hits: 0, ready: false, rest, rested: [0, 0] };
 }
 
 /** Where a player holds the ball while they walk: out in front, to one side. */
@@ -144,12 +151,46 @@ function walk(p: Player, other: Player, to: Spot, pace: number): PlayerIntent {
 
 const bearing = (p: Player, to: Spot) => Math.atan2(to.x - p.x, -(to.z - p.z));
 
+/** In the break between games. */
+export const resting = (b: Between) => b.t < b.rest;
+
+/** That's enough of a break: back to it. */
+export function endRest(b: Between, players: readonly Player[]): void {
+  if (!resting(b)) return;
+  b.rest = b.t;
+  for (const p of players) if (p.act?.kind === 'drink' || p.act?.kind === 'towel') p.endAct();
+}
+
+/** To the back of the court for a drink and a towel. Player 2 starts with the towel, so they don't move as one. */
+function rest(b: Between, players: readonly [Player, Player]): [PlayerIntent, PlayerIntent] {
+  return players.map((p, i) => {
+    p.relaxed = true;
+    p.faceAt = null;
+    if (busyFor(p) > 0) {
+      if (!p.dive) p.faceAt = Math.PI;
+      return NO_INTENT;
+    }
+    const spot = REST_SPOTS[i];
+    const d = Math.hypot(spot.x - p.x, spot.z - p.z);
+    if (d < 0.5) p.faceAt = Math.PI;
+    if (d < ON_MARK && p.speed() < 0.4 && !p.act && b.rested[i] < 2) {
+      const act = (b.rested[i] + i) % 2 === 0 ? 'drink' : 'towel';
+      if (b.t + ACT_TIME[act] <= b.rest) {
+        p.startAct(act);
+        b.rested[i]++;
+      }
+    }
+    return walk(p, players[1 - i], spot, WALK_PACE);
+  }) as [PlayerIntent, PlayerIntent];
+}
+
 /** Before the players move: who does what this step. */
 export function steerBetween(b: Between, ball: Ball, players: readonly [Player, Player], spots: readonly [Spot, Spot], over: boolean, dt: number): [PlayerIntent, PlayerIntent] {
   b.t += dt;
+  if (resting(b)) return rest(b, players);
   const knock = over && shaken(b);
   if (knock) b.holder = b.to = KNOCKER;
-  if ((!over || knock) && b.phase === 'loose' && b.t >= BEAT) {
+  if ((!over || knock) && b.phase === 'loose' && b.t >= b.rest + BEAT) {
     b.replan -= dt;
     if (b.replan <= 0) {
       b.replan = 0.1;

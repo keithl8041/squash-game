@@ -96,6 +96,10 @@ Take your time: until you tap, your player bounces the ball on the floor with th
 
 **The warm-up:** a match starts with 45 seconds of hitting, one of you each side. Hit it straight and it comes back to you; hit it cross-court and it goes to your opponent. You swap sides halfway. It's not just for show: a cold ball bounces lower, and this warms it. Then your opponent spins their racquet, you call **up** or **down**, and whoever wins it serves. `Enter` skips to the match (with the ball as cold as you left it), and **Settings → Warm-up** turns it off. A rematch goes straight in with a warm ball.
 
+**The marker** calls the score from the back of the court after every rally, the server's first: "Hand out, three-four", "Ten-eight, game ball". King of the Court gets "New King" and how long they've stayed on. The voice is your browser's own. **Settings → Marker** keeps just the referee's calls, or turns both off.
+
+**Between games**, in a best of 3 or 5, both players go to the back wall for a drink and a towel, with the game scores up. It lasts 9 seconds, and `Enter` cuts it short (not online).
+
 **Before a serve** everyone has their habits. The server looks round to see where you are, straightens their strings, taps a shoe or loosens their shoulders, then bounces the ball their usual number of times. The receiver bounces on their toes, twirls the racquet, hitches their shorts, wipes their brow or, now and then, ties a lace. Each ladder player and club member has their own favourites. Pressing anything stops them at once, so they never hold up a serve.
 
 **Between points** the players see to themselves for two or three seconds. Whoever can get to the ball first picks it up and carries it, or throws it over, to the server, and you're back in control once both are in place. They react to how the point went: a clenched fist after a long rally or a saved game ball, a hard look at the strings after a tin, arms out to the referee over a stroke or no let. After most points they just get on with it. When the match is won they celebrate, then shake hands.

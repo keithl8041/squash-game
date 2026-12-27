@@ -848,6 +848,36 @@ export function drawRig(ctx: CanvasRenderingContext2D, cam: Camera, inp: RigInpu
   band(sk.elbowR, sk.handR, 0.66, 0.84, 0.036, racquet.grip[0]);
   blob(sk.handL, 0.04, skin);
 
+  // A drink, or a towel, in the free hand (from when it's picked up to when it's put down).
+  const held = inp.act?.kind;
+  if ((held === 'drink' || held === 'towel') && inp.act!.t > 0.3 && inp.act!.t < 2.2) {
+    const h = sk.handL;
+    const depth = P(h).depth - 0.05;
+    if (held === 'drink') {
+      // Upright, then tipped up to the mouth.
+      const tip = clamp((h[1] - 1.1) / 0.4, 0, 1);
+      const along: V3 = [0, lerp(1, 0.75, tip), lerp(0, -0.66, tip)];
+      const [a, b, c] = [P(add(h, mul(along, -0.07))), P(add(h, mul(along, 0.13))), P(add(h, mul(along, tip > 0.5 ? -0.12 : 0.18)))];
+      items.push({ depth, draw: () => {
+        const line = (p: Pt, q: Pt, w: number, color: string) => poly(ctx, limb(p, q, [w * a.scale, w * a.scale]), color);
+        line(a, b, 0.038, '#5cc8ff');
+        line(tip > 0.5 ? a : b, c, 0.02, '#f4f6fa');
+      } });
+    } else {
+      // Bunched in the hand, with two ends hanging down.
+      const p = P(h);
+      const at = (dx: number, dy: number) => ({ x: p.x + dx * p.scale, y: p.y + dy * p.scale });
+      const back = closedSpline([at(-0.06, -0.07), at(0.09, -0.08), at(0.13, 0.05), at(0.15, 0.26), at(0.03, 0.28), at(-0.02, 0.1)]);
+      const front = closedSpline([at(-0.1, -0.06), at(0.04, -0.09), at(0.06, 0.08), at(0.03, 0.36), at(-0.13, 0.34), at(-0.14, 0.08)]);
+      const stripe = [at(-0.135, 0.24), at(0.045, 0.26), at(0.04, 0.3), at(-0.135, 0.28)];
+      items.push({ depth, draw: () => {
+        poly(ctx, back, '#cfd6e4');
+        poly(ctx, front, '#f1f4fa');
+        poly(ctx, stripe, colors.shirt);
+      } });
+    }
+  }
+
   // Head, with a face that turns with it, and any hair tied back behind.
   {
     const head = new Head(P, sk.head, sk.headFwd, look);

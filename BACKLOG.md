@@ -255,7 +255,22 @@ The way in to online play: an endless game to wait in, on three quarters of a co
 **Not in snapshots:** it's local only. Taking it online would need `open` and `partner` added.
 **Playtest:** is 45 s too long before every match? Should whoever wins the spin choose to serve or receive?
 
-### MRK-001 — The marker calls the score, and a break between games `todo`
+### MRK-001 — The marker calls the score, and a break between games `built, needs a playtest`
+**Requirements: the marker**
+- After the referee's call, the score with the server's first: "Hand out, three-four", "Four all", "Ten-eight, game ball" (or "match ball"). A let just repeats the score.
+- "Love all" to start each game, "Best of three games" before the first, and the games score when one ends.
+- All three scorings: English says "Eight all, set two"; point-a-rally says how ten all is settled; King has "New King" and "stays on, three in a row".
+- Said about a second after the call, and never over the top of it. Local and online.
+- A **Marker** setting: calls and score, calls only (as before), or off.
+
+**Requirements: the break**
+- Best of 3 or 5, between games only: both go to the back wall, drink and towel off, with the game scores and a countdown up. 9 s.
+- ENTER ends it at any moment, except online. They walk from there to their marks: no cut.
+- It's part of the sim, so both ends of an online match agree.
+
+**Built:** `src/game/marker.ts` (words only), `SoundEngine.say`, `Between.rest` and `MatchSim.breakLeft` / `endBreak`, the `drink` and `towel` acts. Tests: `tests/marker.test.ts`.
+**Changed from the plan:** they rest by the back wall, not at a door, as the King redesign dropped the door.
+**Playtest:** is the browser's voice good enough, or is it worth recording a real one? A recording would need every score.
 
 ### TRN-001 — Coaching drills `done`
 A fourth setup mode with three drills (`src/game/drills.ts`): Length & Recover, Drop & Recover and Ghosting. Drills run on a `MatchSim` in practice mode, where player 2 is an unseen feeder and `feed()` plays any shot spec. The ball drills score the shot (bounce zone) and the recovery (on the T within 2 s); ghosting is timed. Floor guides show the target zone or spot. Bests are saved in `localStorage`.

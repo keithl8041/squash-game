@@ -6,7 +6,7 @@ import { MatchRoom, type Conn } from '../src/net/room';
 import type { ServerMsg } from '../src/net/protocol';
 import { MatchScene } from '../src/scenes/match';
 import { OnlineSession } from '../src/net/session';
-import { SettingsScene } from '../src/scenes/settings';
+import { SettingsScene, rowY } from '../src/scenes/settings';
 import { SetupScene } from '../src/scenes/setup';
 import { TitleScene } from '../src/scenes/title';
 import { app, stubContext } from './tools/sceneKit';
@@ -148,7 +148,7 @@ describe('tapping the menus', () => {
     const { a, tap } = tappable();
     a.scene = new SettingsScene(a, () => new TitleScene(a));
     expect(a.options.shotControl).toBe('timing');
-    tap(900, 140 + 3 * 68);
+    tap(900, rowY('shotControl'));
     expect(a.options.shotControl).toBe('direction');
     tap(640, 678);
     expect(a.scene).toBeInstanceOf(TitleScene);

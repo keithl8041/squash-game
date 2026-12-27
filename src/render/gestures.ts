@@ -115,6 +115,20 @@ export function gesturePose(kind: ActKind, t: number): Pose | null {
       const s = Math.sin(2 * Math.PI * clamp(t / 0.85, 0, 1));
       return pose({ lean: 0.02, side: 0.16 * s, torsoYaw: 0.22 * s, hand: [0.4, 0.84 + 0.05 * s, -0.08], aim: [0.55, 0.3, -0.4] });
     }
+    case 'drink':
+    case 'towel': {
+      // Down for it by the back wall, up to the face, and put it back.
+      const up = step(t, 0.4, 0.85) * (1 - step(t, 1.75, 2.15));
+      const down = step(t, 0, 0.3) * (1 - up);
+      const wipe = kind === 'towel' ? 0.1 * Math.sin(t * 11) * up : 0;
+      return pose({
+        crouch: lerp(0.05, 0.42, down), lean: lerp(kind === 'drink' ? -0.06 : 0.2, 0.95, down),
+        footL: [-0.2, 0, -0.2 * down], footR: [0.2, 0, 0.22 * down], heelR: 0.08 * down,
+        hand: [0.36, lerp(0.86, 0.6, down), -0.12], aim: [0.5, 0.4, -0.5],
+        free: kind === 'drink' ? [lerp(-0.2, -0.05, up), lerp(0.28, 1.72, up), lerp(-0.42, -0.31, up)] : [lerp(-0.2, -0.04, up) + wipe, lerp(0.28, 1.6, up), lerp(-0.42, -0.2, up)],
+        look: kind === 'drink' && up > 0.5 ? [0, 2.1, -1] : [0, lerp(0.4, 1.3, up), -1],
+      });
+    }
     case 'spinRacquet': {
       // Stood on its head and spun, slowing down; then picked up to see which way it landed.
       const a = 22 * (1 - Math.pow(1 - clamp(t / 1.25, 0, 1), 2));

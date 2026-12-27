@@ -200,7 +200,7 @@ function titleShot(seconds: number): RasterContext {
   const input = new Input({ addEventListener() {} } as unknown as Pick<Window, 'addEventListener'>);
   const app = {
     input,
-    sound: { play() {}, muted: false } as unknown as SoundEngine,
+    sound: { play() {}, say() {}, muted: false } as unknown as SoundEngine,
     settings: { mode: '1p', ballIndex: 0, rung: 0, drill: 0, devices: ['arrows', 'wasd'], lefty: [false, false] },
     options: { ...DEFAULT_OPTIONS, warmUp: false },
     seed: 9,
@@ -221,7 +221,7 @@ function poseLabShot(keys: string[], seconds: number): RasterContext {
   const input = new Input({ addEventListener: (t: string, cb: (e: unknown) => void) => (listeners[t] = cb) } as unknown as Pick<Window, 'addEventListener'>);
   const app = {
     input,
-    sound: { play() {} } as unknown as SoundEngine,
+    sound: { play() {}, say() {} } as unknown as SoundEngine,
     settings: { mode: '1p', ballIndex: 0, rung: 0, drill: 0, devices: ['arrows', 'wasd'], lefty: [false, false] },
     options: { ...DEFAULT_OPTIONS, warmUp: false },
     go(_: Scene) {},
@@ -349,12 +349,45 @@ function clubShot(seconds: number, cheering: boolean): RasterContext {
   return r;
 }
 
+/** Between games: a drink and a towel by the back wall. */
+function breakShots(): void {
+  const input = new Input({ addEventListener() {} } as unknown as Pick<Window, 'addEventListener'>);
+  const app = {
+    input,
+    sound: { play() {}, say() {}, muted: false } as unknown as SoundEngine,
+    settings: { mode: '1p', ballIndex: 1, rung: 0, drill: 0, devices: ['arrows', 'wasd'], lefty: [false, false] },
+    options: { ...DEFAULT_OPTIONS, warmUp: false, gamesToWin: 2 },
+    seed: 6,
+    go(_: Scene) {},
+  } as App;
+  const scene = new MatchScene(app);
+  const { sim } = scene;
+  sim.match.scores = [10, 4];
+  const s = sim as unknown as { endRally(r: object, at: object): never; queued: unknown[] };
+  s.queued.push(s.endRally({ winner: 0, loser: 1, call: 'NOT UP' }, { surface: 'floor', out: false, x: 3, y: 0, z: 5, speed: 0 }));
+  sim.ball.held = false;
+  sim.ball.set(3, 0.5, 5);
+  for (const p of sim.players) p.handAt = null;
+  let n = 0;
+  for (let i = 0; i < 120 * 9; i++) {
+    scene.update(DT);
+    input.endStep();
+    if (i % 2 === 0) scene.render(asCtx(new RasterContext(8, 8)), 1);
+    const t = sim.players[0].act?.t ?? 0;
+    if (['drink', 'towel'].includes(sim.players[0].act?.kind ?? '') && [0.5, 1.3].some((at) => t >= at && t - DT < at)) {
+      const r = new RasterContext(1280, 720);
+      scene.render(asCtx(r), 1);
+      save(`break-${n++}`, r);
+    }
+  }
+}
+
 /** Before a match: hitting, then the racquet spun and read. */
 function warmUpShots(): void {
   const input = new Input({ addEventListener() {} } as unknown as Pick<Window, 'addEventListener'>);
   const app = {
     input,
-    sound: { play() {}, muted: false } as unknown as SoundEngine,
+    sound: { play() {}, say() {}, muted: false } as unknown as SoundEngine,
     settings: { mode: '1p', ballIndex: 1, rung: 0, drill: 0, devices: ['arrows', 'wasd'], lefty: [false, false] },
     options: { ...DEFAULT_OPTIONS },
     seed: 6,
@@ -392,7 +425,7 @@ function powerShots(): void {
   const input = new Input({ addEventListener() {} } as unknown as Pick<Window, 'addEventListener'>);
   const app = {
     input,
-    sound: { play() {}, muted: false } as unknown as SoundEngine,
+    sound: { play() {}, say() {}, muted: false } as unknown as SoundEngine,
     settings: { mode: '2p', ballIndex: 1, rung: 0, drill: 0, devices: ['arrows', 'wasd'], lefty: [false, false] },
     options: { ...DEFAULT_OPTIONS, warmUp: false },
     seed: 6,
@@ -441,7 +474,7 @@ function kingShots(): void {
   const net = new KingNet(0.03, 6);
   const app = {
     input,
-    sound: { play() {}, muted: false } as unknown as SoundEngine,
+    sound: { play() {}, say() {}, muted: false } as unknown as SoundEngine,
     settings: { mode: 'online', ballIndex: 1, rung: 0, drill: 0, devices: ['arrows', 'wasd'], lefty: [false, false] },
     options: { ...DEFAULT_OPTIONS, warmUp: false },
     seed: 6,
@@ -564,6 +597,10 @@ describe.skipIf(!RENDER)('render', () => {
 
   it('the warm-up, and the racquet spin', () => {
     warmUpShots();
+  });
+
+  it('the break between games', () => {
+    breakShots();
   });
 
   it('title screen demo', () => {

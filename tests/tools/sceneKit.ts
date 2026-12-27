@@ -41,7 +41,7 @@ class StubCanvas {
 (globalThis as { OffscreenCanvas?: unknown }).OffscreenCanvas ??= StubCanvas;
 
 export function app(mode: GameMode, extra: Partial<App['settings']> = {}, options: Partial<Options> = {}) {
-  const sound = { play() {}, muted: false } as unknown as SoundEngine;
+  const sound = { play() {}, say() {}, muted: false } as unknown as SoundEngine;
   const listeners: Record<string, (e: unknown) => void> = {};
   const target = { addEventListener: (type: string, cb: (e: unknown) => void) => (listeners[type] = cb) };
   const a: App & { scene: Scene | null; tap(code: string): void } = {

@@ -8,6 +8,8 @@ export type ActKind =
   | 'stretch' | 'lunge'
   // Habits before a serve (`habits.ts`): the server's, then the receiver's.
   | 'glance' | 'glanceR' | 'check' | 'tapShoe' | 'loosen'
+  // A break between games.
+  | 'drink' | 'towel'
   // Spinning a racquet for the serve.
   | 'spinRacquet'
   | 'toes' | 'twirl' | 'tug' | 'brow' | 'lace';
@@ -26,6 +28,7 @@ export const ACT_TIME: Readonly<Record<ActKind, number>> = {
   scoop: 0.45, throw: 0.4, catch: 0.4, bounce: 1e9, none: 0.2,
   stretch: 2.6, lunge: 2.8,
   glance: 0.9, glanceR: 0.9, check: 0.95, tapShoe: 0.9, loosen: 0.9,
+  drink: 2.6, towel: 2.6,
   spinRacquet: 3,
   toes: 1.5, twirl: 1.1, tug: 1, brow: 1.1, lace: 2.1,
 };
