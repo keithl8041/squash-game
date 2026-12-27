@@ -30,6 +30,7 @@ The master list lives in `src/audio/sounds.ts`. A test checks that this brief co
 |---|---|---|
 | `coin` | A coin dropping into the light meter, then the dial being turned. | 2 |
 | `lights_clunk` | The lights going off: the heavy clunk of the relay in the meter. | 2 |
+| `knock_glass` | Three raps of a knuckle on the glass, from outside the court. | 2 |
 
 ### Ball on the court
 | id | What to record | Takes |

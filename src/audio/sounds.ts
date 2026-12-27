@@ -16,6 +16,7 @@ export const SOUNDS = {
   // The club
   coin: { group: 'Club', what: 'A coin dropping into the light meter, and the dial being turned.', takes: 2 },
   lights_clunk: { group: 'Club', what: 'The lights going off: the relay in the meter, a heavy clunk.', takes: 2 },
+  knock_glass: { group: 'Club', what: 'Three raps of a knuckle on the glass, from outside the court.', takes: 2 },
   // Ball on the court
   wall_front: { group: 'Ball', what: 'Ball into the front wall: hollow "thock" with court echo.', takes: 8 },
   wall_side: { group: 'Ball', what: 'Ball off a side wall, glancing.', takes: 6 },

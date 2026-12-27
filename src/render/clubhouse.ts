@@ -6,6 +6,7 @@ import { VIEW_H, VIEW_W } from '../engine/view';
 import { COURT } from '../game/court';
 import { BarLife, COFFEE, PUMP, WINE, type Drink, type Facing, type Seat } from './barLife';
 import { MEMBERS } from './looks';
+import { BENCH_X, NextBooking } from './nextBooking';
 import { RACQUETS } from './racquet';
 import { SWING_TIMELINE, drawRig } from './rig';
 
@@ -89,6 +90,10 @@ interface Doing {
   drink?: { drink: Drink; level: number; sip: number };
   /** Pouring: the near arm is on the tap or the bottle, drawn with it. */
   pouring?: boolean;
+  /** Knocking on the glass: seconds in. */
+  knock?: number;
+  /** Looking at their watch, 0..1. */
+  watch?: number;
   /** Hand up for the barman. */
   hail?: boolean;
   /** Sitting at a table: leave the near arm and the drink for the caller to draw, on top of it. */
@@ -133,8 +138,7 @@ const GALLERY: Person[] = [
   { x: 11.6, z: 1.9, face: 'front', shirt: '#8b8468', hair: '#8c6a3c', skin: SKIN[0], size: 0.85, fan: 1, phase: 3.3 },
   { x: 13.2, z: 1.9, face: 'front', shirt: '#6a4a7c', hair: '#241b18', skin: SKIN[3], phase: 4.4 },
 ];
-/** Next on court, waiting on the bench. */
-const BENCH_X = 9.6;
+/** Next on court, waiting on the bench (`nextBooking.ts` moves them). */
 const BENCH: Person[] = [
   { x: BENCH_X, z: 5.2, face: -1, sit: true, shirt: '#94803c', hair: '#2a1d18', skin: SKIN[3], fan: 0, phase: 2.9 },
   { x: BENCH_X, z: 6.7, face: -1, sit: true, shirt: '#3a7a70', hair: '#59402c', skin: SKIN[0], fan: 1, phase: 5.8 },
@@ -162,6 +166,8 @@ export class Clubhouse {
   private winner: 0 | 1 = 0;
   private points = 0;
   private bar = new BarLife(DRINKERS);
+  /** The two who have the court after you. */
+  readonly booking = new NextBooking();
 
   constructor(private readonly cam: Camera) {}
 
@@ -169,6 +175,7 @@ export class Clubhouse {
     this.time += dt;
     this.cheerLeft = Math.max(0, this.cheerLeft - dt);
     this.bar.update(dt, this.cheering);
+    this.booking.update(dt);
   }
 
   /** A point was won, and the club takes it in its own ways. `winner`: 0 = the player at home here (you), 1 = the other. */
@@ -217,7 +224,13 @@ export class Clubhouse {
     this.person(ctx, LEANER);
     this.barSide(ctx, behindBar);
     this.bench(ctx);
-    for (const p of BENCH) this.person(ctx, p);
+    BENCH.forEach((b, i) => {
+      const { x, z, seated, walking, dist } = this.booking.people[i];
+      const knock = i === 0 ? this.booking.knocking : null;
+      // The other one keeps looking at their watch.
+      const watch = i === 1 && !seated && !walking ? nowAndThen(this.time, b.phase, 9, 1.8) : 0;
+      this.person(ctx, { ...b, x, z, sit: seated }, { stride: walking ? dist * 4.4 : undefined, knock: knock ?? undefined, watch });
+    });
     this.person(ctx, JUNIOR);
     this.plant(ctx, 9.1, 9.3);
     this.dog(ctx);
@@ -868,7 +881,7 @@ export class Clubhouse {
   }
 
   /** A member, about 1.75 m tall. Returns what draws their near arm, for anyone `atTable`. */
-  private person(ctx: CanvasRenderingContext2D, p: Person, { stride, drink, hail, atTable, pouring }: Doing = {}): () => void {
+  private person(ctx: CanvasRenderingContext2D, p: Person, { stride, drink, hail, atTable, pouring, knock, watch = 0 }: Doing = {}): () => void {
     const base = this.cam.project(p.x, p.y ?? (p.z < WALL_Z ? GALLERY_Y : 0), p.z);
     const s = base.scale * (p.size ?? 1);
     const t = this.time;
@@ -943,7 +956,14 @@ export class Clubhouse {
       const one = arm === (drink ? -1 : lead);
       const a = this.armFor(how, arm, one, side ? dir : 0, t * pace + p.phase * 3);
       const up = hail && arm === -1 && react < 0.1;
-      const act = up
+      // Knuckles on the glass: up, three raps, and down.
+      const rap = knock === undefined || arm !== 1 ? null : { k: clamp(Math.min(knock / 0.1, (0.95 - knock) / 0.2), 0, 1), out: knock > 0.05 && knock < 0.62 ? 0.5 - 0.5 * Math.cos(((knock - 0.02) / 0.2) * 2 * Math.PI) : 0 };
+      const look = arm === 1 && !rap && react < 0.1 ? watch : 0;
+      const act = rap
+        ? { ex: dir * 0.2, ey: -0.06, hx: dir * (0.3 + 0.1 * rap.out), hy: 0.17 }
+        : look > 0
+          ? { ex: dir * 0.12, ey: -0.2, hx: dir * 0.24, hy: 0 }
+          : up
         ? { ex: dir * 0.1, ey: 0.14, hx: dir * (0.12 + 0.03 * Math.sin(t * 5)), hy: 0.4 }
         : holding ? (joy ? { ex: arm * 0.12, ey: 0.16, hx: arm * 0.17, hy: 0.42 } : null) : a;
       // Tipped further the less there is left, until the near side of the rim is at their lips.
@@ -953,7 +973,7 @@ export class Clubhouse {
       const lips = { x: headX + dir * 0.09 - (lean + arm * half * 0.2), y: 0.185 };
       const mouth = { ex: dir * 0.2, ey: -0.1, hx: lips.x + gx * c + gy * n, hy: lips.y + gy * c - gx * n };
       const lift = holding ? sip : 0;
-      const mix = (k: 'ex' | 'ey' | 'hx' | 'hy') => lerp(lerp(rest[k], mouth[k], lift), act ? act[k] : rest[k], act ? (up ? 1 : react) : 0);
+      const mix = (k: 'ex' | 'ey' | 'hx' | 'hy') => lerp(lerp(rest[k], mouth[k], lift), act ? act[k] : rest[k], act ? (rap ? rap.k : look || (up ? 1 : react)) : 0);
       const elbow = { x: from.x + mix('ex') * s, y: from.y - mix('ey') * s };
       const hand = { x: from.x + mix('hx') * s, y: from.y - mix('hy') * s };
       // Held most of the way up, so the foot is below the hand.

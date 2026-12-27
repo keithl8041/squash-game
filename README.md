@@ -98,6 +98,8 @@ Take your time: until you tap, your player bounces the ball on the floor with th
 
 **The court lights** are on a coin meter. The last booking left you two minutes. When it runs out the lights drop with a clunk: finish the rally in the gloom, and whoever loses it pays to bring them back. A coin buys four minutes, and `L` puts one in early. It's only for matches here, not online. **Settings → Court lights** keeps them always on.
 
+**The next booking** is the pair on the bench. About two and a half minutes in, they get up and stand at the glass, and soon after that one of them knocks. They only knock between points, they get a bit more pointed each time, and asking for a rematch doesn't go down well. You can take as long as you like. Matches here only, not online.
+
 **The marker** calls the score from the back of the court after every rally, the server's first: "Hand out, three-four", "Ten-eight, game ball". King of the Court gets "New King" and how long they've stayed on. The voice is your browser's own. **Settings → Marker** keeps just the referee's calls, or turns both off.
 
 **Between games**, in a best of 3 or 5, both players go to the back wall for a drink and a towel, with the game scores up. It lasts 9 seconds, and `Enter` cuts it short (not online).

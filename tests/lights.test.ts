@@ -17,7 +17,10 @@ function play(options: Parameters<typeof app>[2] = {}, mode: GameMode = '1p') {
   a.seed = 5;
   const s = new MatchScene(a);
   // Both sides play for themselves.
-  if (mode === '1p') s.controllers[0] = new CpuControl(s.sim, 0, BALL_TYPES[1].cpu, mulberry32(9));
+  if (mode === '1p') {
+    s.sim.players[0].timed = false;
+    s.controllers[0] = new CpuControl(s.sim, 0, BALL_TYPES[1].cpu, mulberry32(9));
+  }
   const step = () => {
     s.update(DT);
     a.input.endStep();

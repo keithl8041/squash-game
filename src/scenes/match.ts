@@ -44,6 +44,7 @@ import { ONLINE_ERRORS, OnlineScene } from './online';
 import { SetupScene } from './setup';
 import { WarmUpMode } from './warmUpMode';
 import { CourtLights } from './courtLights';
+import { NextOn } from './nextOn';
 import { TutorialMode } from './tutorialMode';
 import { REPLAY_KEYS, VersusMode } from './versusMode';
 
@@ -210,6 +211,8 @@ export class MatchScene implements Scene, ModeHost {
   private hot = false;
   /** The coin meter, in matches here. */
   private lights: CourtLights | null = null;
+  /** Whoever has the court after you, in matches here. */
+  private nextOn: NextOn | null = null;
   /** Players whose current dive has already left its sweat. */
   private sweated = new Set<Player>();
   private paused = false;
@@ -244,6 +247,7 @@ export class MatchScene implements Scene, ModeHost {
     }
     this.audio = new MatchAudio(app.sound, sim.ballType, app.options.marker !== 'off');
     if (versus && app.options.lights === 'meter') this.lights = new CourtLights(app, sim, this.effects);
+    if (versus) this.nextOn = new NextOn(app, sim, this.club, this.effects, rematch);
     if (versus && rematch) sim.warmUp();
     const warmUp = versus && !rematch && app.options.warmUp;
     if (warmUp) this.easyHitters(rng);
@@ -408,6 +412,7 @@ export class MatchScene implements Scene, ModeHost {
       this.mode.onEvent(ev);
     }
     this.lights?.update(dt);
+    this.nextOn?.update(dt);
     this.audio.afterStep(dt, sim.players);
     this.mode.afterStep(dt);
 

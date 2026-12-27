@@ -239,6 +239,15 @@ const GENERATORS: Record<SoundId, Gen> = {
     noise(out, sr, rng, { amp: 0.5, decay: 0.015, lp: 0.35 });
     return normalize(out, 0.7);
   },
+  knock_glass: (sr, rng) => {
+    const out = buf(sr, 0.9);
+    for (const at of [0.12, 0.32, 0.52]) {
+      tone(out, sr, { f0: 410 * jit(rng, 0.03), f1: 330, decay: 0.035, amp: 1, start: at, attack: 0.001 });
+      tone(out, sr, { f0: 1260 * jit(rng, 0.03), decay: 0.02, amp: 0.35, start: at, attack: 0.001 });
+      noise(out, sr, rng, { amp: 0.3, decay: 0.006, lp: 0.5, start: at });
+    }
+    return normalize(out, 0.6);
+  },
   dive_thud: (sr, rng) => {
     const out = buf(sr, 0.4);
     tone(out, sr, { f0: 90 * jit(rng, 0.1), f1: 45, decay: 0.07, amp: 1 });

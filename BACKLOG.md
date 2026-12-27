@@ -285,6 +285,20 @@ The way in to online play: an endless game to wait in, on three quarters of a co
 **Built:** `src/game/lightMeter.ts`, `src/scenes/courtLights.ts`, `drawGloom`; sounds `coin` and `lights_clunk` (placeholders, in `SOUND_BRIEF.md`). Tests: `tests/lights.test.ts`.
 **Playtest:** fun or annoying? Is it dark enough, or too dark on a phone outdoors?
 
+### BKG-001 — The next booking knocks on the glass `built, needs a playtest`
+**Requirements**
+- For 1 player, ladder and 2 player matches. Not drills, the tutorial, King or online.
+- It's the two already on the bench. At 2:30 they get up and walk to the right-hand glass; from 3:00 one of them knocks, then again every 45 s at most. The other keeps looking at their watch.
+- Only between points, and not over the referee's call. Never during a rally or a serve.
+- They say something with each knock, more pointed each time, and give up after five. Fixed lines.
+- A rematch finds them still standing there ("Another one?!"). When it's over they're pleased.
+- No pressure: it never cuts a match short, and it's looks and sounds only.
+
+**Timing:** an even game to 11 lasts 2 to 5 minutes, about 3:30, plus the warm-up, so most matches get a knock or two.
+**Built:** `src/render/nextBooking.ts` (where they are), `src/scenes/nextOn.ts` (when, and what they say); sound `knock_glass` (placeholder). Tests: `tests/nextOn.test.ts`.
+**Changed from the title:** they knock on the glass, as there's no door.
+**Playtest:** funny, or nagging?
+
 ### TRN-001 — Coaching drills `done`
 A fourth setup mode with three drills (`src/game/drills.ts`): Length & Recover, Drop & Recover and Ghosting. Drills run on a `MatchSim` in practice mode, where player 2 is an unseen feeder and `feed()` plays any shot spec. The ball drills score the shot (bounce zone) and the recovery (on the T within 2 s); ghosting is timed. Floor guides show the target zone or spot. Bests are saved in `localStorage`.
 
@@ -484,7 +498,6 @@ Chose server-authoritative with client prediction and rewind (see MP-002) over l
 
 - **MOB-001** Touch controls for mobile `done` (see above)
 - **SET-001** Key rebinding UI `later`
-- The next booking knocking on the door `later`
 - A club-night honours board by the bar `later`
 - Box leagues `later`
 - Choosing your own look `later`

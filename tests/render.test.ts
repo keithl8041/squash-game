@@ -599,6 +599,26 @@ describe.skipIf(!RENDER)('render', () => {
     warmUpShots();
   });
 
+  it('the next booking at the glass', () => {
+    const cam = new GameCamera();
+    cam.fit(1280, 720, { top: 24, bottom: 8, side: 40 });
+    const club = new Clubhouse(cam);
+    const shot = (name: string) => {
+      const r = new RasterContext(1280, 720);
+      club.draw(asCtx(r));
+      drawCourt(asCtx(r), cam, { tColor: null, time: 0 });
+      save(name, r);
+    };
+    const run = (s: number) => { for (let t = 0; t < s; t += DT) club.update(DT); };
+    club.booking.getUp();
+    run(1.2);
+    shot('booking-up');
+    run(3);
+    club.booking.knock();
+    run(0.33);
+    shot('booking-knock');
+  });
+
   it('the break between games', () => {
     breakShots();
   });
