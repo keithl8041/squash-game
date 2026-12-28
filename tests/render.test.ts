@@ -507,7 +507,7 @@ function kingShots(): void {
 
 /** Every gesture at four moments, from in front (as the camera sees a player who has turned round) and from the side. */
 function gestureSheet(lefty = false): RasterContext {
-  const kinds: ActKind[] = ['fist', 'bigFist', 'headDown', 'strings', 'applaud', 'argue', 'shrug', 'slump', 'armsUp', 'despair', 'shake', 'scoop', 'throw', 'catch', 'bounce', 'stretch', 'lunge', 'glance', 'glanceR', 'check', 'tapShoe', 'loosen', 'toes', 'twirl', 'tug', 'brow', 'lace'];
+  const kinds: ActKind[] = ['fist', 'bigFist', 'headDown', 'strings', 'applaud', 'argue', 'shrug', 'slump', 'armsUp', 'despair', 'shake', 'swap', 'scoop', 'throw', 'catch', 'bounce', 'stretch', 'lunge', 'glance', 'glanceR', 'check', 'tapShoe', 'loosen', 'toes', 'twirl', 'tug', 'brow', 'lace'];
   const [cw, ch] = [125, 185];
   const r = new RasterContext(cw * 8, ch * kinds.length, '#1b2236');
   const ctx = asCtx(r);

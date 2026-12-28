@@ -69,6 +69,9 @@ export function gesturePose(kind: ActKind, t: number): Pose | null {
     case 'despair':
       // Hands on head.
       return pose({ lean: 0.14, crouch: 0.08, elbow: 1.2, hand: [0.17, 1.62, -0.08], aim: [0.3, 2.0, 0.35], face: [1, 0, 0], free: [-0.15, 1.64, -0.08] });
+    case 'swap':
+      // Both hands to the grip, dead centre: the same in a mirror, so nothing jumps as it changes hands.
+      return pose({ lean: 0.1, hipYaw: 0, footL: [-0.17, 0, 0], footR: [0.17, 0, 0], hand: [0, 1.03, -0.34], aim: [0, 1.6, -0.46], face: [0, 0, -1], free: [0, 0.98, -0.34], look: [0, 1.4, -1] });
     case 'shake':
       return pose({ lean: 0.12, torsoYaw: 0.25, free: [-0.05, 1.05, -0.4] });
     case 'scoop': {

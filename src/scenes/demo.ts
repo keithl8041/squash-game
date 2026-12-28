@@ -53,7 +53,7 @@ export class DemoMatch {
     this.club.update(dt);
     for (const ev of stepWith(this.sim, this.cpus, dt)) {
       if (ev.type === 'ball') this.wear.hit(ev.e);
-      else if (ev.type === 'rallyEnd' && !ev.result.replay) this.club.cheer(ev.result.winner === 0 ? 0 : 1);
+      else if (ev.type === 'rallyEnd' && !ev.result.replay) this.club.cheer(ev.result.winner === 0 ? 0 : 1, ev.outcome.gameWon);
     }
     for (const p of this.sim.players) {
       if (!p.dive) this.sweated.delete(p);

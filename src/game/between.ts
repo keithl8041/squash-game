@@ -202,6 +202,8 @@ export function steerBetween(b: Between, ball: Ball, players: readonly [Player, 
   if (over && !b.mid && players.every((p) => busyFor(p) === 0)) {
     const [p, q] = players;
     b.mid = { x: clamp((p.x + q.x) / 2, 1, COURT.width - 1), z: clamp((p.z + q.z) / 2, 1, COURT.length - 1.2) };
+    // Racquets out of the way as they walk up: you shake with the right.
+    for (const a of players) a.startAct('swap');
   }
   return players.map((p, i) => {
     const other = players[1 - i];
@@ -261,7 +263,7 @@ export function handleBall(b: Between, ball: Ball, players: readonly [Player, Pl
   if (b.phase === 'knock') return knockOn(b, ball, players[b.holder], dt);
   if (b.phase === 'loose') {
     const p = players[b.holder];
-    if (!p || busyFor(p) > 0 || ball.y > PICKUP_TOP || Math.hypot(ball.x - p.x, ball.z - p.z) > PICKUP) return null;
+    if (!p || busyFor(p) > 0 || p.act?.kind === 'swap' || ball.y > PICKUP_TOP || Math.hypot(ball.x - p.x, ball.z - p.z) > PICKUP) return null;
     b.phase = 'carry';
     b.from = [ball.x, ball.y, ball.z];
     b.u = 0;
@@ -320,13 +322,14 @@ function shakeHands(b: Between, [p, q]: readonly [Player, Player], dt: number): 
   if (!b.mid || b.shook > SHAKE) return;
   if (b.shook === 0) {
     const near = Math.abs(Math.abs(p.x - q.x) - 0.84) < 0.16 && Math.abs(p.z - q.z) < 0.16 && p.speed() < 0.6 && q.speed() < 0.6;
-    if (!near) return;
+    if (!near || p.act?.kind === 'swap' || q.act?.kind === 'swap') return;
     for (const a of [p, q]) a.startAct('shake');
   }
   b.shook += dt;
   const done = b.shook > SHAKE;
   // Up and down, twice.
   const y = 1.05 + 0.04 * Math.sin(b.shook * 14);
+  if (done) for (const a of [p, q]) a.startAct('swap');
   for (const a of [p, q]) a.handAt = done ? null : [(p.x + q.x) / 2, y, (p.z + q.z) / 2];
 }
 

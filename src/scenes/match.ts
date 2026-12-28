@@ -80,7 +80,11 @@ function dress(p: Player, player: 0 | 1, other?: Player): void {
   if (p.outfit && other && !other.outfit) other.racquet = racquetAgainst(other.name, other.who, p.outfit.racquet);
 }
 
-function setUp(app: App, rng: SeededRng): Setup {
+/** Whether the last CPU was left-handed, in case you want a rematch. */
+let wasLefty = false;
+
+/** `rematch`: the same person again, not whoever's next about. */
+function setUp(app: App, rng: SeededRng, rematch: boolean): Setup {
   const s = app.settings;
   const league = s.mode === 'box' ? loadLeague() : null;
   if (league) s.box = opponentIn(league, s.box);
@@ -92,7 +96,7 @@ function setUp(app: App, rng: SeededRng): Setup {
   const skill = league ? boxSkill(rung!, box) : rung ? rungSkill(rung) : ballType.cpu;
   const solo = s.mode === 'drills' || s.mode === 'tutorial';
   const names: [string, string] = ['PLAYER 1', solo ? 'FEEDER' : s.mode === '2p' ? 'PLAYER 2' : (rung ?? member)?.short ?? 'CPU'];
-  newOpponents();
+  if (!rematch) newOpponents();
   const o = app.options;
   const match = new Match(o.gamesToWin, o.scoring);
   const sim = new MatchSim(ballType, names, PLAYER_COLORS, [1, s.mode === '2p' || solo ? 1 : skill.aimError], rng, match);
@@ -124,7 +128,8 @@ function setUp(app: App, rng: SeededRng): Setup {
   const demo = typeof location !== 'undefined' && new URLSearchParams(location.search).has('demo');
   const p1 = demo ? new CpuControl(sim, 0, BALL_TYPES[3].cpu, rng, undefined, 'P1') : human(app, 0, 'P1', false);
   // About one CPU in eight plays left-handed, and one member always does.
-  sim.players[1].lefty = (rng() < 0.125 && !GUESTS.some((g) => g.short === names[1])) || rung?.short === 'LEFTY';
+  if (!rematch) wasLefty = (rng() < 0.125 && !GUESTS.some((g) => g.short === names[1])) || rung?.short === 'LEFTY';
+  sim.players[1].lefty = wasLefty;
   return { sim, controllers: humansOff([p1, new CpuControl(sim, 1, skill, rng, (rung ?? member)?.style, GUESTS.some((g) => g.short === names[1]) ? names[1] : undefined)]), versus: true };
 }
 
@@ -254,7 +259,7 @@ export class MatchScene implements Scene, ModeHost {
     rematch = false,
   ) {
     const rng = mulberry32(app.seed ?? Date.now() & 0xffffffff);
-    const { sim, controllers, drill, tutorial, versus } = link ? onlineSetup(app, link) : knockBall !== null ? knockSetup(app, knockBall, rng) : setUp(app, rng);
+    const { sim, controllers, drill, tutorial, versus } = link ? onlineSetup(app, link) : knockBall !== null ? knockSetup(app, knockBall, rng) : setUp(app, rng, rematch);
     this.sim = sim;
     this.controllers = controllers;
     this.me = human(app, 0, 'YOU', false);
@@ -421,7 +426,7 @@ export class MatchScene implements Scene, ModeHost {
         this.trail = [];
         this.hot = ev.type === 'strike' && ev.power === true;
       }
-      else if (ev.type === 'rallyEnd' && !ev.result.replay && !sim.practice) this.club.cheer(this.pleased(ev.result.winner) ? 0 : 1);
+      else if (ev.type === 'rallyEnd' && !ev.result.replay && !sim.practice) this.club.cheer(this.pleased(ev.result.winner) ? 0 : 1, ev.outcome.gameWon);
       else if (ev.type === 'mistime' && this.mode.guides >= 1) {
         const p = sim.players[ev.player];
         this.effects.float(p.x, 2.2, p.z, ev.early ? 'TOO EARLY' : 'TOO LATE', '#ff8a7a', 20, 0.9);

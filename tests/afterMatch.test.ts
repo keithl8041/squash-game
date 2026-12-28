@@ -5,6 +5,9 @@ import { shaken } from '../src/game/between';
 import { NO_INTENT } from '../src/game/controls';
 import type { MatchSim, SimEvent } from '../src/game/sim';
 import { restore, snapshot } from '../src/game/snapshot';
+import { rigInputFor } from '../src/render/entityRenderer';
+import { memberAt } from '../src/render/looks';
+import { skeletonFor } from '../src/render/rig';
 import { RallyRecorder } from '../src/game/replay';
 import { GameOverScene } from '../src/scenes/gameOver';
 import { MatchScene } from '../src/scenes/match';
@@ -73,6 +76,33 @@ describe('after the handshake', () => {
     }
   });
 
+  it('they shake with the right, racquets passed across and back without a jump', () => {
+    const sim = matchWon(newSim(BALL_TYPES[2], mulberry32(1)), [3, 0.02, 5]);
+    sim.players[1].lefty = true;
+    const grip = (i: number) => {
+      const inp = rigInputFor(sim.players[i], null);
+      return { sk: skeletonFor(inp), left: inp.lefty };
+    };
+    let shook = 0;
+    let last = [grip(0), grip(1)];
+    for (let t = 0; sim.stateTimer > 0 && t < 30; t += DT) {
+      step(sim);
+      const now = [grip(0), grip(1)];
+      if (sim.between!.shook > 0 && !shaken(sim.between!)) {
+        shook++;
+        // The racquet's in the left hand, whoever they are.
+        expect(now.map((g) => g.left)).toEqual([true, true]);
+      }
+      if (now[0].left !== last[0].left) {
+        const [a, b] = [last[0].sk.racketHead, now[0].sk.racketHead];
+        expect(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])).toBeLessThan(0.06);
+      }
+      last = now;
+    }
+    expect(shook).toBeGreaterThan(60);
+    expect(last.map((g) => g.left)).toEqual([false, true]);
+  });
+
   it('if player 2 wins, it is player 1 who has the knock', () => {
     const sim = newSim(BALL_TYPES[2], mulberry32(1));
     sim.players.forEach((p, i) => p.place(i ? 4 : 2, 6));
@@ -138,6 +168,23 @@ describe('after the handshake', () => {
     a.tap('Enter');
     frame();
     expect(a.scene).toBeInstanceOf(GameOverScene);
+  });
+});
+
+describe('a rematch', () => {
+  it('is against the same person: looks, habits and hand; a new match is not', () => {
+    for (let seed = 1; seed < 25; seed++) {
+      const a = app('1p');
+      const about = (rematch: boolean, s: number) => {
+        a.seed = s;
+        const { players } = new MatchScene(a, null, null, rematch).sim;
+        return { member: memberAt(1), manner: players[1].manner, lefty: players[1].lefty, racquet: players[1].racquet };
+      };
+      const first = about(false, seed);
+      expect(about(true, seed + 100)).toEqual(first);
+      expect(about(true, seed + 200)).toEqual(first);
+      expect(about(false, seed).member).not.toBe(first.member);
+    }
   });
 });
 

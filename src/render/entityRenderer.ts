@@ -121,7 +121,7 @@ export function rigInputFor(p: Player, contact: ContactGuess | null, x = p.x, z 
   } else lastPrep.delete(p);
   const vx = p.vx + p.slideVx;
   const vz = p.vz + p.slideVz;
-  const inp: RigInput = { x, z, facing: p.facing, speed: Math.hypot(vx, vz), vx, vz, runPhase: p.runPhase, anim: p.anim, dive: p.dive?.t ?? null, lefty: p.lefty, toContact, contactAt, timed, act: p.act, handAt: p.handAt ?? p.handWas, handHold: p.handHold, stringsAt: p.stringsAt };
+  const inp: RigInput = { x, z, facing: p.facing, speed: Math.hypot(vx, vz), vx, vz, runPhase: p.runPhase, anim: p.anim, dive: p.dive?.t ?? null, lefty: p.lefty || p.swapped, toContact, contactAt, timed, act: p.lefty && p.act?.kind === 'swap' ? null : p.act, handAt: p.handAt ?? p.handWas, handHold: p.handHold, stringsAt: p.stringsAt };
   if (time === undefined || p.dive) {
     steppers.delete(p);
     return inp;

@@ -77,9 +77,16 @@ describe('the glass side walls', () => {
 
 describe('a partisan crowd', () => {
   const rolls = Array.from({ length: 200 }, (_, i) => (i + 0.5) / 200);
-  const seen = (winner: 0 | 1, fan?: 0 | 1) => new Set(rolls.map((r) => reactionTo(winner, fan, r)));
+  const seen = (winner: 0 | 1, fan?: 0 | 1) => new Set(rolls.map((r) => reactionTo(winner, fan, r, true)));
+  const share = (how: string, fan?: 0 | 1) => rolls.filter((r) => reactionTo(0, fan, r) === how).length / rolls.length;
 
-  it('fans of the winner celebrate in different ways; fans of the loser never do', () => {
+  it('an ordinary point gets a raised glass, mostly, and hardly ever more', () => {
+    expect(share('toast', 0)).toBeGreaterThan(0.6);
+    expect(share('nothing', 1)).toBeGreaterThan(0.6);
+    for (const fan of [0, 1, undefined] as const) expect(share('pump', fan) + share('cheer', fan) + share('wave', fan) + share('despair', fan)).toBeLessThan(0.03);
+  });
+
+  it('when a game is won, fans of the winner celebrate in different ways; fans of the loser never do', () => {
     for (const w of [0, 1] as const) {
       for (const how of ['pump', 'cheer', 'wave', 'clap'] as const) expect(seen(w, w)).toContain(how);
       const sad = seen(w, (1 - w) as 0 | 1);

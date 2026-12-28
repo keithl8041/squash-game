@@ -3,6 +3,8 @@ import type { Call } from './referee';
 /** What a player's body is doing besides running and hitting: a reaction, or handling the ball. */
 export type ActKind =
   | 'fist' | 'bigFist' | 'headDown' | 'strings' | 'applaud' | 'argue' | 'shrug' | 'slump' | 'armsUp' | 'despair' | 'shake'
+  // The racquet into the other hand, to shake with the right; and back.
+  | 'swap'
   | 'scoop' | 'throw' | 'catch' | 'bounce' | 'none'
   // Waiting for a turn.
   | 'stretch' | 'lunge'
@@ -24,7 +26,7 @@ export interface Act {
 
 /** How long each lasts (s). `bounce` goes on until something else takes over. */
 export const ACT_TIME: Readonly<Record<ActKind, number>> = {
-  fist: 0.9, bigFist: 1.3, headDown: 1.2, strings: 1.3, applaud: 1.2, argue: 1.3, shrug: 0.9, slump: 1.5, armsUp: 1.9, despair: 1.9, shake: 0.9,
+  fist: 0.9, bigFist: 1.3, headDown: 1.2, strings: 1.3, applaud: 1.2, argue: 1.3, shrug: 0.9, slump: 1.5, armsUp: 1.9, despair: 1.9, shake: 0.9, swap: 0.6,
   scoop: 0.45, throw: 0.4, catch: 0.4, bounce: 1e9, none: 0.2,
   stretch: 2.6, lunge: 2.8,
   glance: 0.9, glanceR: 0.9, check: 0.95, tapShoe: 0.9, loosen: 0.9,
@@ -32,6 +34,9 @@ export const ACT_TIME: Readonly<Record<ActKind, number>> = {
   spinRacquet: 3,
   toes: 1.5, twirl: 1.1, tug: 1, brow: 1.1, lace: 2.1,
 };
+
+/** This far into a `swap`, both hands are on the grip and the racquet changes over (s). */
+export const SWAP_AT = 0.25;
 
 /** The big ones are done standing still, turned to the referee and the crowd behind the glass, for this long (s). */
 export const ACT_STAND: Readonly<Partial<Record<ActKind, number>>> = { bigFist: 0.8, slump: 0.7, argue: 0.8, armsUp: 1.3, despair: 1.3 };

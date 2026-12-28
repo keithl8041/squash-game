@@ -1,7 +1,7 @@
 import { COURT } from './court';
 import type { Ball } from './ball';
 import type { PlayerIntent } from './controls';
-import { ACT_TIME, type Act, type ActKind } from './reactions';
+import { ACT_TIME, SWAP_AT, type Act, type ActKind } from './reactions';
 import type { Referee } from './referee';
 import { LATE_SOFT, LEAD, arrivals, depthOf, judge, nearest, timedShot, zoneAt, type Depth, type Timing } from './timing';
 import { chooseShot, isServe, type RallyShot, type ShotKind } from './shots';
@@ -205,6 +205,8 @@ export class Player {
   mistimed: 'early' | 'late' | null = null;
   /** Reacting to a point, or handling the ball between points (drawn over whatever the legs are doing). */
   act: Act | null = null;
+  /** Racquet in the wrong hand for now, to shake with the right (a left-hander has no need: see `rigInputFor`). */
+  swapped = false;
   /** The free hand is on this (world): the ball, or the opponent's hand. `handHold` (0..1) eases it there and away. */
   handAt: [number, number, number] | null = null;
   handHold = 0;
@@ -246,7 +248,7 @@ export class Player {
 
   /** Forget the last rally, staying where they are. */
   newRally(): void {
-    this.relaxed = false;
+    this.relaxed = this.swapped = false;
     this.faceAt = null;
     this.charge = null;
     this.anim = null;
@@ -278,7 +280,9 @@ export class Player {
 
   private advanceAct(dt: number): void {
     if (this.act) {
+      const was = this.act.t;
       this.act.t += dt;
+      if (this.act.kind === 'swap' && was < SWAP_AT && this.act.t >= SWAP_AT) this.swapped = !this.swapped;
       if (this.act.prev) this.act.prev.t += dt;
       if (this.act.t >= ACT_TIME[this.act.kind]) this.act = null;
     }

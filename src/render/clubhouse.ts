@@ -63,23 +63,30 @@ const BUS_SPEED = 7;
 /** A passer-by's visit to the glass, there and back, in metres' worth of walking. */
 const VISIT = 28;
 
-/** What someone does when a point is won. */
-export type Reaction = 'pump' | 'cheer' | 'wave' | 'clap' | 'despair' | 'slump' | 'nothing';
+/** What someone does when a point is won. `toast`: raises their glass an inch or two (or nods, if they haven't one). */
+export type Reaction = 'toast' | 'pump' | 'cheer' | 'wave' | 'clap' | 'despair' | 'slump' | 'nothing';
 
 /** What a face shows. */
 type Mood = 'calm' | 'smile' | 'joy' | 'shock' | 'glum';
 
-/** How likely each reaction is (they add up to 1): their player won it, their player lost it, or they don't mind who wins. */
-const REACTIONS: Record<'won' | 'lost' | 'neutral', [Reaction, number][]> = {
+type Odds = Record<'won' | 'lost' | 'neutral', [Reaction, number][]>;
+/** How likely each reaction is (they add up to 1): their player won it, their player lost it, or they don't mind who wins. It's an English club: most points get a raised glass at most. */
+const REACTIONS: Odds = {
+  won: [['toast', 0.7], ['nothing', 0.18], ['clap', 0.1], ['pump', 0.02]],
+  lost: [['nothing', 0.8], ['toast', 0.12], ['slump', 0.08]],
+  neutral: [['toast', 0.5], ['nothing', 0.4], ['clap', 0.1]],
+};
+/** The end of a game, or the match: now they let go. */
+const BIG_REACTIONS: Odds = {
   won: [['pump', 0.3], ['cheer', 0.25], ['wave', 0.22], ['clap', 0.15], ['nothing', 0.08]],
   lost: [['nothing', 0.5], ['despair', 0.25], ['slump', 0.2], ['clap', 0.05]],
   neutral: [['nothing', 0.45], ['clap', 0.45], ['cheer', 0.1]],
 };
 
-/** Someone's reaction to a point: `fan` is who they support, `roll` (0..1) their mood this time. */
-export function reactionTo(winner: 0 | 1, fan: 0 | 1 | undefined, roll: number): Reaction {
+/** Someone's reaction to a point: `fan` is who they support, `roll` (0..1) their mood this time. `big`: it won the game. */
+export function reactionTo(winner: 0 | 1, fan: 0 | 1 | undefined, roll: number, big = false): Reaction {
   let left = roll;
-  for (const [r, p] of REACTIONS[fan === undefined ? 'neutral' : fan === winner ? 'won' : 'lost']) if ((left -= p) < 0) return r;
+  for (const [r, p] of (big ? BIG_REACTIONS : REACTIONS)[fan === undefined ? 'neutral' : fan === winner ? 'won' : 'lost']) if ((left -= p) < 0) return r;
   return 'nothing';
 }
 
@@ -103,6 +110,8 @@ interface Person {
   fan?: 0 | 1;
   /** Offsets their timing, so nobody moves in step. */
   phase: number;
+  /** A drink they've brought with them. */
+  glass?: Drink;
   /** Here for the pool. */
   pool?: boolean;
   /** What sort of build, if realistic. */
@@ -196,10 +205,10 @@ const POOL_PLAYERS: Person[] = [
 ];
 const GALLERY: Person[] = [
   { x: 8.6, z: 1.9, face: 'front', shirt: '#6f7f4a', hair: '#30231c', skin: SKIN[0], fan: 0, phase: 0.2, shape: 'stout' },
-  { x: 9.3, z: 1.9, face: 'front', shirt: '#8a4a3a', hair: '#7a7774', cut: 'receding', skin: SKIN[2], fan: 0, phase: 1.7, shape: 'older' },
-  { x: 10.9, z: 1.9, face: 'front', shirt: '#41689a', hair: '#1c1716', cut: 'parted', skin: SKIN[1], fan: 1, phase: 2.6, shape: 'sporty' },
+  { x: 9.3, z: 1.9, face: 'front', shirt: '#8a4a3a', hair: '#7a7774', cut: 'receding', skin: SKIN[2], fan: 0, phase: 1.7, shape: 'older', glass: 'stout' },
+  { x: 10.9, z: 1.9, face: 'front', shirt: '#41689a', hair: '#1c1716', cut: 'parted', skin: SKIN[1], fan: 1, phase: 2.6, shape: 'sporty', glass: 'stout' },
   { x: 11.6, z: 1.9, face: 'front', shirt: '#8b8468', hair: '#8c6a3c', cut: 'long', skin: SKIN[0], size: 0.85, fan: 1, phase: 3.3, shape: 'petite' },
-  { x: 13.2, z: 1.9, face: 'front', shirt: '#6a4a7c', hair: '#241b18', skin: SKIN[3], phase: 4.4, shape: 'slim' },
+  { x: 13.2, z: 1.9, face: 'front', shirt: '#6a4a7c', hair: '#241b18', skin: SKIN[3], phase: 4.4, shape: 'slim', glass: 'red' },
 ];
 /** Up in the gallery, unless they're on court. */
 const ALEX: Person = { x: 10.1, z: 1.9, face: 'front', shirt: '#c3c8cd', legs: '#17181d', hair: '#2b1d16', skin: '#c49a7c', fan: 0, phase: 7.3, shape: 'sporty', look: lookFor('ALEX', 1) };
@@ -234,6 +243,7 @@ export class Clubhouse {
   /** Who won the last point, and how many there have been (each gets fresh reactions). */
   private winner: 0 | 1 = 0;
   private points = 0;
+  private big = false;
   private bar = new BarLife(DRINKERS);
   private pool = new PoolGame();
   private pickles: Dog | null = null;
@@ -252,8 +262,9 @@ export class Clubhouse {
     this.booking.update(dt);
   }
 
-  /** A point was won, and the club takes it in its own ways. `winner`: 0 = the player at home here (you), 1 = the other. */
-  cheer(winner: 0 | 1 = 0): void {
+  /** A point was won, and the club takes it in its own ways. `winner`: 0 = the player at home here (you), 1 = the other. `big`: it won the game. */
+  cheer(winner: 0 | 1 = 0, big = false): void {
+    this.big = big;
     this.cheerLeft = CHEER_TIME;
     this.winner = winner;
     this.points++;
@@ -264,9 +275,13 @@ export class Clubhouse {
     if (!this.cheering) return { how: 'nothing', k: 0 };
     const n = this.points * 17.3 + p.phase * 91.7;
     const start = hash(n + 1) * 0.6;
-    const lasts = 0.9 + hash(n + 2) * 1.1;
+    const how = reactionTo(this.winner, p.fan, hash(n), this.big);
     const t = CHEER_TIME - this.cheerLeft - start;
-    return { how: reactionTo(this.winner, p.fan, hash(n)), k: clamp(Math.min(t * 6, (lasts - t) * 4), 0, 1) };
+    // A glass goes up without any hurry, and down again.
+    const calm = how === 'toast';
+    const lasts = calm ? 1.4 + hash(n + 2) * 0.6 : 0.9 + hash(n + 2) * 1.1;
+    const k = clamp(calm ? Math.min(t * 2.8, (lasts - t) * 2.2) : Math.min(t * 6, (lasts - t) * 4), 0, 1);
+    return { how, k: calm ? k * k * (3 - 2 * k) : k };
   }
 
   get cheering(): boolean {
@@ -292,7 +307,10 @@ export class Clubhouse {
     this.curtains(ctx);
     this.clock(ctx);
     this.courtTwo(ctx);
-    for (const p of GALLERY) this.person(ctx, p);
+    for (const p of GALLERY) {
+      const sip = p.glass ? nowAndThen(this.time, p.phase * 2.3, 19 + 3 * p.phase, 2.4) : 0;
+      this.person(ctx, p, p.glass && { drink: { drink: p.glass, level: 0.55 + 0.08 * p.phase, sip } });
+    }
     if (!this.onCourt.includes('ALEX')) this.person(ctx, ALEX);
     this.galleryRail(ctx);
     const { barman } = this.bar;
@@ -709,7 +727,7 @@ export class Clubhouse {
       const holding = drink !== undefined && h === near;
       if (holding) {
         const low: V3 = atTable ? [-s * 0.02, -0.17, -0.44] : [-s * 0.02, -0.27, -0.28];
-        return mix(mix(low, [-s * 0.13, 0.17, -0.25], sip), [s * 0.1, 0.42, -0.12], joy ? react : 0);
+        return mix(mix(low, [-s * 0.13, 0.17, -0.25], sip), how === 'toast' ? [s * 0.02, 0.1, -0.4] : [s * 0.1, 0.42, -0.12], joy || how === 'toast' ? react : 0);
       }
       if (pouring && h === near && this.bar.barman.pouring) {
         const d = this.bar.barman.pouring;
@@ -747,7 +765,7 @@ export class Clubhouse {
       sink: how === 'slump' ? react : how === 'despair' ? react * 0.4 : 0,
       sway: 0.012 * Math.sin(t * 1.1 + p.phase * 3),
       hands: [hand(0), hand(1)],
-      nod: (y > 0 ? -0.22 : -0.03) + 0.3 * sip - 0.35 * watch,
+      nod: (y > 0 ? -0.22 : -0.03) + 0.3 * sip - 0.35 * watch - (how === 'toast' ? 0.16 * react : 0),
       turn: stride !== undefined || pouring ? 0 : side ? 0.5 * glance * dir : toCourt * (0.5 - 0.7 * glance),
       mouth: react > 0.3 ? (joy ? 0.9 : how === 'despair' ? 0.7 : 0) * react : 0,
       blink: blinkAt(t, p.phase / 7),
@@ -1695,7 +1713,7 @@ export class Clubhouse {
           ? { ex: dir * 0.12, ey: -0.2, hx: dir * 0.24, hy: 0 }
           : up
         ? { ex: dir * 0.1, ey: 0.14, hx: dir * (0.12 + 0.03 * Math.sin(t * 5)), hy: 0.4 }
-        : holding ? (joy ? { ex: arm * 0.12, ey: 0.16, hx: arm * 0.17, hy: 0.42 } : null) : a;
+        : holding ? (joy ? { ex: arm * 0.12, ey: 0.16, hx: arm * 0.17, hy: 0.42 } : how === 'toast' ? { ex: (side ? dir : 1) * 0.17, ey: -0.13, hx: (side ? dir * 0.38 : 0.2), hy: 0.1 } : null) : a;
       // Tipped further the less there is left, until the near side of the rim is at their lips.
       const tilt = holding ? -dir * sip * lerp(1.45, 0.75, drink.level) : 0;
       const [c, n] = [Math.cos(tilt), Math.sin(tilt)];
@@ -1724,14 +1742,14 @@ export class Clubhouse {
     if (side) drawArm(-1);
     poly(ctx, [at(-half * 0.8, hip - 0.04), at(half * 0.8, hip - 0.04), at(half + lean, shoulder - 0.04), at(half * 0.6 + lean, shoulder + 0.03), at(-half * 0.6 + lean, shoulder + 0.03), at(-half + lean, shoulder - 0.04)], p.shirt, p.shirt, 0.03 * s);
     line(ctx, at(lean, shoulder), at(headX, shoulder + 0.1), skin, 0.09 * s);
-    const nod = -0.05 * sink;
+    const nod = -0.05 * sink - (how === 'toast' ? 0.018 * react : 0);
     const head = at(headX + (side ? dir * 0.04 * sink : 0), shoulder + 0.2 + nod);
     if (p.cut === 'long') this.longHair(ctx, head, s, side ? dir : 0, hair);
     ellipse(ctx, head.x, head.y, 0.105 * s, 0.13 * s, p.face === 'back' ? hair : skin);
     if (p.face !== 'back') {
       this.hair(ctx, head, s, side ? dir : 0, p);
       const glum = how === 'nothing' && p.fan !== undefined && p.fan !== this.winner;
-      const mood: Mood = react < 0.3 ? 'calm' : joy ? 'joy' : how === 'clap' ? 'smile' : how === 'despair' ? 'shock' : how === 'slump' || glum ? 'glum' : 'calm';
+      const mood: Mood = react < 0.3 ? 'calm' : joy ? 'joy' : how === 'clap' || how === 'toast' ? 'smile' : how === 'despair' ? 'shock' : how === 'slump' || glum ? 'glum' : 'calm';
       this.face(ctx, head, s, side ? dir : 0, mood, p, skin);
     }
 
