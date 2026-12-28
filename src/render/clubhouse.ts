@@ -6,7 +6,7 @@ import { VIEW_H, VIEW_W } from '../engine/view';
 import { COURT } from '../game/court';
 import { board } from '../game/honours';
 import { BarLife, COFFEE, PUMP, WINE, type Drink, type Facing, type Seat } from './barLife';
-import { drawDog } from './dog';
+import { Dog } from './dog';
 import { MEMBERS, lookFor, type Look } from './looks';
 import { BENCH_X, NextBooking } from './nextBooking';
 import { BALL_R, LEDGE, POCKETS, POOL, SLOT, PoolGame } from './pool';
@@ -236,6 +236,7 @@ export class Clubhouse {
   private points = 0;
   private bar = new BarLife(DRINKERS);
   private pool = new PoolGame();
+  private pickles: Dog | null = null;
   /** Everyone, as realistic bodies. */
   private crowd: Crowd | null = null;
   /** The two who have the court after you. */
@@ -1471,7 +1472,8 @@ export class Clubhouse {
     const s = scale * 0.62;
     ellipse(ctx, x, y, 0.66 * s, 0.17 * s, '#4a3140');
     ellipse(ctx, x, y, 0.57 * s, 0.13 * s, '#583b4b');
-    drawDog(ctx, x, y + 0.03 * s, s, { time: this.time, up, mood });
+    if (this.pickles?.size !== s) this.pickles = new Dog(s);
+    this.pickles.draw(ctx, x, y + 0.03 * s, { time: this.time, up, mood });
   }
 
   /** The thickness of the court's glass side walls, green at the edge like any thick glass. */

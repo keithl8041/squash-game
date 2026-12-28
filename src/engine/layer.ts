@@ -1,13 +1,13 @@
 import { VIEW_H, VIEW_W } from './view';
 
-/** An offscreen canvas the size of the view, for things worth painting once. */
+/** An offscreen canvas, for things worth painting once. */
 export type Layer = { canvas: HTMLCanvasElement | OffscreenCanvas; ctx: CanvasRenderingContext2D; scale: number };
 
-/** Null where there is no canvas to be had (tests): draw straight to the screen instead. */
-export function makeLayer(): Layer | null {
-  const scale = Math.min(2, (typeof devicePixelRatio === 'number' && devicePixelRatio) || 1);
-  const w = Math.round(VIEW_W * scale);
-  const h = Math.round(VIEW_H * scale);
+/** Null where there is no canvas to be had (tests): draw straight to the screen instead. The size of the view unless told otherwise; `sharper` for something small and detailed. */
+export function makeLayer(width = VIEW_W, height = VIEW_H, sharper = 1): Layer | null {
+  const scale = Math.min(2, (typeof devicePixelRatio === 'number' && devicePixelRatio) || 1) * sharper;
+  const w = Math.ceil(width * scale);
+  const h = Math.ceil(height * scale);
   let canvas: HTMLCanvasElement | OffscreenCanvas | null = null;
   if (typeof OffscreenCanvas !== 'undefined') canvas = new OffscreenCanvas(w, h);
   else if (typeof document !== 'undefined') {

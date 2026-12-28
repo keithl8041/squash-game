@@ -1,3 +1,4 @@
+import { makeLayer, type Layer } from '../engine/layer';
 import { mix as roll } from '../game/reactions';
 
 /**
@@ -64,6 +65,42 @@ function hairs(ctx: CanvasRenderingContext2D, list: readonly (readonly [number, 
   ctx.globalAlpha = 1;
 }
 
+/** The box he fits in (m from the floor under his middle), tail, ears and shadow and all. */
+const BOX = { left: -0.68, right: 0.68, top: 0.62, bottom: 0.1 } as const;
+/** Steps in a breath, in a head coming up, and in a wag: finer than you can see at his size. */
+const [BREATHS, LIFTS, WAGS] = [4, 10, 12];
+const BREATH = 1.6;
+const WAG = 14;
+
+/**
+ * There's a lot of hair on him, so he's painted onto a layer of his own and
+ * only again when he's moved.
+ */
+export class Dog {
+  private layer: Layer | null | undefined;
+  private shown = '';
+
+  /** `size`: pixels to the metre, in the view. */
+  constructor(readonly size: number) {}
+
+  draw(ctx: CanvasRenderingContext2D, x: number, y: number, m: DogMood): void {
+    const { size: s } = this;
+    const [w, h] = [(BOX.right - BOX.left) * s, (BOX.top + BOX.bottom) * s];
+    if (this.layer === undefined) this.layer = makeLayer(w, h, 2);
+    if (!this.layer) return drawDog(ctx, x, y, s, m);
+    const wag = m.mood === 'pleased' ? Math.round(((m.time * WAG) / (2 * Math.PI)) * WAGS) : 0;
+    const breath = Math.round(Math.sin(m.time * BREATH) * BREATHS);
+    const up = Math.round(m.up * LIFTS) / LIFTS;
+    const key = `${m.mood} ${up} ${breath} ${wag}`;
+    if (key !== this.shown) {
+      this.shown = key;
+      this.layer.ctx.clearRect(0, 0, w, h);
+      drawDog(this.layer.ctx, -BOX.left * s, BOX.top * s, s, { ...m, up });
+    }
+    ctx.drawImage(this.layer.canvas as CanvasImageSource, x + BOX.left * s, y - BOX.top * s, this.layer.canvas.width / this.layer.scale, this.layer.canvas.height / this.layer.scale);
+  }
+}
+
 /** `x`, `y`: the floor under the middle of him on screen; `s`: pixels to the metre. */
 export function drawDog(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, m: DogMood): void {
   ctx.save();
@@ -103,7 +140,7 @@ function paw(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, fil
 }
 
 function body(ctx: CanvasRenderingContext2D, { time, up, mood }: DogMood): void {
-  const br = 0.008 * Math.sin(time * 1.6);
+  const br = 0.008 * Math.sin(time * BREATH);
   const fur = ctx.createLinearGradient(0, 0.36, 0, -0.02);
   fur.addColorStop(0, LIGHT);
   fur.addColorStop(0.5, COAT);
@@ -113,7 +150,7 @@ function body(ctx: CanvasRenderingContext2D, { time, up, mood }: DogMood): void 
   // A short tail, thick at the root, lying behind him; up and going when he's pleased.
   ctx.save();
   ctx.translate(-0.43, 0.13);
-  ctx.rotate(mood === 'pleased' ? -1.0 + 0.35 * Math.sin(time * 14) : 0);
+  ctx.rotate(mood === 'pleased' ? -1.0 + 0.35 * Math.sin(time * WAG) : 0);
   shape(ctx, [[0.06, 0.06], [-0.03, 0.045], [-0.085, -0.02], [-0.105, -0.09], [-0.085, -0.115], [-0.05, -0.075], [0.03, -0.05]], '#ddd3c5');
   hairs(ctx, [[-0.05, 0.02, -0.035, -0.035], [-0.075, -0.02, -0.03, -0.045], [-0.09, -0.06, -0.018, -0.05], [-0.075, -0.09, -0.006, -0.045], [-0.05, -0.06, 0.004, -0.045]], '#ddd3c5', 0.03);
   ctx.restore();
