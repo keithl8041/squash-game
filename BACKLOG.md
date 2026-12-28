@@ -317,14 +317,15 @@ Asked for by Keith: less pub-table drinking, more pool.
 **Requirements**
 - A 6-foot pub pool table in place of the nearer drinking table. The two who sat there now play on it; the other table stays.
 - Every match opens with the balls racked in a triangle, and a break.
-- Real frames of reds and yellows: pick a shot, walk round the table, sometimes chalk up, get down, feather the cue, shoot, and watch. They miss a fair few. Pot one and stay on; go in-off and lose your turn; pot the black early and lose. The loser racks and breaks.
+- Real frames of reds and yellows: pick a shot, walk round the table, sometimes chalk up, get down, feather the cue, shoot, and watch. They miss a fair few. Pot one and stay on; go in-off and lose your turn; pot the black early and lose. When it's over they leave with their drinks and another couple come in (three couples, in turn). One of them puts a coin in the slide on the front of the table; the balls, which wait in the window beside it once they're potted, run out; they rack up and the other one breaks. (The coin slot was spotted missing by Keith's 7-year-old.)
 - The balls are a small simulation: they roll, knock into each other, come off the cushions and drop.
+- Drinks, cues and chalk are where the hands are: a fist round the cue, fingers round the glass, the chalk on the tip. A cue nobody's holding leans on the tall table.
 - A drink on the go: on a tall table while they're playing, in their hand while they wait. When it's empty they go to the bar, and the game waits if it's their turn.
 - They never walk through the table or each other: whoever's finished is back by the drinks before the other sets off, and they go to the bar one at a time.
 - They look up when a point's won, and nobody starts a shot during it, but one under way is finished.
 - Looks only: no sound, and nothing changes in the squash.
 
-**Built:** `src/render/pool.ts` (the game), `poolTable`, `table8` and `overCue` in the clubhouse. Tests: `tests/pool.test.ts`.
+**Built:** `src/render/pool.ts` (the game), `poolTable`, `table8`, `coinSlide`, `cueInHand` and `overCue` in the clubhouse. Close-ups: `spike/pool.html`. Tests: `tests/pool.test.ts`.
 **Left out:** the lamp, which would hang in front of the people behind it, and the cue rack, as there's no wall in view near the table.
 **Playtest:** is it a distraction during rallies?
 

@@ -79,19 +79,53 @@ describe('a night of it', () => {
       for (const w of waiting) if ((w.t -= 0.05) <= 0 && w.t > -0.05) (drinks++, w.p.take());
       quiet = g.shots === shots ? quiet + 0.05 : 0;
       shots = g.shots;
-      if (quiet > 60) throw new Error(`stuck: ${g.state}`);
-      const [a, b] = g.players;
-      if (Math.hypot(a.x - b.x, a.z - b.z) < 0.45) throw new Error(`through each other: ${g.state} ${a.errand} ${b.errand} at ${t}`);
-      for (const p of g.players) {
+      if (quiet > 100) throw new Error(`stuck: ${g.state}`);
+      const all = [...g.players, ...g.leavers];
+      // Off the left of the picture they can be where they like.
+      for (const a of all) for (const b of all) if (a !== b && a.x > -9 && b.x > -9 && Math.hypot(a.x - b.x, a.z - b.z) < 0.45) throw new Error(`through each other: ${g.state} ${a.errand} ${b.errand} at ${t}`);
+      for (const p of all) {
         const [x, z] = [Math.abs(p.x - POOL.x), Math.abs(p.z - POOL.z)];
         // Room for their width too.
         if (x < POOL.halfW + POOL.rail + 0.25 && z < POOL.halfD + POOL.rail + 0.25) throw new Error('on the table');
         if (!(p.level >= 0 && p.level <= 1)) throw new Error('glass');
       }
     }
-    expect(g.players[0].won).toBeGreaterThan(1);
-    expect(g.players[1].won).toBeGreaterThan(1);
+    expect(g.won[0]).toBeGreaterThan(1);
+    expect(g.won[1]).toBeGreaterThan(1);
     expect(drinks).toBeGreaterThan(10);
+  });
+
+  it('when a game is over another couple come and pay, and only then are there balls to rack', () => {
+    const g = new PoolGame();
+    const until = (state: string) => {
+      for (let t = 0; g.state !== state; t += 0.05) {
+        // Nobody serving here, so drinks come straight away.
+        for (const p of g.update(0.05, false)) p.take();
+        if (t > 1500) throw new Error(`never ${state}: ${g.state}`);
+      }
+    };
+    const first = g.players;
+    until('over');
+    expect(g.players).toBe(first);
+    until('changing');
+    const next = g.players;
+    expect(next.map((p) => p.who)).not.toEqual(first.map((p) => p.who));
+    expect(g.leavers).toEqual(first);
+    until('paying');
+    // Every ball is in the table until the coin's in.
+    expect([...g.tray].sort((a, b) => a - b)).toEqual(Array.from({ length: 15 }, (_, i) => i + 1));
+    expect(g.coins).toBe(0);
+    expect(g.shooter.cue).toBe(false);
+    expect(g.leavers).toHaveLength(0);
+    const payer = g.shooter;
+    until('racking');
+    expect(g.coins).toBe(1);
+    expect(g.tray).toHaveLength(0);
+    until('walking');
+    // Whoever didn't pay breaks.
+    expect(g.shooter).not.toBe(payer);
+    expect(g.table.balls.every((b) => !b.down)).toBe(true);
+    expect(g.players).toBe(next);
   });
 
   it('nobody starts a shot while a point is being celebrated, but one under way is finished', () => {

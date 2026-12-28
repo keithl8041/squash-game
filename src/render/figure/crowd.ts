@@ -32,7 +32,9 @@ export interface Pose {
   /** Hands, from the shoulder on that side: [left, right]. Null hangs at rest. */
   hands: [V3 | null, V3 | null];
   /** Folded over a pool table: 0..1, and the hands in body space from the floor. */
-  bend?: { k: number; left: V3; right: V3 };
+  bend?: { k: number; left: V3; right: V3; /** How far the hands have got there, if not as far as the rest of them. */ hands?: number };
+  /** Which way whatever's in their right hand points: the fist closes round it. */
+  grip?: V3;
   /** Chin up (rad), and turned to their right (rad). */
   nod: number;
   turn: number;
@@ -117,7 +119,7 @@ export function crowdSkeleton(p: Pose): Skeleton {
     if (p.bend && k > 0) {
       const down = side < 0 ? p.bend.left : p.bend.right;
       const rest = add(sh, want ?? [side * 0.05, -0.5, -0.06]);
-      at = [0, 1, 2].map((i) => lerp(rest[i], down[i], clamp(k * 1.3, 0, 1))) as V3;
+      at = [0, 1, 2].map((i) => lerp(rest[i], down[i], p.bend!.hands ?? clamp(k * 1.3, 0, 1))) as V3;
     } else at = add(sh, want ?? (p.sit ? [side * -0.03, -0.42, -0.34] : [side * clear, -0.55, -0.05 - 0.3 * Math.sin(walk ? s + (side > 0 ? Math.PI : 0) : 0)]));
     // Elbows out and back; for the cueing arm, up behind.
     const pole: V3 = p.bend && k > 0.5 && side > 0 ? add(sh, [0.25, 0.35, 0.7]) : add(sh, [side * 0.35, at[1] > sh[1] + 0.3 ? 0 : -0.5, 0.35]);
@@ -131,7 +133,7 @@ export function crowdSkeleton(p: Pose): Skeleton {
     hipL: L.hip, hipR: R.hip, kneeL: L.knee, kneeR: R.knee, footL: L.foot, footR: R.foot,
     toeL: L.toe, toeR: R.toe, heelL: L.heel, heelR: R.heel,
     shL, shR, elbowL, elbowR, handL, handR,
-    racketDir: [0, 0.8, -0.6], racketHead: add(handR, [0, 0.4, -0.3]), racketSide: [1, 0, 0],
+    racketDir: p.grip ?? [0, 0.8, -0.6], racketHead: add(handR, [0, 0.4, -0.3]), racketSide: [1, 0, 0],
   };
 }
 
@@ -164,5 +166,10 @@ export function crowdFigure(p: Pose, d: Dress, upper = false): Figure {
 export function world(p: Pose): (v: V3) => V3 {
   const [c, s] = [Math.cos(p.facing) * p.size, Math.sin(p.facing) * p.size];
   return (v) => [p.x + c * v[0] - s * v[2], p.y + v[1] * p.size, p.z + s * v[0] + c * v[2]];
+}
+/** The world to body space. */
+export function intoBody(p: Pose): (v: V3) => V3 {
+  const [c, s] = [Math.cos(p.facing) / p.size, Math.sin(p.facing) / p.size];
+  return ([x, y, z]) => [c * (x - p.x) + s * (z - p.z), (y - p.y) / p.size, c * (z - p.z) - s * (x - p.x)];
 }
 export const onScreen = (cam: Camera, v: V3) => cam.project(v[0], v[1], v[2]);

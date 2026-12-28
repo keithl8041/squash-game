@@ -178,10 +178,23 @@ export class Crowd {
     c.drawImage(renderer!.canvas, 0, 0, w, h, 0, 0, w, h);
   }
 
+  /**
+   * The figure `put` will really show for `f`, which may be a moment old, and how far
+   * across the canvas it's been moved. Anything in their hands has to go with that one.
+   */
+  shown(cam: Camera, key: string, f: Figure): { f: Figure; dx: number; dy: number } {
+    const lot = this.lots[this.lotOf.get(key) ?? -1];
+    const p = lot?.pictures.get(key);
+    if (!p) return { f, dx: 0, dy: 0 };
+    const [now, was] = [cam.project(f.x, 1, f.z), cam.project(p.f.x, 1, p.f.z)];
+    return { f: p.f, dx: now.x - was.x, dy: now.y - was.y };
+  }
+
   /** Put this one in the picture. */
   put(ctx: CanvasRenderingContext2D, cam: Camera, key: string, f: Figure): void {
     this.bodies.set(key, f);
-    if (!this.lotOf.has(key)) this.lotOf.set(key, this.lotOf.size % LOTS);
+    // Someone's top half is drawn along with the rest of them, or the two don't match.
+    if (!this.lotOf.has(key)) this.lotOf.set(key, this.lotOf.get(key.replace('-upper', '')) ?? this.lotOf.size % LOTS);
     const lot = this.lots[this.lotOf.get(key)!];
     const p = lot.pictures.get(key);
     if (!p) {
@@ -190,8 +203,8 @@ export class Crowd {
       return renderer!.copy(ctx, d.body);
     }
     const c = p.d.body;
-    const [now, was] = [cam.project(f.x, 1, f.z), cam.project(p.f.x, 1, p.f.z)];
-    ctx.drawImage(lot.sheet, c.x, c.y, c.w, c.h, c.box.x + now.x - was.x, c.box.y + now.y - was.y, c.box.w, c.box.h);
+    const { dx, dy } = this.shown(cam, key, f);
+    ctx.drawImage(lot.sheet, c.x, c.y, c.w, c.h, c.box.x + dx, c.box.y + dy, c.box.w, c.box.h);
   }
 }
 
