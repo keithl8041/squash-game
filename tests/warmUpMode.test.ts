@@ -112,6 +112,27 @@ describe('the warm-up', () => {
     expect([...servers].sort()).toEqual([0, 1]);
   });
 
+  it('on a gamepad every shot button just hits, Start only pauses, and Back skips', () => {
+    const { a, s, stage, step } = open(1, false);
+    const press = (...on: number[]) => {
+      for (const down of [on, []]) {
+        a.input.pollPads([{ buttons: Array.from({ length: 16 }, (_, i) => ({ pressed: down.includes(i) })), axes: [0, 0] }]);
+        step();
+      }
+    };
+    const paused = () => (s as unknown as { paused: boolean }).paused;
+    for (const shot of [0, 1, 2, 3, 4, 5]) press(shot);
+    press(0, 1);
+    expect(stage()).toBe('hit');
+    press(9);
+    expect(paused()).toBe(true);
+    press(9);
+    expect(paused()).toBe(false);
+    expect(stage()).toBe('hit');
+    press(8);
+    expect(stage()).toBe('match');
+  });
+
   it('ENTER skips to the match from any moment, and it plays on', () => {
     for (let at = 0; at < 14; at += 0.7) {
       const x = open(2);

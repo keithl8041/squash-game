@@ -6,7 +6,7 @@ import type { Player } from '../game/player';
 import type { SimEvent } from '../game/sim';
 import { button } from '../render/button';
 import type { MatchMode, ModeHost } from './matchMode';
-import { CONFIRM_KEYS, DOWN_KEYS, UP_KEYS } from './scene';
+import { DOWN_KEYS, UP_KEYS } from './scene';
 
 /** How long you hit for (s), swapping sides halfway. */
 export const WARM_UP = 45;
@@ -21,12 +21,15 @@ const RESULT_SHOWN = 1.6;
 /** Nobody called it: it's called for them after this long (s). */
 const CALL_BY = 6;
 
+/** On to the match. Not the usual confirm keys: on a pad, A is a shot, and there's hitting to do. */
+const SKIP_KEYS = ['Enter', 'NumpadEnter', 'PadBack'];
+
 type Call = 'up' | 'down';
 
 /**
  * Before a match: a knock-up, one player each side. A straight ball comes back
  * to you and a cross-court goes to the other player, and it really warms the
- * ball. Then a racquet's spun for the serve. ENTER skips to the match.
+ * ball. Then a racquet's spun for the serve. ENTER (Back on a pad) skips to the match.
  */
 export class WarmUpMode implements MatchMode {
   /** The same as the match's, so the court doesn't move when it starts. */
@@ -56,7 +59,7 @@ export class WarmUpMode implements MatchMode {
   update(dt: number): void {
     const { app, sim, audio } = this.host;
     const inp = app.input;
-    if (inp.wasPressed(...CONFIRM_KEYS)) {
+    if (inp.wasPressed(...SKIP_KEYS)) {
       // Straight to it: the racquet's spun without the ceremony.
       this.server = sim.rng() < 0.5 ? 0 : 1;
       this.start();
@@ -156,8 +159,8 @@ export class WarmUpMode implements MatchMode {
     }
     if (inp.touch) button(ctx, inp, VIEW_W - 190, 74, 170, 52, 'SKIP', 'Enter', { size: 20 });
     else {
-      roundRect(ctx, VIEW_W / 2 - 85, 688, 170, 24, 8, 'rgba(10,14,26,0.78)');
-      text(ctx, 'ENTER: start the match', VIEW_W / 2, 700, { size: 13, color: '#dfe4f2', weight: '600' });
+      roundRect(ctx, VIEW_W / 2 - 110, 688, 220, 24, 8, 'rgba(10,14,26,0.78)');
+      text(ctx, 'ENTER / Back: start the match', VIEW_W / 2, 700, { size: 13, color: '#dfe4f2', weight: '600' });
     }
   }
 }

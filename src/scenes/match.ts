@@ -395,6 +395,8 @@ export class MatchScene implements Scene, ModeHost {
     if (canPause && inp.wasPressed('Escape', 'KeyP', 'PadStart')) {
       this.paused = !this.paused;
       this.app.sound.play(this.paused ? 'ui_back' : 'ui_select');
+      // That was for the pause screen: Start mustn't also skip whatever's underneath.
+      if (!this.paused && !this.link) return;
     }
     // Switched away from the page: wait here (online can't).
     if (canPause && inp.wasPressed('AutoPause') && !this.link) this.paused = true;
@@ -476,8 +478,8 @@ export class MatchScene implements Scene, ModeHost {
     const you = link.session.you;
     let intent = this.paused ? NO_INTENT : (this.sim.king ? this.me : this.controllers[you]).think(dt, this.sim);
     const busy = this.desk?.open;
-    this.desk?.update(dt);
-    if (!busy) this.updateChat(dt);
+    const answered = this.desk?.update(dt, this.chatOpen > 0);
+    if (!busy && !answered) this.updateChat(dt);
     // With the chat menu open, the pick buttons don't also play shots.
     if (this.chatOpen > 0 || busy) intent = { ...intent, hard: false, soft: false };
     const events = link.session.update(dt, intent);

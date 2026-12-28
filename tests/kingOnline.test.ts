@@ -416,6 +416,41 @@ describe('the online screen', () => {
     expect(net.room.people).toBe(1);
   }));
 
+  it('on a gamepad: Start asks and accepts, Back says not now, and the prompts say so', () => onScreen(() => ({ ok: true, court: 1 }), async ({ a, net, urls, frame }) => {
+    a.settings.devices = ['pad', 'arrows'];
+    await frame();
+    await frame(undefined, 60);
+    const inside = a.scene as unknown as { match?: MatchScene };
+    const match = Object.values(inside).find((v) => v instanceof MatchScene) as unknown as { chatOpen: number; desk: { open: boolean; draw(c: CanvasRenderingContext2D): void } };
+    const said = () => {
+      const lines: string[] = [];
+      const ctx = stubContext();
+      match.desk.draw(new Proxy(ctx, { get: (o, k) => (k === 'fillText' ? (s: string) => lines.push(s) : Reflect.get(o, k)), set: (o, k, v) => Reflect.set(o, k, v) }));
+      return lines.join('|');
+    };
+    expect(said()).toContain('START: challenge');
+    await frame('PadStart', 5);
+    expect(match.desk.open).toBe(true);
+    await frame('PadStart', 5);
+    expect(match.desk.open).toBe(false);
+
+    const you = net.room.state.king!.who.indexOf('human');
+    const other = net.connect();
+    await frame(undefined, 30);
+    other.take();
+    other.send({ t: 'challenge', to: you, ball: 2 });
+    await frame(undefined, 30);
+    expect(said()).toContain('START: play');
+    await frame('PadBack', 30);
+    expect(match.chatOpen).toBe(0);
+    expect(other.take().some((m) => m.t === 'declined')).toBe(true);
+    other.send({ t: 'challenge', to: you, ball: 2 });
+    await frame(undefined, 30);
+    await frame('PadStart', 30);
+    expect(other.take().some((m) => m.t === 'matched')).toBe(true);
+    expect(urls.at(-1)).toContain('rooms/BCDF');
+  }));
+
   it('no server: says so. A private match still gives you a knock-about, and codes for friends', () => onScreen(() => ({ ok: false }), async ({ a, net, urls, frame }) => {
     await frame();
     await frame(undefined, 5);

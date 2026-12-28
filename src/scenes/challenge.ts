@@ -11,12 +11,12 @@ export type ChallengeMatch = { code: string; ball: number } | { member: number }
 
 const OPEN_KEYS = ['KeyX', 'PadStart'];
 const YES_KEYS = ['KeyY', 'PadStart'];
-const NO_KEYS = ['KeyN'];
+const NO_KEYS = ['KeyN', 'PadBack'];
 const PICKS: readonly string[][] = [
   ['Digit1', 'Numpad1', 'Pad0X'], ['Digit2', 'Numpad2', 'Pad0Y'], ['Digit3', 'Numpad3', 'Pad0A'], ['Digit4', 'Numpad4', 'Pad0B'],
-  ['Digit5', 'Numpad5'], ['Digit6', 'Numpad6'], ['Digit7', 'Numpad7'],
+  ['Digit5', 'Numpad5', 'Pad0RB'], ['Digit6', 'Numpad6'], ['Digit7', 'Numpad7'],
 ];
-const PAD_NAMES = ['X', 'Y', 'A', 'B'];
+const PAD_NAMES = ['X', 'Y', 'A', 'B', 'RB'];
 /** The list closes by itself after this long; a question goes away after this long, as the server's does (s). */
 const OPEN_FOR = 6;
 const ASK_FOR = 15;
@@ -53,7 +53,8 @@ export class ChallengeDesk {
     return kingName(this.session.sim.king!, n, this.session.you);
   }
 
-  update(dt: number): void {
+  /** `chatting`: the quick chat's open, and Back closes that. Returns whether it answered someone, so the press isn't used twice. */
+  update(dt: number, chatting = false): boolean {
     const { session, app } = this;
     const inp = app.input;
     for (const m of session.news.splice(0)) {
@@ -74,18 +75,21 @@ export class ChallengeDesk {
       const pick = PICKS.findIndex((keys) => inp.wasPressed(...keys));
       if (pick >= 0 && pick < who.length) this.ask(who[pick]);
       else if (inp.wasPressed(...OPEN_KEYS)) this.listOpen = 0;
-      return;
+      return false;
     }
     const a = this.asked[0];
-    if (a && inp.wasPressed(...YES_KEYS, ...NO_KEYS)) {
-      const yes = inp.wasPressed(...YES_KEYS);
+    const yes = inp.wasPressed(...YES_KEYS);
+    if (a && (yes || inp.wasPressed(...(chatting ? ['KeyN'] : NO_KEYS)))) {
       session.answer(a.from, yes);
       this.asked.shift();
       app.sound.play(yes ? 'ui_select' : 'ui_back');
-    } else if (!this.asking && this.others().length && inp.wasPressed(...OPEN_KEYS)) {
+      return true;
+    }
+    if (!this.asking && this.others().length && inp.wasPressed(...OPEN_KEYS)) {
       this.listOpen = OPEN_FOR;
       app.sound.play('ui_move');
     }
+    return false;
   }
 
   private ask(n: number): void {
@@ -106,6 +110,8 @@ export class ChallengeDesk {
 
   draw(ctx: CanvasRenderingContext2D): void {
     const inp = this.app.input;
+    // Only what they're holding: on a pad, "X" is a hard shot.
+    const pad = this.app.settings.devices[0] === 'pad';
     const a = this.asked[0];
     if (this.listOpen > 0) {
       const who = this.others();
@@ -115,27 +121,29 @@ export class ChallengeDesk {
       text(ctx, `SINGLES ON ${BALL_TYPES[this.app.settings.ballIndex].name.toUpperCase()}: WHO WITH?`, X + 16, TOP + 20, { size: 13, align: 'left', color: '#5be49b', weight: '800' });
       who.forEach((n, i) => {
         const y = TOP + 40 + (i + 0.5) * row;
-        const pad = PAD_NAMES[i] ? ` / ${PAD_NAMES[i]}` : '';
         inp.zone(X, y - row / 2, 300, row, PICKS[i][0]);
-        text(ctx, inp.touch ? this.name(n) : `${i + 1}${pad}   ${this.name(n)}`, X + 16, y, { size: 17, align: 'left', color: bodies[n].color, weight: '700' });
+        text(ctx, inp.touch ? this.name(n) : `${pad ? PAD_NAMES[i] ?? '' : i + 1}   ${this.name(n)}`, X + 16, y, { size: 17, align: 'left', color: bodies[n].color, weight: '700' });
         if (king!.who[n] === 'cpu') text(ctx, 'computer', X + 284, y, { size: 12, align: 'right', color: '#9aa4bf', weight: '600' });
       });
       return;
     }
     if (a) {
-      roundRect(ctx, X, TOP, 300, inp.touch ? 120 : 74, 12, 'rgba(10,14,26,0.94)', '#ffd23a');
+      roundRect(ctx, X, TOP, 300, inp.touch ? 120 : 98, 12, 'rgba(10,14,26,0.94)', '#ffd23a');
       text(ctx, `${this.name(a.from)} wants a match`, X + 150, TOP + 24, { size: 19, color: '#ffd23a', weight: '800' });
       if (inp.touch) {
         button(ctx, inp, X + 14, TOP + 52, 130, 54, 'PLAY', 'KeyY', { primary: true, size: 22 });
         button(ctx, inp, X + 156, TOP + 52, 130, 54, 'NOT NOW', 'KeyN', { size: 20 });
-      } else text(ctx, `singles on ${BALL_TYPES[a.ball].name}  ·  Y play  ·  N not now`, X + 150, TOP + 52, { size: 14, color: '#dfe4f2', weight: '600' });
+      } else {
+        text(ctx, `singles on ${BALL_TYPES[a.ball].name}`, X + 150, TOP + 48, { size: 14, color: '#dfe4f2', weight: '600' });
+        text(ctx, pad ? 'START: play   ·   BACK: not now' : 'Y: play   ·   N: not now', X + 150, TOP + 74, { size: 15, color: '#ffffff', weight: '700' });
+      }
       return;
     }
     const line = this.asking ? `Asked ${this.asking.name}… ${Math.ceil(this.asking.t)}` : this.note?.line;
     // On your own among friends: nobody to ask.
     if (!line && !this.others().length) return;
     roundRect(ctx, X, TOP, 300, 40, 10, 'rgba(10,14,26,0.82)', line ? '#ffd23a' : undefined);
-    text(ctx, line ?? (inp.touch ? 'TAP: CHALLENGE TO A MATCH' : 'X / Start: challenge to a match'), X + 150, TOP + 20, { size: 15, color: line ? '#ffd23a' : '#5be49b', weight: '700' });
+    text(ctx, line ?? (inp.touch ? 'TAP: CHALLENGE TO A MATCH' : `${pad ? 'START' : 'X'}: challenge to a match`), X + 150, TOP + 20, { size: 15, color: line ? '#ffd23a' : '#5be49b', weight: '700' });
     if (!line) inp.zone(X, TOP, 300, 40, 'KeyX');
   }
 }

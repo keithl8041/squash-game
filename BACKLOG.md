@@ -227,7 +227,7 @@ The way in to online play: an endless game to wait in, on three quarters of a co
 `KingRoom` (`src/net/kingRoom.ts`) runs a court for up to 6 people, dropping in and out at any time; a member takes over from anyone who leaves mid-rally. Private courts for friends use a code, and have no members on them (`KingState.members`): a seat can be empty, alone you wait, and with two the loser comes straight back on. `src/net/courts.ts` (in the `GameLobby` Durable Object) sends arrivals to the busiest court with room and opens another when they're full. Each court is a Durable Object of its own, so there's no fixed limit; the allocator is the one shared part, and it is only asked once per arrival. Tests: `tests/courts.test.ts` (1,000 arrivals), `tests/kingOnline.test.ts`.
 
 ### KNG-003 — Challenges `built, needs a playtest`
-`src/scenes/challenge.ts`: ask anyone on your court for a singles match; both get a fresh room code. Members accept at once, as a local match. Only people on the same court can be challenged.
+`src/scenes/challenge.ts`: ask anyone on your court for a singles match; both get a fresh room code. Members accept at once, as a local match. Only people on the same court can be challenged. The prompts name the buttons of whatever you're playing with ("X" on a pad is a hard shot, not the X key).
 
 ### SRV-HAB — Habits before the serve, server and receiver `built, needs a playtest`
 **Requirements**
@@ -249,7 +249,7 @@ The way in to online play: an endless game to wait in, on three quarters of a co
 - The CPU hits tidily whoever it is, and is its usual self once the match starts.
 - Then the spin: player 2 spins their racquet, player 1 calls up or down (called for them after 6 s), and whoever wins it serves.
 - Everyone walks to their marks: no cut. The score and stats start from nothing.
-- ENTER skips it at any moment, with the server picked at random. A **Warm-up** setting turns it off (player 1 then serves first, as before). A rematch goes straight in with a warm ball.
+- ENTER (Back on a pad, as A is a shot) skips it at any moment, with the server picked at random. A **Warm-up** setting turns it off (player 1 then serves first, as before). A rematch goes straight in with a warm ball.
 
 **Built:** `src/scenes/warmUpMode.ts` on `MatchSim.open`, with `Referee.due` saying whose ball it is, decided by the half it'll land in. `ModeHost.startMatch` hands over to the match. Between tidy players: 35 to 45 shots, about a third to themselves, and the ball ends 83 to 96% warm. Tests: `tests/warmUpMode.test.ts`.
 **Not in snapshots:** it's local only. Taking it online would need `open` and `partner` added.
