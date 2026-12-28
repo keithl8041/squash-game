@@ -6,6 +6,7 @@ import { VIEW_H, VIEW_W } from '../engine/view';
 import { COURT } from '../game/court';
 import { board } from '../game/honours';
 import { BarLife, COFFEE, PUMP, WINE, type Drink, type Facing, type Seat } from './barLife';
+import { drawDog } from './dog';
 import { MEMBERS, lookFor, type Look } from './looks';
 import { BENCH_X, NextBooking } from './nextBooking';
 import { BALL_R, LEDGE, POCKETS, POOL, SLOT, PoolGame } from './pool';
@@ -1457,91 +1458,20 @@ export class Clubhouse {
   }
 
   /**
-   * The club dog, asleep by the tables. Now and then he lifts his head to watch
-   * for a bit, and the odd point wakes him: a scruffy white terrier
-   * with dark folded ears and tan round the eyes, drawn from life. Yours,
+   * Pickles, the club dog, asleep by the tables (`dog.ts`). Now and then he
+   * lifts his head to watch for a bit, and the odd point wakes him. Yours,
    * whatever anyone says.
    */
   private dog(ctx: CanvasRenderingContext2D): void {
     // How far up his head is (0 = asleep): slowly up, and slowly down again.
     const woken = this.cheering && hash(this.points) < 0.2 ? clamp(Math.min((CHEER_TIME - this.cheerLeft) * 2, this.cheerLeft * 2), 0, 1) : 0;
     const up = Math.max(woken, nowAndThen(this.time, 3, 45, 6));
-    const awake = up > 0.5;
-    const pleased = awake && woken > 0 && this.winner === 0;
-    const sulking = awake && woken > 0 && this.winner === 1;
-    const c = this.cam.project(-1.9, 0, 9.35);
-    const s = c.scale;
-    const at = (dx: number, y: number): Pt => ({ x: c.x + dx * s, y: c.y - y * s });
-    const blob = (dx: number, y: number, rx: number, ry: number, fill: string) => {
-      const o = at(dx, y);
-      ellipse(ctx, o.x, o.y, rx * s, ry * s, fill);
-    };
-    const [coat, shade, light, ticking] = ['#cbc1b4', '#a89d92', '#ddd5c9', '#6f6a68'];
-    const [ear, tan, ink] = ['#38231a', '#9c6238', '#14100f'];
-    const hair = Math.max(1, 0.012 * s);
-    const breath = 0.008 * Math.sin(this.time * 1.6);
-    const wag = pleased ? 0.04 * Math.sin(this.time * 7) : 0;
-
-    ellipse(ctx, c.x, c.y, 0.62 * s, 0.17 * s, '#4a3140');
-    ellipse(ctx, c.x, c.y, 0.53 * s, 0.13 * s, '#583b4b');
-    // Tail, back and haunch.
-    line(ctx, at(-0.38, 0.15), at(-0.52, 0.22 + wag), coat, 0.055 * s);
-    blob(-0.1, 0.15, 0.33, 0.14 + breath, coat);
-    blob(-0.29, 0.12, 0.15, 0.125, coat);
-    ctx.save();
-    ctx.globalAlpha = 0.22;
-    // Grey ticking: small flecks along the lie of the coat.
-    for (let k = 0; k < 18; k++) {
-      const [x, y] = [-0.37 + 0.36 * hash(k), 0.13 + 0.1 * hash(k + 40)];
-      line(ctx, at(x, y), at(x - 0.028, y - 0.006), ticking, (0.014 + 0.012 * hash(k + 80)) * s);
-    }
-    ctx.restore();
-    line(ctx, at(-0.17, 0.09), at(-0.19, 0.02), shade, hair);
-    // A back foot tucked under, pads showing, and the front legs stretched out.
-    blob(-0.11, 0.03, 0.055, 0.03, coat);
-    blob(-0.095, 0.03, 0.022, 0.015, ink);
-    line(ctx, at(0.08, 0.07), at(0.2, 0.015), shade, 0.07 * s);
-    line(ctx, at(0.14, 0.07), at(0.43, 0.02), coat, 0.07 * s);
-
-    // The head faces us: chin on the paws, or up when there's something to see.
-    const hx = 0.25;
-    const hy = 0.17 + 0.05 * up;
-    line(ctx, at(0.08, 0.17), at(hx - 0.02, hy), coat, 0.18 * s);
-    // Scruff standing up along the neck.
-    for (let k = 0; k < 6; k++) line(ctx, at(0.02 + k * 0.025, 0.25 + k * 0.004), at(-0.005 + k * 0.025, 0.285 + (k % 2) * 0.012), coat, hair);
-    blob(hx, hy + 0.02, 0.118, 0.115, coat);
-    // Tan between ear and eye, the white blaze left between them.
-    for (const d of [-1, 1]) blob(hx + d * 0.083, hy + 0.05, 0.034, 0.062, tan);
-    blob(hx, hy - 0.045, 0.082, 0.07, light);
-    // Beard.
-    for (let k = -3; k <= 3; k++) line(ctx, at(hx + k * 0.021, hy - 0.09), at(hx + k * 0.025, hy - 0.128 + Math.abs(k) * 0.007), light, hair * 1.3);
-    // Ears folded over: a little lifted when he's pleased, flat when he isn't.
-    const lift = pleased ? 0.02 : sulking ? -0.025 : 0;
-    for (const d of [-1, 1]) {
-      poly(ctx, [at(hx + d * 0.05, hy + 0.125), at(hx + d * 0.105, hy + 0.15 + lift), at(hx + d * 0.15, hy + 0.11 + lift), at(hx + d * 0.178, hy + 0.012 + lift * 1.6), at(hx + d * 0.13, hy + 0.035 + lift), at(hx + d * 0.1, hy + 0.09)], ear);
-    }
-    for (const d of [-1, 1]) {
-      const [ex, ey] = [hx + d * 0.054, hy + 0.03];
-      if (awake) {
-        blob(ex, ey, 0.024, 0.025, ink);
-        blob(ex + 0.006, ey + 0.009, 0.007, 0.007, '#ffffff');
-        // Worried eyebrows.
-        if (sulking) line(ctx, at(ex - d * 0.022, ey + 0.047), at(ex + d * 0.022, ey + 0.032), ear, hair * 1.3);
-      } else {
-        // Shut: a soft curve.
-        const lid = at(ex, ey + 0.012);
-        ctx.beginPath();
-        ctx.arc(lid.x, lid.y, 0.024 * s, 0.15 * Math.PI, 0.85 * Math.PI);
-        ctx.strokeStyle = ink;
-        ctx.lineWidth = hair * 0.8;
-        ctx.stroke();
-      }
-    }
-    // The corners of the mouth: a small smile, a droop, or flat.
-    const droop = sulking ? 0.014 : pleased ? -0.012 : 0.002;
-    for (const d of [-1, 1]) line(ctx, at(hx, hy - 0.08), at(hx + d * 0.034, hy - 0.08 - droop), ink, hair);
-    blob(hx, hy - 0.04, 0.033, 0.027, ink);
-    blob(hx - 0.008, hy - 0.03, 0.01, 0.005, '#55504f');
+    const mood = woken > 0 && up > 0.5 ? (this.winner === 0 ? 'pleased' : this.winner === 1 ? 'sulking' : 'calm') : 'calm';
+    const { x, y, scale } = this.cam.project(-1.9, 0, 9.35);
+    const s = scale * 0.62;
+    ellipse(ctx, x, y, 0.66 * s, 0.17 * s, '#4a3140');
+    ellipse(ctx, x, y, 0.57 * s, 0.13 * s, '#583b4b');
+    drawDog(ctx, x, y + 0.03 * s, s, { time: this.time, up, mood });
   }
 
   /** The thickness of the court's glass side walls, green at the edge like any thick glass. */

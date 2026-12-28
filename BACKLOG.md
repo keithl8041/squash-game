@@ -545,6 +545,9 @@ Now a Worker with static assets and the rooms' Durable Object (was Pages): `wran
 
 ---
 
+### CLB-DOG — Pickles, from photographs `done`
+`src/render/dog.ts`: the club dog redrawn after the real one (folded dark ears, tan past the eyes, white blaze, big nose, beard, ruff, grey flecks). Asleep, watching, pleased when you win a point (tongue and tail) and worried when you don't. Close-ups at `/spike/dog.html`. The photos aren't in the repo.
+
 ## Epic: Multiplayer-ready (cheap now, pays off later)
 
 ### MP-001 — Keep the simulation deterministic & input-driven `done` (MVP rule, not a feature)

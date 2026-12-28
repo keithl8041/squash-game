@@ -117,6 +117,9 @@ export class RasterContext {
   scale(x: number, y: number): void {
     this.transform(x, 0, 0, y, 0, 0);
   }
+  rotate(a: number): void {
+    this.transform(Math.cos(a), Math.sin(a), -Math.sin(a), Math.cos(a), 0, 0);
+  }
   setLineDash(): void {}
   createLinearGradient(): FlatGradient {
     return new FlatGradient();
@@ -171,6 +174,16 @@ export class RasterContext {
   lineTo(x: number, y: number): void {
     if (!this.cur) this.moveTo(x, y);
     else this.cur.push(this.tx(x, y));
+  }
+  quadraticCurveTo(cx: number, cy: number, x: number, y: number): void {
+    if (!this.cur) this.moveTo(cx, cy);
+    const [x0, y0] = this.cur!.at(-1)!;
+    const [x1, y1] = this.tx(cx, cy);
+    const [x2, y2] = this.tx(x, y);
+    for (let i = 1; i <= 8; i++) {
+      const [t, u] = [i / 8, 1 - i / 8];
+      this.cur!.push([u * u * x0 + 2 * u * t * x1 + t * t * x2, u * u * y0 + 2 * u * t * y1 + t * t * y2]);
+    }
   }
   closePath(): void {
     if (this.cur && this.cur.length) this.cur.push([...this.cur[0]] as [number, number]);
