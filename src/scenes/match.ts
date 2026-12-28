@@ -27,6 +27,8 @@ import { drawWipe } from '../render/wipe';
 import { drawTimingGuide } from '../render/timingGuide';
 import { drawWallTitle } from '../render/wallTitle';
 import { memberAt, newOpponents } from '../render/looks';
+import { loadOutfit } from '../render/outfit';
+import { racquetAgainst } from '../render/racquet';
 import { CourtWear } from '../render/wear';
 import { Effects } from '../render/effects';
 import { predictContact } from '../render/contact';
@@ -72,6 +74,12 @@ function human(app: App, player: 0 | 1, label: string, twoPlayer: boolean): Huma
   }, label);
 }
 
+/** Into whatever they've picked. The other one swaps racquets if it's the same as theirs. */
+function dress(p: Player, player: 0 | 1, other?: Player): void {
+  p.outfit = loadOutfit(player) ?? undefined;
+  if (p.outfit && other && !other.outfit) other.racquet = racquetAgainst(other.name, other.who, p.outfit.racquet);
+}
+
 function setUp(app: App, rng: SeededRng): Setup {
   const s = app.settings;
   const league = s.mode === 'box' ? loadLeague() : null;
@@ -91,6 +99,8 @@ function setUp(app: App, rng: SeededRng): Setup {
   if (names[1] === 'CPU') sim.players[1].manner = memberAt(1);
   sim.players[0].lefty = s.lefty[0];
   sim.players[1].lefty = s.mode === '2p' && s.lefty[1];
+  if (s.mode === '2p') dress(sim.players[1], 1, sim.players[0]);
+  dress(sim.players[0], 0, sim.players[1]);
   const humansOff = (controllers: [Controller, Controller]) => {
     // Assist off: no help for the human players (a CPU keeps its tuning).
     if (o.assist === 'off') controllers.forEach((c, i) => c.kind === 'human' && (sim.players[i].assist = 0));
@@ -129,6 +139,7 @@ function knockSetup(app: App, ballIndex: number, rng: SeededRng): Setup {
   const sim = new MatchSim(ballType, ['YOU', 'CPU'], PLAYER_COLORS, [1, skill.aimError], rng);
   const you = sim.players[0];
   you.lefty = app.settings.lefty[0];
+  dress(you, 0, sim.players[1]);
   you.timed = app.options.shotControl === 'timing';
   if (app.options.assist === 'off') you.assist = 0;
   // Keeps it going rather than going for winners.
@@ -166,14 +177,16 @@ function onlineSetup(app: App, link: OnlineLink): Setup {
   if (sim.king) {
     // Who's in the seats changes with every rally: see `seatKing`.
     sim.bodies[you].lefty = app.settings.lefty[0];
+    dress(sim.bodies[you], 0);
     link.session.setTimed(app.options.shotControl === 'timing');
     return { sim, controllers: [new RemoteControl(), new RemoteControl()] };
   }
   const controllers: [Controller, Controller] = you === 0
     ? [human(app, 0, 'YOU', false), new RemoteControl()]
     : [new RemoteControl(), human(app, 0, 'YOU', false)];
-  // Your own handedness; the opponent's isn't sent, so they show right-handed.
+  // Your own handedness and look; the opponent's aren't sent, so they show right-handed and as usual.
   link.session.sim.players[you].lefty = app.settings.lefty[0];
+  dress(link.session.sim.players[you], 0, link.session.sim.players[1 - you]);
   link.session.setTimed(app.options.shotControl === 'timing');
   return { sim: link.session.sim, controllers };
 }

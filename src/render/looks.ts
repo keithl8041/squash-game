@@ -31,6 +31,8 @@ const STRONG: Build = { shoulders: 1.1, waist: 1.03, hips: 1, limbs: 1.08 };
 const SLIGHT: Build = { shoulders: 0.85, waist: 0.84, hips: 1.02, limbs: 0.86 };
 const CURVY: Build = { shoulders: 0.92, waist: 1, hips: 1.17, limbs: 0.98 };
 
+export const BUILDS = { lean: LEAN, solid: SOLID, strong: STRONG, slight: SLIGHT, curvy: CURVY };
+
 /** The two people playing: local players 1 and 2, or both ends of an online match. */
 const PLAYERS: readonly [Look, Look] = [
   { skin: '#b87a50', hair: '#1d1512', style: 'curly', build: LEAN },
@@ -79,10 +81,13 @@ const FESTIVE_MEMBERS = MEMBERS.map(hatted);
 /** Which member is playing the CPU's part this time. */
 export const memberAt = (id: number) => (visit * 2 + id) % MEMBERS.length;
 
+/** Player 1 wears a Christmas hat all December, and so does one of the title screen's CPUs. */
+export const festive = (id: number, today = new Date()) => id % 2 === 0 && today.getMonth() === 11;
+
 /** What this player looks like. Player 1 (and the first of the title screen's two CPUs) wears a Christmas hat all December. Online, both ends see the same two people whatever they're labelled. */
 export function lookFor(name: string, id: number, today = new Date()): Look {
   if (Object.hasOwn(CAST, name)) return CAST[name];
-  const hat = id % 2 === 0 && today.getMonth() === 11;
+  const hat = festive(id, today);
   if (name === 'CPU') return (hat ? FESTIVE_MEMBERS : MEMBERS)[memberAt(id)];
   // King of the Court has more than two people.
   if (id > 1) return (hat ? FESTIVE_MEMBERS : MEMBERS)[id % MEMBERS.length];

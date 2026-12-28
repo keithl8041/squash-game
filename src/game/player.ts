@@ -148,6 +148,19 @@ export interface PlayerStats {
   shots: number;
 }
 
+/** A look someone's picked: a place in each list of choices (`render/outfit.ts`). */
+export interface Outfit {
+  skin: number;
+  style: number;
+  hair: number;
+  build: number;
+  beard: number;
+  glasses: number;
+  band: number;
+  skirt: number;
+  racquet: number;
+}
+
 export class Player {
   x = 0;
   z = 0;
@@ -205,6 +218,8 @@ export class Player {
   who: number;
   /** Their racquet, if one's been dealt; otherwise it goes by name. */
   racquet: number | undefined = undefined;
+  /** What they've chosen to look like, if they have. */
+  outfit: Outfit | undefined = undefined;
   /** Which club member they are, for their habits; otherwise it goes by `who`. */
   manner: number | undefined = undefined;
 

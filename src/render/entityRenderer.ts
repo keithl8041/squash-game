@@ -1,5 +1,6 @@
 import { overGlass } from './courtRenderer';
-import { lookFor } from './looks';
+import { festive, lookFor } from './looks';
+import { lookOf } from './outfit';
 import { racquetFor } from './racquet';
 import type { Camera } from '../engine/camera';
 import { ellipse, line, text } from '../engine/draw';
@@ -168,7 +169,7 @@ export function drawPlayer(ctx: CanvasRenderingContext2D, cam: Camera, v: Player
   const charge = p.charged();
   if (charge > 0) drawCharge(ctx, cam, x, z, charge, time);
 
-  drawRig(ctx, cam, rigInputFor(p, v.contact ?? null, x, z, time), { shirt: p.color, racquet: racquetFor(p.name, p.who, p.racquet), look: lookFor(p.name, p.who) });
+  drawRig(ctx, cam, rigInputFor(p, v.contact ?? null, x, z, time), { shirt: p.color, racquet: racquetFor(p.name, p.who, p.outfit?.racquet ?? p.racquet), look: p.outfit ? lookOf(p.outfit, festive(p.who)) : lookFor(p.name, p.who) });
 
   const head = labelAnchor(cam, x, z);
   text(ctx, v.label, head.x, head.y, { size: Math.max(12, 0.16 * s), color: p.color, shadow: true });

@@ -22,7 +22,7 @@ export interface SimSnapshot {
 const SIM_FIELDS = ['state', 'stateTimer', 'matchOver', 'lastStriker', 'toss', 'tossKind', 'pressure', 'thrownFrom', 'serveSide', 'serveLean', 'blockT', 'practice', 'warmth', 'queued', 'serveT', 'bounce', 'gather', 'between', 'rallyShots', 'king', 'serveWait', 'holds', 'waited'] as const;
 
 // Handedness is how each side draws its players, not match state.
-const PLAYER_SKIP = ['id', 'name', 'color', 'lefty', 'who', 'racquet', 'manner'];
+const PLAYER_SKIP = ['id', 'name', 'color', 'lefty', 'who', 'racquet', 'outfit', 'manner'];
 
 /** All that matters of someone who's waiting (the rest is reset as they come on). */
 const WAITING_FIELDS = ['x', 'z', 'px', 'pz', 'vx', 'vz', 'facing', 'act', 'runPhase', 'timed', 'speedMul'] as const;

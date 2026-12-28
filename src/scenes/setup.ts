@@ -8,6 +8,7 @@ import { BOX_BALL, BOX_SIZE, YOU, loadLeague, memberCalled, opponentIn, roundNew
 import { LADDER, isUnlocked, loadProgress, type LadderProgress } from '../game/ladder';
 import { drawBackdrop } from '../render/courtRenderer';
 import { drawBallBadge } from '../render/hud';
+import { DressingScene } from './dressing';
 import { MatchScene } from './match';
 import { OnlineScene } from './online';
 import { BACK_KEYS, CONFIRM_KEYS, DOWN_KEYS, LEFT_KEYS, PLAYER_COLORS, RIGHT_KEYS, UP_KEYS, type App, type GameMode, type Scene } from './scene';
@@ -82,6 +83,7 @@ export class SetupScene implements Scene {
       this.app.sound.play('ui_select');
       this.app.go(s.mode === 'online' ? new OnlineScene(this.app) : new MatchScene(this.app));
     }
+    if (inp.wasPressed('KeyL')) this.app.go(new DressingScene(this.app, () => new SetupScene(this.app)));
     if (inp.wasPressed('KeyO')) this.app.go(new SettingsScene(this.app, () => new SetupScene(this.app)));
     if (inp.wasPressed(...BACK_KEYS)) {
       this.app.sound.play('ui_back');
@@ -187,14 +189,15 @@ export class SetupScene implements Scene {
     text(ctx, 'Power kill:  under a lob, hold hard until the ring fills, then let go as the ball arrives', VIEW_W / 2, timing ? 668 : 664, { size: 13, color: '#ffb02e', weight: '600' });
     if (!timing) text(ctx, 'Disguise:  hold the shot key to delay the swing  ·  while holding, press the other key to switch shot late', VIEW_W / 2, 681, { size: 13, color: '#ffd23a', weight: '600' });
     if (this.app.input.touch) this.touchButtons(ctx);
-    else text(ctx, '↑↓ choose  ·  ←→ change  ·  ENTER start  ·  O settings  ·  ESC back', VIEW_W / 2, timing ? 690 : 701, { size: 14, color: '#9aa4bf', weight: '500' });
+    else text(ctx, '↑↓ choose  ·  ←→ change  ·  ENTER start  ·  L your look  ·  O settings  ·  ESC back', VIEW_W / 2, timing ? 690 : 701, { size: 14, color: '#9aa4bf', weight: '500' });
   }
 
   private touchButtons(ctx: CanvasRenderingContext2D): void {
     const inp = this.app.input;
-    button(ctx, inp, 240, 644, 170, 62, 'BACK', 'Escape');
-    button(ctx, inp, 430, 644, 210, 62, 'SETTINGS', 'KeyO');
-    button(ctx, inp, 660, 644, 380, 62, 'PLAY', 'Enter', { primary: true, size: 28 });
+    button(ctx, inp, 240, 644, 140, 62, 'BACK', 'Escape');
+    button(ctx, inp, 394, 644, 180, 62, 'SETTINGS', 'KeyO');
+    button(ctx, inp, 588, 644, 180, 62, 'YOUR LOOK', 'KeyL');
+    button(ctx, inp, 782, 644, 258, 62, 'PLAY', 'Enter', { primary: true, size: 28 });
   }
 
   /** Drill mode: which drill, which ball, and how the drill works. */
@@ -226,7 +229,7 @@ export class SetupScene implements Scene {
     if (dev !== 'touch') this.cardZone(260, 548, 760, 34, 'input1');
     text(ctx, dev === 'touch' ? `${DEVICE_LABEL[dev]}:  ${how}` : `INPUT  ◀ ${DEVICE_LABEL[dev]} ▶   ${how}`, 640, 566, { size: 14, color: '#dfe4f2', weight: '600' });
     if (this.app.input.touch) this.touchButtons(ctx);
-    else text(ctx, '↑↓ choose  ·  ←→ change  ·  ENTER start  ·  O settings  ·  ESC back', VIEW_W / 2, 690, { size: 14, color: '#9aa4bf', weight: '500' });
+    else text(ctx, '↑↓ choose  ·  ←→ change  ·  ENTER start  ·  L your look  ·  O settings  ·  ESC back', VIEW_W / 2, 690, { size: 14, color: '#9aa4bf', weight: '500' });
   }
 
   /** Player 1 on a touch screen: which thumb does what, and handedness to tap. */

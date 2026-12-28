@@ -343,6 +343,19 @@ Asked for by Keith: less pub-table drinking, more pool.
 **To judge:** is red to double yellow too big a step up to the top box?
 **Later:** real people in a shared league needs accounts.
 
+### LOOK-001 — Choosing your own look `built, needs a playtest`
+**Requirements**
+- A changing room off the setup screen (`L`, or its button on touch), with the player turning on the spot as you choose.
+- Skin, hair, hair colour, build, beard, glasses, headband, shorts or skirt, and racquet. For player 1 and player 2. Anything goes with anything.
+- Shirts stay blue and orange: that's how you tell who's who, on court and on the scoreboard.
+- Surprise me, and back to usual. Until you choose, players look as they always have. The Christmas hat still turns up in December.
+- Worn everywhere you play, replays included. If the other player's racquet is the same as yours, they use another.
+- Looks only: build changes nothing about how you play.
+- Saved in the browser.
+
+**Built:** `src/render/outfit.ts`, `src/scenes/dressing.ts`. Tests: `tests/outfit.test.ts`.
+**Later:** online, the other player sees you as usual, because looks (like left-handedness) aren't sent. Sending them needs a change to the server.
+
 ### TRN-001 — Coaching drills `done`
 A fourth setup mode with three drills (`src/game/drills.ts`): Length & Recover, Drop & Recover and Ghosting. Drills run on a `MatchSim` in practice mode, where player 2 is an unseen feeder and `feed()` plays any shot spec. The ball drills score the shot (bounce zone) and the recovery (on the T within 2 s); ghosting is timed. Floor guides show the target zone or spot. Bests are saved in `localStorage`.
 
@@ -542,4 +555,3 @@ Chose server-authoritative with client prediction and rewind (see MP-002) over l
 
 - **MOB-001** Touch controls for mobile `done` (see above)
 - **SET-001** Key rebinding UI `later`
-- Choosing your own look `later`

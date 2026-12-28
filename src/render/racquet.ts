@@ -27,6 +27,12 @@ export function racquetFor(name: string, id: number, dealt?: number): Racquet {
   return RACQUETS[(dealt ?? usual(name, id)) % RACQUETS.length];
 }
 
+/** For someone up against a racquet that's been picked: theirs, or a different one if it's the same. */
+export function racquetAgainst(name: string, id: number, picked: number): number {
+  const theirs = usual(name, id);
+  return theirs === picked ? (theirs + 2) % RACQUETS.length : theirs;
+}
+
 function usual(name: string, id: number): number {
   let h = 0;
   for (const c of name) h = (h * 31 + c.charCodeAt(0)) >>> 0;
