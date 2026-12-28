@@ -8,6 +8,13 @@ export interface Build {
   waist: number;
   hips: number;
   limbs: number;
+  /** The rest only shows on realistic people. Arms, if they don't match the legs. */
+  arms?: number;
+  /** 0..1 or so: a paunch, and a bust. */
+  belly?: number;
+  bust?: number;
+  /** Full in the face (+1) or gaunt (-1). */
+  jowl?: number;
 }
 
 export interface Look {
@@ -26,10 +33,10 @@ export interface Look {
 }
 
 const LEAN: Build = { shoulders: 0.97, waist: 0.95, hips: 0.97, limbs: 0.94 };
-const SOLID: Build = { shoulders: 1.08, waist: 1.25, hips: 1.14, limbs: 1.1 };
+const SOLID: Build = { shoulders: 1.08, waist: 1.25, hips: 1.14, limbs: 1.1, belly: 0.45, jowl: 0.6 };
 const STRONG: Build = { shoulders: 1.1, waist: 1.03, hips: 1, limbs: 1.08 };
 const SLIGHT: Build = { shoulders: 0.85, waist: 0.84, hips: 1.02, limbs: 0.86 };
-const CURVY: Build = { shoulders: 0.92, waist: 1, hips: 1.17, limbs: 0.98 };
+const CURVY: Build = { shoulders: 0.92, waist: 1, hips: 1.17, limbs: 0.98, bust: 0.8 };
 
 export const BUILDS = { lean: LEAN, solid: SOLID, strong: STRONG, slight: SLIGHT, curvy: CURVY };
 

@@ -29,6 +29,9 @@ const LEG_DIR: V3 = [Math.sin(0.16), -Math.cos(0.16), 0];
 const SHOULDER: V3 = [0.19, 1.42, 0];
 const HIP: V3 = [0.1, 0.95, 0];
 const HEAD_AT: V3 = [0, 1.67, -0.03];
+/** Where the neck leaves the shoulders, and where the skull sits on it. */
+export const NECK_BASE: V3 = [0, 1.495, 0.004];
+export const NECK_TOP: V3 = [0, 1.585, -0.012];
 const UPPER = 0.3;
 const THIGH = 0.47;
 const SHIN = 0.47;
@@ -51,7 +54,7 @@ export const REST: Bone[] = (() => {
   r[BONE.pelvis] = [...UP, [0, 0.95, 0]];
   r[BONE.waist] = [...UP, [0, 1.2, 0]];
   r[BONE.chest] = [...UP, [0, 1.45, 0]];
-  r[BONE.neck] = [...UP, [0, 1.52, -0.01]];
+  r[BONE.neck] = [...UP, NECK_BASE];
   r[BONE.head] = [...UP, HEAD_AT];
   const arm = frame(ARM_DIR, X);
   const leg = frame(LEG_DIR, X);
@@ -297,6 +300,8 @@ const legLocal = (p: V3) => local(p, HIP, frame(LEG_DIR, X));
 const headLocal = (p: V3): V3 => [p[0] - HEAD_AT[0], p[1] - HEAD_AT[1], p[2] - HEAD_AT[2]];
 const inHead = (f: Field): Field => (x, y, z) => f(x - HEAD_AT[0], y - HEAD_AT[1], z - HEAD_AT[2]);
 const toHead: Rigging = () => [[BONE.head, 1]];
+/** The jaw belongs to the skull, however low it comes in front. */
+const neckRig: Rigging = (_, l) => chain(l[1] + 1.2 * Math.max(0, -0.035 - l[2]), [BONE.head, BONE.neck, BONE.chest], [[-0.065, -0.135], [-0.135, -0.2]]);
 const only = (b: number): Rigging => () => [[b, 1]];
 
 /** Mesh a shape given round a limb, in the box its axis sweeps out. */
@@ -369,7 +374,7 @@ export function buildPiece(piece: Piece, size = 1): Part[] {
         { mesh: mesh((x, y, z) => shoe(x - FOOT_AT[0], y - FOOT_AT[1], z - FOOT_AT[2]), on(FOOT_AT, [-0.06, -0.07, -0.2], 1), on(FOOT_AT, [0.06, 0.05, 0.09], 1), 0.0088), mat: MAT.shoe, rig: (_, l) => chain(l[2], [BONE.foot, BONE.toe], [[-0.085, -0.13]]), local: (p) => [p[0] - FOOT_AT[0], p[1] - FOOT_AT[1], p[2] - FOOT_AT[2]], mirror: true },
         { mesh: mesh(gripHand, [-0.07, -0.06, -0.05], [0.045, 0.065, 0.05], 0.0058), mat: MAT.skin, rig: only(BONE.hand), field: gripHand },
         { mesh: mirrorMesh(limbMesh(freeHand, SHOULDER, ARM_DIR, 0.55, 0.72, 0.065, 0.006)), mat: MAT.skin, local: flip, rig: (_, l) => chain(l[1], [BONE.foreB + LEFT, BONE.hand + LEFT], [[-0.55, -0.585]]) },
-        { mesh: headMesh(headAndNeck, [-0.1, -0.24, -0.14], [0.1, 0.14, 0.13], 0.0056), mat: MAT.face, rig: (_, l) => chain(l[1], [BONE.head, BONE.neck, BONE.chest], [[-0.09, -0.14], [-0.15, -0.2]]), local: headLocal, field: inHead(headAndNeck) },
+        { mesh: headMesh(headAndNeck, [-0.1, -0.24, -0.14], [0.1, 0.14, 0.13], 0.0056), mat: MAT.face, rig: neckRig, local: headLocal, field: inHead(headAndNeck) },
         ...[1, -1].map((s): Part => ({ mesh: headMesh(ellipsoid([s * 0.0315, 0.0068, -0.0755], [0.0135, 0.0128, 0.0135]), [s * 0.0315 - 0.02, -0.013, -0.096], [s * 0.0315 + 0.02, 0.027, -0.055], 0.0034), mat: MAT.eye, rig: toHead, local: (p) => { const l = headLocal(p); return [(l[0] - s * 0.0315) * 10, (l[1] - 0.0068) * 10, (l[2] + 0.0755) * 10]; } })),
       ];
     }

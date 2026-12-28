@@ -1,7 +1,8 @@
 // ART-011 test bench: players drawn each way, for pictures and timings.
 // Open /spike/players.html?view=turn (or court, faces, strokes, hair) with `npm run dev`.
 import { Camera } from '../src/engine/camera';
-import { figuresReady, setRealistic } from '../src/render/figure';
+import { figureRenderer, figuresReady, pose, setRealistic } from '../src/render/figure';
+import { BODIES, crowdFigure, tallness, type Shape } from '../src/render/figure/crowd';
 import { MEMBERS, type Look } from '../src/render/looks';
 import { RACQUETS } from '../src/render/racquet';
 import { drawRig, type RigInput } from '../src/render/rig';
@@ -64,6 +65,26 @@ async function main(): Promise<void> {
     people.forEach(([inp, l, s], i) => {
       one(inp, l, cam, s, i);
     });
+  }
+  else if (view === 'neck') {
+    // Watching a ball: on the floor ahead, by the feet, low to each side, behind, high; from each side.
+    const spots: [number, number, number][] = [[0, 0.04, -2.5], [0.1, 0.04, -0.6], [1.2, 0.04, -0.8], [-1.2, 0.04, -0.5], [0.6, 0.3, 1.5], [0.3, 3.5, -3]];
+    const lean = q.get('stroke') ? { kind: 'drop', side: 1, phase: 'swing', t: 0.06, contactY: 0.3 } as RigInput['anim'] : null;
+    [2.2, 1.2, 0].forEach((facing, row) => spots.forEach((v, i) => {
+      const [c, s] = [Math.cos(facing), Math.sin(facing)];
+      const key = {};
+      const inp = still({ facing, anim: lean, lookAt: [c * v[0] - s * v[2], v[1], s * v[0] + c * v[2]] });
+      for (let t = 0; t < 1; t += 1 / 30) pose({ inp: { ...inp, life: { key, time: t, seed: 0.3 } }, colors: { shirt: '#3d8bff', look: MEMBERS[i % 8] } });
+      one({ ...inp, life: { key, time: 1, seed: 0.3 } }, MEMBERS[i % 8], closeCam(140 + i * 265, 170 + row * 300, 190, 0.35), '#3d8bff', i);
+    }));
+  } else if (view === 'crowd') {
+    const cuts = { petite: 'long', curvy: 'long', child: 'long', older: 'receding' } as Record<string, 'long' | 'receding'>;
+    const r = figureRenderer()!;
+    (Object.keys(BODIES) as Shape[]).forEach((shape, i) => [2.6, 1.6].forEach((facing, row) => {
+      const cam = closeCam(90 + i * 158, 235 + row * 430, 215, 0.12);
+      const f = crowdFigure({ x: 0, y: 0, z: 0, facing, size: tallness(shape) * (shape === 'child' ? 0.8 : 1), sit: false, stride: null, up: 0, sink: 0, sway: 0, hands: [null, null], nod: 0, turn: 0, mouth: 0, blink: 0, shape }, { shirt: ['#6f7f4a', '#41689a', '#8a4350'][i % 3], legs: '#1c2130', hair: '#4a2c1c', skin: ['#b98f72', '#8a6048', '#c49a7c'][i % 3], cut: cuts[shape], phase: i + 0.1 });
+      r.copy(ctx, r.render(ctx, cam, [f], false)[0].body);
+    }));
   }
   w.info = { built };
   w.done = true;

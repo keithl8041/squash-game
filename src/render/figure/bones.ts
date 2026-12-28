@@ -1,6 +1,6 @@
 import type { Build } from '../looks';
 import { ANKLE_Y, ik, mirrorSkeleton, type Skeleton } from '../rig';
-import { BONE, BONES, LEFT, REST } from './anatomy';
+import { BONE, BONES, LEFT, NECK_BASE, NECK_TOP, REST } from './anatomy';
 import { cross3, frame, type V3 } from './field';
 
 const add = (a: V3, b: V3, k = 1): V3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
@@ -29,6 +29,9 @@ function swing(x: V3, from: V3, to: V3): V3 {
 /** How far (rad) `b` is round `axis` from `a`. */
 const twist = (a: V3, b: V3, axis: V3) => Math.atan2(dot(cross3(a, b), axis), dot(a, b));
 const of = (m: Axes, v: V3): V3 => [m[0][0] * v[0] + m[1][0] * v[1] + m[2][0] * v[2], m[0][1] * v[0] + m[1][1] * v[1] + m[2][1] * v[2], m[0][2] * v[0] + m[1][2] * v[1] + m[2][2] * v[2]];
+
+/** The furthest (rad) the head turns or tips from the chest. */
+const NECK_MAX = 1.25;
 
 export interface Place {
   x: number;
@@ -85,16 +88,29 @@ export function boneMatrices(sk0: Skeleton, at: Place, build: Build, held: Held 
   set(BONE.waist, waist, sk.waist, 0.5 + 0.5 * build.waist, build.waist);
   set(BONE.chest, chest, sk.chest, build.shoulders, 0.4 + 0.6 * build.shoulders);
 
-  const neckUp = norm(sub(sk.head, sk.chest));
-  const headRight: V3 = [-sk.headFwd[2], 0, sk.headFwd[0]];
   const pitch = sk.headPitch ?? 0;
-  const fwd = norm(add([sk.headFwd[0] * Math.cos(pitch), Math.sin(pitch), sk.headFwd[2] * Math.cos(pitch)], [0, 0, 0]));
+  let fwd: V3 = norm([sk.headFwd[0] * Math.cos(pitch), Math.sin(pitch), sk.headFwd[2] * Math.cos(pitch)]);
+  // Only so far from where the chest points: a neck gives out before the eyes do.
+  const ahead: V3 = [-chest[2][0], -chest[2][1], -chest[2][2]];
+  const off = Math.acos(Math.max(-1, Math.min(1, dot(ahead, fwd))));
+  if (off > NECK_MAX) {
+    const k = cross3(ahead, fwd);
+    fwd = Math.hypot(...k) < 1e-4 ? ahead : spin(ahead, norm(k), NECK_MAX);
+  }
   const roll = sk.headRoll ?? 0;
-  const headUp = spin(norm(cross3(headRight, fwd)), fwd, roll);
-  set(BONE.neck, upright(norm(add(neckUp, headUp, 0.5)), norm(add(chestRight, headRight))), add(sk.chest, neckUp, 0.07), 0.5 + 0.5 * build.limbs);
-  set(BONE.head, upright(headUp, spin(headRight, fwd, roll)), sk.head);
+  const level = norm(cross3(fwd, norm(add([0, 0.7, 0], chest[1], 0.5))));
+  const headRight = spin(level, fwd, roll);
+  const headUp = spin(cross3(level, fwd), fwd, roll);
+  // The neck takes half the turn. It never changes length: the head goes where the top of it is, and nods from there.
+  const neck = upright(norm(add(chest[1], headUp)), norm(add(chest[0], headRight)));
+  const head = upright(headUp, headRight);
+  const base = add(sk.chest, of(chest, sub(NECK_BASE, REST[BONE.chest][3])));
+  const top = add(base, of(neck, sub(NECK_TOP, NECK_BASE)));
+  set(BONE.neck, neck, base, Math.min(0.5 + 0.5 * build.limbs, Math.max(0.82, 0.98 * build.shoulders)));
+  set(BONE.head, head, add(top, of(head, sub(REST[BONE.head][3], NECK_TOP))));
 
   const g = build.limbs;
+  const ga = build.arms ?? g;
   for (const side of [0, LEFT]) {
     const R = side === 0;
     // ---- arm
@@ -109,22 +125,22 @@ export function boneMatrices(sk0: Skeleton, at: Place, build: Build, held: Held 
     // A straight arm has no hinge of its own: carry the shoulder's round.
     const hinge = norm(add([bent[0], bent[1], bent[2]], carried, Math.max(0, 0.25 - flex)));
     const turn = twist(frame(u, carried)[0], frame(u, hinge)[0], u);
-    set(BONE.upperA + side, frame(u, spin(carried, u, turn * 0.4)), sh, g);
-    set(BONE.upperB + side, frame(u, hinge), sh, g);
-    set(BONE.foreA + side, frame(l, hinge), el, g);
+    set(BONE.upperA + side, frame(u, spin(carried, u, turn * 0.4)), sh, ga);
+    set(BONE.upperB + side, frame(u, hinge), sh, ga);
+    set(BONE.foreA + side, frame(l, hinge), el, ga);
     if (R) {
       // The wrist's broad side lies along the grip, thumb toward the racquet head.
       const across = add(sk.racketDir, l, -dot(sk.racketDir, l));
       const thumb = norm(add(across, frame(l, hinge)[2], -0.12));
       const wristX = cross3([-l[0], -l[1], -l[2]], [-thumb[0], -thumb[1], -thumb[2]]);
-      set(BONE.foreB, frame(l, wristX), el, g);
+      set(BONE.foreB, frame(l, wristX), el, ga);
       const hx = norm(add(add(l, sk.racketDir, -dot(l, sk.racketDir)), sk.racketSide, 0.05));
       const hy = sk.racketDir;
       const x = norm(add(hx, hy, -dot(hx, hy)));
       set(BONE.hand, [x, hy, cross3(x, hy)], ha, 1);
       set(BONE.racquet, [sk.racketSide, hy, cross3(sk.racketSide, hy)], ha);
     } else {
-      set(BONE.foreB + side, frame(l, hinge), el, g);
+      set(BONE.foreB + side, frame(l, hinge), el, ga);
       set(BONE.hand + side, frame(l, hinge), ha, 1);
       if (held) set(BONE.held, upright(held.up, chestRight), ha);
     }

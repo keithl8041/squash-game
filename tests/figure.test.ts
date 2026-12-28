@@ -1,8 +1,8 @@
 // The realistic bodies: well-formed models, bones that follow the skeleton, and movement that never moves the squash.
 import { describe, expect, it } from 'vitest';
-import { BONE, BONES, LEFT, PIECES, REST } from '../src/render/figure/anatomy';
+import { BONE, BONES, LEFT, NECK_BASE, NECK_TOP, PIECES, REST } from '../src/render/figure/anatomy';
 import { boneMatrices } from '../src/render/figure/bones';
-import { crowdSkeleton, type Pose } from '../src/render/figure/crowd';
+import { BODIES, crowdSkeleton, type Pose } from '../src/render/figure/crowd';
 import { ellipsoid, mesh, type V3 } from '../src/render/figure/field';
 import { blinkAt, enliven } from '../src/render/figure/motion';
 import { STRIDE, pack } from '../src/render/figure/pack';
@@ -110,6 +110,29 @@ describe('movement on top of the pose', () => {
     expect(at(0, 2)).toBeLessThan(-0.3);
     for (const [x, z] of [[2.3, 9], [1.7, 9], [5, 5]]) expect(Math.abs(at(x, z))).toBeLessThan(1.6);
   });
+  it('turns to a ball going past close behind without the head whipping round', () => {
+    const key = {};
+    let was: number | null = null;
+    for (let t = 0; t < 2; t += 1 / 60) {
+      const inp = rig({ facing: 0, lookAt: [2 + 1.5 - t * 1.5, 0.1, 6.6] });
+      const { sk } = enliven(skeletonFor(inp), { ...inp, x: 2, z: 6 }, key, t, 0.3);
+      const yaw = Math.atan2(sk.headFwd[0], -sk.headFwd[2]);
+      if (was !== null) expect(Math.abs(yaw - was)).toBeLessThan(0.16);
+      was = yaw;
+    }
+  });
+  it.each(POSES)('never stretches the neck, wherever the ball is: %s', (_, inp) => {
+    const spots: V3[] = [[2, 0.04, 5], [2.1, 0.04, 6.2], [3.5, 0.04, 5.5], [0.5, 0.3, 7.5], [2, 4, 3]];
+    for (const lefty of [false, true]) for (const lookAt of spots) {
+      const i = { ...inp, lefty, lookAt };
+      const { sk } = live(i, 1);
+      const m = boneMatrices(sk, place(i), BUILDS.lean, null);
+      // The same point of the neck, as each of the bones that meet there puts it.
+      const at = (b: number, [x, y, z]: V3): V3 => [0, 4, 8].map((r) => m[b * 12 + r] * x + m[b * 12 + r + 1] * y + m[b * 12 + r + 2] * z + m[b * 12 + r + 3]) as V3;
+      expect(dist(at(BONE.head, NECK_TOP), at(BONE.neck, NECK_TOP))).toBeLessThan(0.002);
+      expect(dist(at(BONE.neck, NECK_BASE), at(BONE.chest, NECK_BASE))).toBeLessThan(0.002);
+    }
+  });
   it('blinks now and then, for a moment', () => {
     let shut = 0;
     for (let t = 0; t < 60; t += 0.01) if (blinkAt(t, 0.4) > 0.5) shut++;
@@ -119,6 +142,13 @@ describe('movement on top of the pose', () => {
 });
 
 describe('the crowd', () => {
+  it('comes in all shapes and sizes', () => {
+    const all = Object.values(BODIES);
+    expect(new Set(all.map((b) => b.tall)).size).toBeGreaterThan(5);
+    // Hardly anyone's broader in the shoulder than round the middle.
+    expect(all.filter((b) => b.build.shoulders > b.build.waist).length).toBeLessThanOrEqual(3);
+  });
+
   const pose = (o: Partial<Pose> = {}): Pose => ({ x: 0, y: 0, z: 0, facing: 0, size: 1, sit: false, stride: null, up: 0, sink: 0, sway: 0, hands: [null, null], nod: 0, turn: 0, mouth: 0, blink: 0, ...o });
   const all: [string, Pose][] = [
     ['standing', pose()],

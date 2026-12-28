@@ -1,6 +1,6 @@
 import type { Camera } from '../../engine/camera';
 import { clamp, lerp } from '../../engine/math';
-import { BUILDS, type HairStyle, type Look } from '../looks';
+import { BUILDS, type Build, type HairStyle, type Look } from '../looks';
 import { RACQUETS } from '../racquet';
 import { ik, type Skeleton } from '../rig';
 import { boneMatrices } from './bones';
@@ -38,28 +38,53 @@ export interface Pose {
   turn: number;
   mouth: number;
   blink: number;
+  shape?: Shape;
 }
+/** Ordinary people of all sorts: none of them trains much. */
+interface Body {
+  build: Build;
+  /** Against average height. */
+  tall: number;
+  /** Half the width between the shoulders (m). */
+  half: number;
+  /** Round-shouldered, 0..1. */
+  stoop: number;
+}
+const body = (shoulders: number, waist: number, hips: number, limbs: number, arms: number, { belly = 0, bust = 0, jowl = 0, tall = 1, half = 0.17, stoop = 0 } = {}): Body => ({ build: { shoulders, waist, hips, limbs, arms, belly, bust, jowl }, tall, half, stoop });
+export const BODIES = {
+  average: body(0.92, 1.06, 1, 0.92, 0.85, { belly: 0.3, half: 0.172, stoop: 0.3 }),
+  sporty: { build: BUILDS.strong, tall: 1.02, half: 0.185, stoop: 0 },
+  slim: body(0.85, 0.86, 0.92, 0.85, 0.75, { jowl: -0.4, tall: 1.02, half: 0.16, stoop: 0.3 }),
+  lanky: body(0.87, 0.85, 0.9, 0.84, 0.74, { jowl: -0.7, tall: 1.09, half: 0.166, stoop: 0.8 }),
+  paunch: body(0.95, 1.18, 1.04, 0.94, 0.88, { belly: 1, jowl: 0.7, tall: 0.98, half: 0.175, stoop: 0.4 }),
+  stout: body(1.04, 1.38, 1.24, 1.14, 1.06, { belly: 0.8, jowl: 1.1, tall: 0.94, half: 0.184, stoop: 0.2 }),
+  older: body(0.86, 1.08, 1, 0.83, 0.73, { belly: 0.55, jowl: -0.3, tall: 0.95, half: 0.163, stoop: 1 }),
+  petite: body(0.78, 0.83, 0.98, 0.82, 0.7, { bust: 0.7, jowl: -0.2, tall: 0.91, half: 0.147 }),
+  curvy: body(0.84, 0.98, 1.18, 0.98, 0.84, { belly: 0.2, bust: 1.1, jowl: 0.3, tall: 0.94, half: 0.156 }),
+  child: body(0.8, 0.86, 0.86, 0.84, 0.72, { jowl: 0.3, half: 0.147 }),
+} satisfies Record<string, Body>;
+export type Shape = keyof typeof BODIES;
+export const tallness = (s?: Shape): number => BODIES[s ?? 'average'].tall;
+
 export interface Dress { shirt: string; legs: string; hair: string; skin: string; cut?: 'long' | 'parted' | 'receding'; phase: number }
 
 const add = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
-/** Shoulder height standing, and half the width between them. */
-const SHOULDER = 1.42;
-const HALF = 0.185;
 
 export function crowdSkeleton(p: Pose): Skeleton {
   const k = p.bend?.k ?? 0;
+  const { half, stoop, build } = BODIES[p.shape ?? 'average'];
   const walk = p.stride !== null;
   const s = p.stride ?? 0;
-  const hip = (p.sit ? 0.54 : walk ? 0.96 : 0.985) + p.up * (p.sit ? 0.5 : 1) + (walk ? 0.012 * Math.cos(2 * s) : 0);
-  const over = k * 1.12 + p.sink * 0.22 + (p.sit ? -0.06 : 0) + (walk ? 0.05 : 0);
+  const hip = (p.sit ? 0.513 / p.size : walk ? 0.96 : 0.985) + p.up * (p.sit ? 0.5 : 1) + (walk ? 0.012 * Math.cos(2 * s) : 0);
+  const over = k * 1.12 + p.sink * 0.22 + (p.sit ? -0.06 : 0) + (walk ? 0.05 : 0) + 0.13 * stoop * (1 - k);
   const back = k * 0.14;
   const pelvis: V3 = [p.sway, hip - 0.06 * k, back];
   /** Up the spine from the pelvis: `a` metres, leaning over. */
   const spine = (a: number, lean: number): V3 => [pelvis[0] + p.sway * a, pelvis[1] + a * Math.cos(lean), pelvis[2] - a * Math.sin(lean)];
-  const waist = spine(0.2, over * 0.75);
-  const chest = add(spine(0.44, over), [0, 0, 0]);
+  const waist = spine(0.25, over * 0.75);
+  const chest = spine(0.5, over);
   const drop = 0.02 * p.sink;
-  const across = (side: number): V3 => add(chest, [side * HALF, (SHOULDER - 1.365) * Math.cos(over) - drop, -(SHOULDER - 1.365) * Math.sin(over) + 0.01]);
+  const across = (side: number): V3 => add(chest, [side * half, -0.03 * Math.cos(over) - drop - 0.012 * stoop, 0.03 * Math.sin(over) - 0.02 * stoop]);
   const [shL, shR] = [across(-1), across(1)];
   const head = add(chest, [0, 0.265 * Math.cos(over * 0.72) - 0.01 * p.sink, -0.265 * Math.sin(over * 0.72) - 0.025]);
 
@@ -83,6 +108,8 @@ export function crowdSkeleton(p: Pose): Skeleton {
   };
   const [L, R] = [leg(-1), leg(1)];
 
+  // Arms hang clear of whatever's under them.
+  const clear = 0.05 + Math.max(0, 0.18 * build.hips - half - 0.01) + 0.02 * (build.belly ?? 0);
   const arm = (side: -1 | 1): [V3, V3] => {
     const sh = side < 0 ? shL : shR;
     const want = p.hands[side < 0 ? 0 : 1];
@@ -91,7 +118,7 @@ export function crowdSkeleton(p: Pose): Skeleton {
       const down = side < 0 ? p.bend.left : p.bend.right;
       const rest = add(sh, want ?? [side * 0.05, -0.5, -0.06]);
       at = [0, 1, 2].map((i) => lerp(rest[i], down[i], clamp(k * 1.3, 0, 1))) as V3;
-    } else at = add(sh, want ?? (p.sit ? [side * -0.03, -0.42, -0.34] : [side * 0.05, -0.55, -0.05 - 0.3 * Math.sin(walk ? s + (side > 0 ? Math.PI : 0) : 0)]));
+    } else at = add(sh, want ?? (p.sit ? [side * -0.03, -0.42, -0.34] : [side * clear, -0.55, -0.05 - 0.3 * Math.sin(walk ? s + (side > 0 ? Math.PI : 0) : 0)]));
     // Elbows out and back; for the cueing arm, up behind.
     const pole: V3 = p.bend && k > 0.5 && side > 0 ? add(sh, [0.25, 0.35, 0.7]) : add(sh, [side * 0.35, at[1] > sh[1] + 0.3 ? 0 : -0.5, 0.35]);
     return ik(sh, at, 0.3, 0.29, pole);
@@ -108,18 +135,17 @@ export function crowdSkeleton(p: Pose): Skeleton {
   };
 }
 
-const BUILD = [BUILDS.lean, BUILDS.solid, BUILDS.strong, BUILDS.lean, BUILDS.solid];
-function lookFor(d: Dress): Look {
+function lookFor(d: Dress, build: Build): Look {
   const n = Math.floor(d.phase * 10);
   const style: HairStyle = d.cut === 'long' ? 'bob' : d.cut === 'receding' ? 'crop' : n % 3 === 1 ? 'curly' : 'short';
-  return { skin: d.skin, hair: d.hair, style, build: d.cut === 'long' ? (n % 2 ? BUILDS.slight : BUILDS.curvy) : BUILD[n % BUILD.length], beard: d.cut !== 'long' && n % 4 === 1, glasses: n % 5 === 2 };
+  return { skin: d.skin, hair: d.hair, style, build, beard: d.cut !== 'long' && n % 4 === 1, glasses: n % 5 === 2 };
 }
 const looks = new Map<number, Look>();
 
 /** Ready to draw. `upper`: only from the waist up, for putting back on top of a table. */
 export function crowdFigure(p: Pose, d: Dress, upper = false): Figure {
   let look = looks.get(d.phase);
-  if (!look) looks.set(d.phase, (look = lookFor(d)));
+  if (!look) looks.set(d.phase, (look = lookFor(d, BODIES[p.shape ?? 'average'].build)));
   const sk = crowdSkeleton(p);
   const at = { x: p.x, z: p.z, facing: p.facing, hop: p.y, lefty: false, size: p.size };
   return {

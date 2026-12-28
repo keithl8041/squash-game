@@ -35,6 +35,8 @@ const CLOTH_DAMP = 0.42;
 const CLOTH_MAX = 0.05;
 /** How quickly the head comes round (1/s). */
 const HEAD_RATE = 11;
+/** The fastest it turns (rad/s); it nods at half that. */
+const HEAD_MAX = 9;
 
 export interface Alive {
   sk: Skeleton;
@@ -131,16 +133,24 @@ export function enliven(sk0: Skeleton, inp: RigInput, key: object, time: number,
     const [lx, lz] = inward(inp.lookAt[0] - inp.x, inp.lookAt[2] - inp.z);
     const [dx, dy, dz] = [lx - sk.head[0], inp.lookAt[1] - sk.head[1], lz - sk.head[2]];
     const flat = Math.hypot(dx, dz);
-    // Too close to be worth turning for.
-    if (flat > 0.25) yaw = ahead + clamp(wrap(Math.atan2(dx, -dz) - ahead), -1.25, 1.25);
-    pitch = clamp(Math.atan2(dy, Math.max(0.4, flat)), -0.75, 0.5);
+    let round = wrap(Math.atan2(dx, -dz) - ahead);
+    // Behind them, they keep looking over the same shoulder.
+    const now = s.headYaw === null ? 0 : wrap(s.headYaw - inp.facing - ahead);
+    if (Math.abs(round) > 2.3 && round * now < 0) round = -round;
+    // The nearer it is to their feet, the less it's worth turning for.
+    const near = clamp((flat - 0.25) / 0.75, 0, 1);
+    yaw = ahead + clamp(round, -1.15, 1.15) * near * near * (3 - 2 * near);
+    // The eyes go down further than the head does.
+    pitch = Math.atan2(dy, Math.max(0.5, flat));
+    pitch = clamp(pitch < 0 ? pitch * 0.72 : pitch, -0.6, 0.5);
   }
   if (s.headYaw === null || dt === 0) {
     if (s.headYaw === null) [s.headYaw, s.headPitch] = [yaw + inp.facing, pitch];
   } else {
     const e = 1 - Math.exp(-dt * HEAD_RATE);
-    s.headYaw = wrap(s.headYaw + wrap(yaw + inp.facing - s.headYaw) * e);
-    s.headPitch += (pitch - s.headPitch) * e;
+    const most = HEAD_MAX * dt;
+    s.headYaw = wrap(s.headYaw + clamp(wrap(yaw + inp.facing - s.headYaw) * e, -most, most));
+    s.headPitch += clamp((pitch - s.headPitch) * e, -most / 2, most / 2);
   }
   const seen = ahead + clamp(wrap(s.headYaw - inp.facing - ahead), -1.35, 1.35);
   sk.headFwd = [Math.sin(seen), 0, -Math.cos(seen)];

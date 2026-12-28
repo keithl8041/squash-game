@@ -7,6 +7,8 @@ import { JOBS, STRIDE, type Packed } from './pack';
 import { BODY_FS, BODY_VS, COURT_FS, COURT_VS, DEPTH_FS, DEPTH_VS, FLOOR_FS, FLOOR_VS } from './shaders';
 
 /** Who to draw, already posed. */
+const shapeOf = ({ look: { build: b }, crowd }: Figure): [number, number, number, number] => [b.belly ?? 0, b.bust ?? 0, b.jowl ?? 0, crowd ? 1 : 0];
+
 export interface Figure {
   bones: Float32Array;
   /** World points it reaches, to frame it. */
@@ -196,6 +198,7 @@ export class FigureRenderer {
     gl.uniformMatrix4fv(this.depth.u.uView, false, this.light);
     gl.uniform4fv(this.depth.u.uBones, f.bones);
     gl.uniform3fv(this.depth.u.uSway, f.sway);
+    gl.uniform4fv(this.depth.u.uShape, shapeOf(f));
     this.drawPieces(this.wearing(f), true);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
@@ -357,6 +360,7 @@ export class FigureRenderer {
     gl.uniformMatrix4fv(u.uLight, false, this.light);
     gl.uniform4fv(u.uBones, f.bones);
     gl.uniform3fv(u.uSway, f.sway);
+    gl.uniform4fv(u.uShape, shapeOf(f));
     gl.uniform3fv(u.uToLight, TO_LIGHT);
     gl.uniform3fv(u.uEye, this.eye);
     gl.uniform1f(u.uPixel, 1 / cell.metre);

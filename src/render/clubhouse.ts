@@ -11,7 +11,7 @@ import { BENCH_X, NextBooking } from './nextBooking';
 import { BALL_R, LEDGE, POCKETS, POOL, PoolGame } from './pool';
 import { RACQUETS } from './racquet';
 import { Crowd, pose, realCrowd } from './figure';
-import { crowdFigure, crowdSkeleton, onScreen, world, type Pose } from './figure/crowd';
+import { crowdFigure, crowdSkeleton, onScreen, world, tallness, type Pose, type Shape } from './figure/crowd';
 import { blinkAt } from './figure/motion';
 import type { V3 } from './figure/field';
 import type { Figure } from './figure/renderer';
@@ -89,6 +89,8 @@ interface Person {
   fan?: 0 | 1;
   /** Offsets their timing, so nobody moves in step. */
   phase: number;
+  /** What sort of build, if realistic. */
+  shape?: Shape;
 }
 
 /** What someone at the bar is up to, beyond standing about. */
@@ -114,43 +116,43 @@ interface Doing {
 
 const SKIN = ['#b98f72', '#8a6048', '#c49a7c', '#6b4a38'];
 
-const BAR_STAFF: Person = { x: -5.9, z: 2.95, face: 'front', shirt: '#8b8f9c', hair: '#2a1d18', skin: SKIN[1], phase: 0.4 };
+const BAR_STAFF: Person = { x: -5.9, z: 2.95, face: 'front', shirt: '#8b8f9c', hair: '#2a1d18', skin: SKIN[1], phase: 0.4, shape: 'average' };
 /** At the bar with nothing on the go. */
-const LEANER: Person = { x: -7.2, z: 4.3, face: 'back', shirt: '#7c4a3a', hair: '#574334', skin: SKIN[0], fan: 0, phase: 2.1 };
+const LEANER: Person = { x: -7.2, z: 4.3, face: 'back', shirt: '#7c4a3a', hair: '#574334', skin: SKIN[0], fan: 0, phase: 2.1, shape: 'older' };
 /** The table on the bar side. */
 const TABLES: { x: number; z: number }[] = [{ x: -3.75, z: 6 }];
 /** Everyone sitting down with a drink, and one standing at the bar. */
 const DRINKERS: (Person & Seat)[] = [
-  { x: -3.4, z: 4.3, face: -1, shirt: '#3f6b62', hair: '#1f1a1a', skin: SKIN[3], drink: 'stout', fan: 1, phase: 5.3 },
+  { x: -3.4, z: 4.3, face: -1, shirt: '#3f6b62', hair: '#1f1a1a', skin: SKIN[3], drink: 'stout', fan: 1, phase: 5.3, shape: 'lanky' },
   {
-    x: -4.6, z: 6, face: 1, sit: true, shirt: '#8a6a3a', hair: '#6d6a68', cut: 'receding', skin: SKIN[2], drink: 'stout', fan: 0, phase: 1.2,
+    x: -4.6, z: 6, face: 1, sit: true, shirt: '#8a6a3a', hair: '#6d6a68', cut: 'receding', skin: SKIN[2], drink: 'stout', fan: 0, phase: 1.2, shape: 'paunch',
     toBar: [{ x: -5.2, z: 5.7 }, { x: -5.5, z: 4.4 }],
     toHere: [{ x: -1.85, z: 5 }, { x: -4.25, z: 5.2 }],
   },
   {
-    x: -2.9, z: 6, face: -1, sit: true, shirt: '#5a4a80', hair: '#4a2c1c', cut: 'long', skin: SKIN[0], drink: 'red', fan: 1, phase: 3.9,
+    x: -2.9, z: 6, face: -1, sit: true, shirt: '#5a4a80', hair: '#4a2c1c', cut: 'long', skin: SKIN[0], drink: 'red', fan: 1, phase: 3.9, shape: 'curvy',
     toBar: [{ x: -2.4, z: 5.4 }, { x: -2.7, z: 4.9 }, { x: -4.6, z: 4.75 }, { x: -4.6, z: 4.4 }],
     toHere: [{ x: -2.25, z: 5.5 }],
   },
 ];
 /** The two playing pool (`pool.ts` moves them). */
 const POOL_PLAYERS: Person[] = [
-  { x: 0, z: 0, face: 'front', shirt: '#35597f', hair: '#231a17', skin: SKIN[3], fan: 0, phase: 6.6 },
-  { x: 0, z: 0, face: 'front', shirt: '#8a4350', hair: '#8c6a3c', cut: 'parted', skin: SKIN[2], fan: 1, phase: 0.3 },
+  { x: 0, z: 0, face: 'front', shirt: '#35597f', hair: '#231a17', skin: SKIN[3], fan: 0, phase: 6.6, shape: 'slim' },
+  { x: 0, z: 0, face: 'front', shirt: '#8a4350', hair: '#8c6a3c', cut: 'parted', skin: SKIN[2], fan: 1, phase: 0.3, shape: 'paunch' },
 ];
 const GALLERY: Person[] = [
-  { x: 8.6, z: 1.9, face: 'front', shirt: '#6f7f4a', hair: '#30231c', skin: SKIN[0], fan: 0, phase: 0.2 },
-  { x: 9.3, z: 1.9, face: 'front', shirt: '#8a4a3a', hair: '#7a7774', cut: 'receding', skin: SKIN[2], fan: 0, phase: 1.7 },
-  { x: 10.9, z: 1.9, face: 'front', shirt: '#41689a', hair: '#1c1716', cut: 'parted', skin: SKIN[1], fan: 1, phase: 2.6 },
-  { x: 11.6, z: 1.9, face: 'front', shirt: '#8b8468', hair: '#8c6a3c', cut: 'long', skin: SKIN[0], size: 0.85, fan: 1, phase: 3.3 },
-  { x: 13.2, z: 1.9, face: 'front', shirt: '#6a4a7c', hair: '#241b18', skin: SKIN[3], phase: 4.4 },
+  { x: 8.6, z: 1.9, face: 'front', shirt: '#6f7f4a', hair: '#30231c', skin: SKIN[0], fan: 0, phase: 0.2, shape: 'stout' },
+  { x: 9.3, z: 1.9, face: 'front', shirt: '#8a4a3a', hair: '#7a7774', cut: 'receding', skin: SKIN[2], fan: 0, phase: 1.7, shape: 'older' },
+  { x: 10.9, z: 1.9, face: 'front', shirt: '#41689a', hair: '#1c1716', cut: 'parted', skin: SKIN[1], fan: 1, phase: 2.6, shape: 'sporty' },
+  { x: 11.6, z: 1.9, face: 'front', shirt: '#8b8468', hair: '#8c6a3c', cut: 'long', skin: SKIN[0], size: 0.85, fan: 1, phase: 3.3, shape: 'petite' },
+  { x: 13.2, z: 1.9, face: 'front', shirt: '#6a4a7c', hair: '#241b18', skin: SKIN[3], phase: 4.4, shape: 'slim' },
 ];
 /** Next on court, waiting on the bench (`nextBooking.ts` moves them). */
 const BENCH: Person[] = [
-  { x: BENCH_X, z: 5.2, face: -1, sit: true, shirt: '#94803c', hair: '#2a1d18', skin: SKIN[3], fan: 0, phase: 2.9 },
-  { x: BENCH_X, z: 6.7, face: -1, sit: true, shirt: '#3a7a70', hair: '#59402c', cut: 'parted', skin: SKIN[0], fan: 1, phase: 5.8 },
+  { x: BENCH_X, z: 5.2, face: -1, sit: true, shirt: '#94803c', hair: '#2a1d18', skin: SKIN[3], fan: 0, phase: 2.9, shape: 'stout' },
+  { x: BENCH_X, z: 6.7, face: -1, sit: true, shirt: '#3a7a70', hair: '#59402c', cut: 'parted', skin: SKIN[0], fan: 1, phase: 5.8, shape: 'lanky' },
 ];
-const JUNIOR: Person = { x: 8.5, z: 8.4, face: -1, shirt: '#8c4058', legs: '#20242f', hair: '#4a2c1c', cut: 'long', skin: SKIN[2], size: 0.8, fan: 0, phase: 1.1 };
+const JUNIOR: Person = { x: 8.5, z: 8.4, face: -1, shirt: '#8c4058', legs: '#20242f', hair: '#4a2c1c', cut: 'long', skin: SKIN[2], size: 0.8, fan: 0, phase: 1.1, shape: 'child' };
 
 /** 0..1..0 over the middle of each `every` seconds: a sip, a wave. */
 function nowAndThen(time: number, phase: number, every: number, lasts: number): number {
@@ -479,7 +481,7 @@ export class Clubhouse {
     const t = this.time;
     const side = typeof p.face === 'number';
     const dir = p.face === -1 ? -1 : 1;
-    const size = 0.95 * (p.size ?? 1);
+    const size = 0.95 * (p.size ?? 1) * tallness(p.shape);
     const y = p.y ?? (p.z < WALL_Z ? GALLERY_Y : 0);
     const { how, k: react } = stride === undefined ? this.reacting(p) : { how: 'nothing' as const, k: 0 };
     const joy = how === 'pump' || how === 'cheer' || how === 'wave';
@@ -532,7 +534,7 @@ export class Clubhouse {
     const glance = react < 0.1 ? nowAndThen(t, p.phase * 1.7, 7 + (p.phase % 3), 1.6) : 0;
     const toCourt = Math.sign(COURT.width / 2 - p.x) * (p.face === 'front' ? -1 : 1);
     const q: Pose = {
-      x: p.x, y, z: p.z, size, sit: !!p.sit, stride: stride ?? null,
+      x: p.x, y, z: p.z, size, shape: p.shape, sit: !!p.sit, stride: stride ?? null,
       facing: p.face === 'front' ? Math.PI : p.face === 'back' ? 0 : (dir * Math.PI) / 2,
       up: how === 'cheer' || how === 'pump' ? react * 0.07 * Math.abs(Math.sin(t * 8 * pace + p.phase)) : 0,
       sink: how === 'slump' ? react : how === 'despair' ? react * 0.4 : 0,
@@ -906,12 +908,15 @@ export class Clubhouse {
     const real = (): Pose => {
       const from = p.face === 'front' ? Math.PI : p.face === 'back' ? 0 : ((p.face as number) * Math.PI) / 2;
       const round = Math.atan2(dx, -dz) - from;
+      const size = 0.95 * tallness(p.shape);
+      /** The cue's where it is, whoever's holding it. */
+      const fit = (x: number, y: number, z: number): V3 => [x, y / tallness(p.shape), z / tallness(p.shape)];
       return {
-        x: p.x, y: 0, z: p.z, size: 0.95, sit: false, stride: null, up: 0, sink: 0, sway: 0, hands: [null, null],
+        x: p.x, y: 0, z: p.z, size, shape: p.shape, sit: false, stride: null, up: 0, sink: 0, sway: 0, hands: [null, null],
         facing: from + Math.atan2(Math.sin(round), Math.cos(round)) * clamp(k * 2, 0, 1),
         bend: racking
-          ? { k: k * 0.75, left: [-0.12, 0.88, -0.6], right: [0.12, 0.88, -0.6] }
-          : { k, left: [-0.02, cueY(bridge) - 0.03, -bridge], right: [0.03, cueY(-0.1), 0.1 + pool.pull] },
+          ? { k: k * 0.75, left: fit(-0.12, 0.88, -0.6), right: fit(0.12, 0.88, -0.6) }
+          : { k, left: fit(-0.02, cueY(bridge) - 0.03, -bridge), right: fit(0.03, cueY(-0.1), 0.1 + pool.pull) },
         nod: 0.25 * k, turn: 0, mouth: 0, blink: blinkAt(this.time, p.phase / 7),
       };
     };

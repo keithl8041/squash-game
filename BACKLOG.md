@@ -417,6 +417,8 @@ Replaces the glTF clip plan. Poses are still set by hand; ART-011 adds breathing
 
 **Costs:** about 35 kB more to download, compressed. On a desktop with a fast graphics card, 1.4 ms of the page's time a frame against 1.2 for Classic. Drawn without a graphics card it's about 7 times the work of Classic, so weak phones are the risk. **Not yet tried on a real phone, or in Safari.**
 **Pictures:** `spike/routes.html`, `spike/players.html`, `spike/match.html` and `spike/play.html`, with `npm run dev`. Tests: `tests/figure.test.ts`.
+**After Keith's first look:** the neck is now a joint of fixed length (it used to stretch when someone leaned in or looked down), heads follow a close ball more calmly, and the club members have ten different builds (`BODIES` in `figure/crowd.ts`).
+
 **Known limits:** see ART-007 and ART-008. Glasses, cues, furniture and the dog are still drawn flat.
 
 ### ART-009 — Disguise / hold mechanic `moved`

@@ -17,6 +17,24 @@ uniform mat4 uView;
 uniform vec3 uSway;
 /** -1 for the reflection in the floor. */
 uniform float uUp;
+/** Belly, bust, jowls, and 1 in trousers. */
+uniform vec4 uShape;
+/** What this body adds to the standard one, before it's posed. */
+vec3 shaped(vec3 v, int mat) {
+  if (mat == ${MAT.shirt} || mat == ${MAT.shorts} || mat == ${MAT.skirt}) {
+    float ax = abs(v.x), front = smoothstep(.07, -.09, v.z);
+    float up = (v.y - 1.04) / (v.y > 1.04 ? .17 : .15);
+    float b = uShape.x * exp(-up * up) * (1. - smoothstep(.2, .27, ax));
+    vec2 c = vec2(ax - .072, v.y - 1.27) / vec2(.058, .068);
+    v.z -= b * .1 * front * (1. - .6 * smoothstep(.06, .2, ax)) + uShape.y * .05 * exp(-dot(c, c)) * front;
+    v.x *= 1. + .13 * b;
+  } else if (mat == ${MAT.face} || mat == ${MAT.hair}) {
+    float y = v.y - 1.67;
+    float j = uShape.z * smoothstep(0., -.065, y) * smoothstep(-.2, -.13, y);
+    v.x *= 1. + .17 * j;
+  }
+  return v;
+}
 void place(out vec3 p, out vec3 n) {
   vec4 a = vec4(0.), b = vec4(0.), c = vec4(0.);
   for (int i = 0; i < 4; i++) {
@@ -25,9 +43,17 @@ void place(out vec3 p, out vec3 n) {
     b += uBones[k + 1] * aWeight[i];
     c += uBones[k + 2] * aWeight[i];
   }
-  vec4 v = vec4(aPos, 1.);
+  int mat = int(aMat.x);
+  vec4 v = vec4(shaped(aPos, mat), 1.);
+  // Trousers hang off the leg, and break over the shoe.
+  if (mat == ${MAT.leg}) v.xyz += aNormal * uShape.w * (.026 + .012 * smoothstep(.2, .08, aPos.y) - .014 * exp(-pow((aPos.y - .34) / .09, 2.)));
+  // The surface leans with it.
+  vec3 t1 = normalize(cross(aNormal, abs(aNormal.y) < .9 ? vec3(0., 1., 0.) : vec3(1., 0., 0.))), t2 = cross(aNormal, t1);
+  const float E = .004;
+  vec3 q = shaped(aPos, mat);
+  vec3 m = normalize(cross(shaped(aPos + t1 * E, mat) - q, shaped(aPos + t2 * E, mat) - q));
   p = vec3(dot(a, v), dot(b, v), dot(c, v)) + uSway * (float(aMat.z) / 85.);
-  n = normalize(vec3(dot(a.xyz, aNormal), dot(b.xyz, aNormal), dot(c.xyz, aNormal)));
+  n = normalize(vec3(dot(a.xyz, m), dot(b.xyz, m), dot(c.xyz, m)));
 }
 `;
 

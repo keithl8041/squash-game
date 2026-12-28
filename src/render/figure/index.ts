@@ -53,6 +53,8 @@ export function prepareFigures(): void {
   }
 }
 
+/** For the test bench. */
+export const figureRenderer = () => renderer;
 export const figuresReady = () => renderer !== null && renderer.ready;
 
 /**
