@@ -75,6 +75,8 @@ interface Person {
   shirt: string;
   legs?: string;
   hair?: string;
+  /** How they wear it (short if left out). */
+  cut?: 'long' | 'parted' | 'receding';
   skin?: string;
   /** Overall size (juniors are smaller). */
   size?: number;
@@ -116,12 +118,12 @@ const TABLES: { x: number; z: number }[] = [{ x: -3.75, z: 6 }];
 const DRINKERS: (Person & Seat)[] = [
   { x: -3.4, z: 4.3, face: -1, shirt: '#3f6b62', hair: '#1f1a1a', skin: SKIN[3], drink: 'stout', fan: 1, phase: 5.3 },
   {
-    x: -4.6, z: 6, face: 1, sit: true, shirt: '#8a6a3a', hair: '#6d6a68', skin: SKIN[2], drink: 'stout', fan: 0, phase: 1.2,
+    x: -4.6, z: 6, face: 1, sit: true, shirt: '#8a6a3a', hair: '#6d6a68', cut: 'receding', skin: SKIN[2], drink: 'stout', fan: 0, phase: 1.2,
     toBar: [{ x: -5.2, z: 5.7 }, { x: -5.5, z: 4.4 }],
     toHere: [{ x: -1.85, z: 5 }, { x: -4.25, z: 5.2 }],
   },
   {
-    x: -2.9, z: 6, face: -1, sit: true, shirt: '#5a4a80', hair: '#4a2c1c', skin: SKIN[0], drink: 'red', fan: 1, phase: 3.9,
+    x: -2.9, z: 6, face: -1, sit: true, shirt: '#5a4a80', hair: '#4a2c1c', cut: 'long', skin: SKIN[0], drink: 'red', fan: 1, phase: 3.9,
     toBar: [{ x: -2.4, z: 5.4 }, { x: -2.7, z: 4.9 }, { x: -4.6, z: 4.75 }, { x: -4.6, z: 4.4 }],
     toHere: [{ x: -2.25, z: 5.5 }],
   },
@@ -129,21 +131,21 @@ const DRINKERS: (Person & Seat)[] = [
 /** The two playing pool (`pool.ts` moves them). */
 const POOL_PLAYERS: Person[] = [
   { x: 0, z: 0, face: 'front', shirt: '#35597f', hair: '#231a17', skin: SKIN[3], fan: 0, phase: 6.6 },
-  { x: 0, z: 0, face: 'front', shirt: '#8a4350', hair: '#8c6a3c', skin: SKIN[2], fan: 1, phase: 0.3 },
+  { x: 0, z: 0, face: 'front', shirt: '#8a4350', hair: '#8c6a3c', cut: 'parted', skin: SKIN[2], fan: 1, phase: 0.3 },
 ];
 const GALLERY: Person[] = [
   { x: 8.6, z: 1.9, face: 'front', shirt: '#6f7f4a', hair: '#30231c', skin: SKIN[0], fan: 0, phase: 0.2 },
-  { x: 9.3, z: 1.9, face: 'front', shirt: '#8a4a3a', hair: '#7a7774', skin: SKIN[2], fan: 0, phase: 1.7 },
-  { x: 10.9, z: 1.9, face: 'front', shirt: '#41689a', hair: '#1c1716', skin: SKIN[1], fan: 1, phase: 2.6 },
-  { x: 11.6, z: 1.9, face: 'front', shirt: '#8b8468', hair: '#8c6a3c', skin: SKIN[0], size: 0.85, fan: 1, phase: 3.3 },
+  { x: 9.3, z: 1.9, face: 'front', shirt: '#8a4a3a', hair: '#7a7774', cut: 'receding', skin: SKIN[2], fan: 0, phase: 1.7 },
+  { x: 10.9, z: 1.9, face: 'front', shirt: '#41689a', hair: '#1c1716', cut: 'parted', skin: SKIN[1], fan: 1, phase: 2.6 },
+  { x: 11.6, z: 1.9, face: 'front', shirt: '#8b8468', hair: '#8c6a3c', cut: 'long', skin: SKIN[0], size: 0.85, fan: 1, phase: 3.3 },
   { x: 13.2, z: 1.9, face: 'front', shirt: '#6a4a7c', hair: '#241b18', skin: SKIN[3], phase: 4.4 },
 ];
 /** Next on court, waiting on the bench (`nextBooking.ts` moves them). */
 const BENCH: Person[] = [
   { x: BENCH_X, z: 5.2, face: -1, sit: true, shirt: '#94803c', hair: '#2a1d18', skin: SKIN[3], fan: 0, phase: 2.9 },
-  { x: BENCH_X, z: 6.7, face: -1, sit: true, shirt: '#3a7a70', hair: '#59402c', skin: SKIN[0], fan: 1, phase: 5.8 },
+  { x: BENCH_X, z: 6.7, face: -1, sit: true, shirt: '#3a7a70', hair: '#59402c', cut: 'parted', skin: SKIN[0], fan: 1, phase: 5.8 },
 ];
-const JUNIOR: Person = { x: 8.5, z: 8.4, face: -1, shirt: '#8c4058', legs: '#20242f', hair: '#4a2c1c', skin: SKIN[2], size: 0.8, fan: 0, phase: 1.1 };
+const JUNIOR: Person = { x: 8.5, z: 8.4, face: -1, shirt: '#8c4058', legs: '#20242f', hair: '#4a2c1c', cut: 'long', skin: SKIN[2], size: 0.8, fan: 0, phase: 1.1 };
 
 /** 0..1..0 over the middle of each `every` seconds: a sip, a wave. */
 function nowAndThen(time: number, phase: number, every: number, lasts: number): number {
@@ -794,13 +796,11 @@ export class Clubhouse {
       const head = at((0.53 - 0.23 * f) * k, 0, lerp(1.55, 1.22 + 0.15 * f, k));
       const drawHead = () => {
         line(ctx, chest, head, skin, 0.09 * s);
-        ellipse(ctx, head.x, head.y, 0.105 * s, 0.125 * s, back ? hair : skin);
-        if (back) return;
         const way = typeof p.face === 'number' ? p.face : 0;
-        if (way) {
-          ellipse(ctx, head.x - way * 0.045 * s, head.y - 0.035 * s, 0.085 * s, 0.1 * s, hair);
-          ellipse(ctx, head.x + way * 0.05 * s, head.y + 0.025 * s, 0.06 * s, 0.085 * s, skin);
-        } else ellipse(ctx, head.x, head.y - 0.08 * s, 0.104 * s, 0.06 * s, hair);
+        if (p.cut === 'long') this.longHair(ctx, head, s, way, hair);
+        ellipse(ctx, head.x, head.y, 0.105 * s, 0.13 * s, back ? hair : skin);
+        if (back) return;
+        this.hair(ctx, head, s, way, p);
         this.face(ctx, head, s, way, 'calm', p, skin);
       };
       const drawCue = () => {
@@ -1037,6 +1037,40 @@ export class Clubhouse {
     }
   }
 
+  /**
+   * Hair that grows out of the head, not a lid on top: right round the skull,
+   * down past the temples, with a hairline. `dir`: side-on facing, 0 if facing us.
+   */
+  private hair(ctx: CanvasRenderingContext2D, head: Pt, s: number, dir: number, p: Person): void {
+    const color = p.hair ?? '#2a1d18';
+    const on = (x: number, y: number): Pt => ({ x: head.x + (dir || 1) * x * 0.105 * s, y: head.y - y * 0.13 * s });
+    /** Round the outside of the skull, a little proud of it (more on top). */
+    const round = (from: number, to: number) =>
+      Array.from({ length: 13 }, (_, i) => {
+        const a = lerp(from, to, i / 12);
+        const out = 1.06 + 0.09 * Math.max(0, Math.sin(a));
+        return on(Math.cos(a) * out, Math.sin(a) * out);
+      });
+    if (dir) {
+      // From the forehead over the back to the nape, round behind the ear, and forward in a sideburn.
+      const brow: [number, number][] = p.cut === 'receding' ? [[0.02, 0.5], [0.05, 0.86]] : [[0.3, 0.42], [0.72, 0.62]];
+      poly(ctx, [...round(p.cut === 'receding' ? 1.35 : 0.72, 3.8), on(-0.5, -0.6), on(-0.36, -0.2), on(-0.28, 0.12), on(-0.04, 0.12), on(0.02, -0.22), on(0.2, -0.2), on(0.2, 0.2), ...brow.map(([x, y]) => on(x, y))], color);
+      return;
+    }
+    const hairline: [number, number][] =
+      p.cut === 'receding' ? [[-0.74, 0.5], [-0.62, 0.86], [-0.2, 0.74], [0.2, 0.74], [0.62, 0.86], [0.74, 0.5]]
+      : p.cut === 'parted' ? [[-0.76, 0.32], [-0.5, 0.42], [0.05, 0.5], [0.42, 0.74], [0.66, 0.56], [0.78, 0.3]]
+      : [[-0.76, 0.32], [-0.6, 0.56], [-0.22, 0.6], [0.24, 0.55], [0.6, 0.56], [0.76, 0.32]];
+    poly(ctx, [...round(-0.12, Math.PI + 0.12), on(-0.84, -0.2), ...hairline.map(([x, y]) => on(x, y)), on(0.84, -0.2)], color);
+  }
+
+  /** What hangs behind the head, drawn before it. */
+  private longHair(ctx: CanvasRenderingContext2D, head: Pt, s: number, dir: number, color: string): void {
+    const on = (x: number, y: number): Pt => ({ x: head.x + x * s, y: head.y - y * s });
+    if (dir) poly(ctx, [on(0, 0.13), on(-dir * 0.09, 0.09), on(-dir * 0.125, -0.02), on(-dir * 0.13, -0.17), on(-dir * 0.09, -0.225), on(-dir * 0.02, -0.19), on(dir * 0.01, -0.05)], color);
+    else poly(ctx, [on(-0.07, 0.11), on(-0.122, 0.02), on(-0.135, -0.14), on(-0.1, -0.2), on(0.1, -0.2), on(0.135, -0.14), on(0.122, 0.02), on(0.07, 0.11)], color);
+  }
+
   /** A member, about 1.75 m tall. Returns what draws their near arm, for anyone `atTable`. */
   private person(ctx: CanvasRenderingContext2D, p: Person, { stride, drink, hail, atTable, pouring, knock, watch = 0, cue, chalk }: Doing = {}): () => void {
     const base = this.cam.project(p.x, p.y ?? (p.z < WALL_Z ? GALLERY_Y : 0), p.z);
@@ -1158,21 +1192,10 @@ export class Clubhouse {
     line(ctx, at(lean, shoulder), at(headX, shoulder + 0.1), skin, 0.09 * s);
     const nod = -0.05 * sink;
     const head = at(headX + (side ? dir * 0.04 * sink : 0), shoulder + 0.2 + nod);
+    if (p.cut === 'long') this.longHair(ctx, head, s, side ? dir : 0, hair);
     ellipse(ctx, head.x, head.y, 0.105 * s, 0.13 * s, p.face === 'back' ? hair : skin);
     if (p.face !== 'back') {
-      if (side) {
-        // A short cut that follows the skull: hairline to nape round the outside, back past the ear and temple.
-        const on = (x: number, y: number) => ({ x: head.x + dir * x * 0.105 * s, y: head.y - y * 0.13 * s });
-        const outside = Array.from({ length: 13 }, (_, i) => {
-          const t = lerp(0.95, 3.75, i / 12);
-          return on(Math.cos(t) * 1.08, Math.sin(t) * 1.08);
-        });
-        poly(ctx, [...outside, on(-0.55, -0.42), on(-0.42, -0.05), on(-0.12, 0.02), on(-0.04, 0.38), on(0.3, 0.6)], hair);
-      } else {
-        // Over the crown, high enough to leave a forehead, or the eyes get lost in it.
-        const h = at(headX, shoulder + 0.285 + nod);
-        ellipse(ctx, h.x, h.y, 0.104 * s, 0.058 * s, hair);
-      }
+      this.hair(ctx, head, s, side ? dir : 0, p);
       const glum = how === 'nothing' && p.fan !== undefined && p.fan !== this.winner;
       const mood: Mood = react < 0.3 ? 'calm' : joy ? 'joy' : how === 'clap' ? 'smile' : how === 'despair' ? 'shock' : how === 'slump' || glum ? 'glum' : 'calm';
       this.face(ctx, head, s, side ? dir : 0, mood, p, skin);
