@@ -82,7 +82,7 @@ export class ChallengeDesk {
       session.answer(a.from, yes);
       this.asked.shift();
       app.sound.play(yes ? 'ui_select' : 'ui_back');
-    } else if (!this.asking && inp.wasPressed(...OPEN_KEYS)) {
+    } else if (!this.asking && this.others().length && inp.wasPressed(...OPEN_KEYS)) {
       this.listOpen = OPEN_FOR;
       app.sound.play('ui_move');
     }
@@ -132,6 +132,8 @@ export class ChallengeDesk {
       return;
     }
     const line = this.asking ? `Asked ${this.asking.name}… ${Math.ceil(this.asking.t)}` : this.note?.line;
+    // On your own among friends: nobody to ask.
+    if (!line && !this.others().length) return;
     roundRect(ctx, X, TOP, 300, 40, 10, 'rgba(10,14,26,0.82)', line ? '#ffd23a' : undefined);
     text(ctx, line ?? (inp.touch ? 'TAP: CHALLENGE TO A MATCH' : 'X / Start: challenge to a match'), X + 150, TOP + 20, { size: 15, color: line ? '#ffd23a' : '#5be49b', weight: '700' });
     if (!line) inp.zone(X, TOP, 300, 40, 'KeyX');

@@ -135,6 +135,25 @@ describe.skipIf(!LIVE)('live server', () => {
     for (const p of [...pair, people[2]]) p.socket.ws.close();
   }, 60000);
 
+  it('King of the Court with a code: only the people who join, and it starts when there are two', async () => {
+    const code = newRoomCode();
+    const join = async (query: string) => {
+      const p = new LivePlayer(new LiveSocket(`/api/rooms/${code}${query}`));
+      await p.socket.open;
+      return p;
+    };
+    const host = await join('?role=host&ball=3&games=1&scoring=king');
+    await runLive([host], 4);
+    expect(host.session!.sim.king!.who.filter((w) => w !== null)).toEqual(['human']);
+    expect(host.rallies).toBe(0);
+    const guest = await join('?role=guest');
+    await runLive([host, guest], 20);
+    expect(host.rallies).toBeGreaterThan(0);
+    expect(guest.rallies).toBe(host.rallies);
+    expect(guest.session!.sim.king!.who.filter((w) => w !== null)).toEqual(['human', 'human']);
+    for (const p of [host, guest]) p.socket.ws.close();
+  }, 60000);
+
   it('a wrong code is turned away', async () => {
     const s = new LiveSocket(`/api/rooms/ZZZZ?role=guest`);
     await s.open;

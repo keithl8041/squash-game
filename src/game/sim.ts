@@ -6,7 +6,7 @@ import { NO_INTENT, type PlayerIntent } from './controls';
 import { COURT, T_RADIUS, distToT, inServiceBox } from './court';
 import { INTERFERENCE, decide, forecast, isBlocked } from './interference';
 import type { CpuWorld, RallyState } from './cpu';
-import { ARRIVE, KING_COLORS, KING_SLOTS, inPen, isWaiting, keepWaiting, kingFill, kingJoin, kingLeave, kingRally, kingSwap, newKing, waitingSpot, type KingState } from './king';
+import { ARRIVE, KING_COLORS, KING_SLOTS, emptySeat, inPen, isWaiting, keepWaiting, kingAlone, kingFill, kingJoin, kingLeave, kingRally, kingSwap, newKing, waitingSpot, type KingState } from './king';
 import { endHabit, enoughBounces, habitBeat, receiverHabit, serverHabit } from './habits';
 import { Match, type PointOutcome } from './match';
 import { PLAYER, Player, separatePlayers, type HitResult } from './player';
@@ -172,13 +172,48 @@ export class MatchSim {
     if (n === null) return null;
     this.arrive(n);
     kingFill(k);
+    // (Friends can go straight into an empty seat.)
+    if (!k.members) this.takeSeats();
     return n;
+  }
+
+  /** King of the Court for friends: no members, so it starts empty. Before anyone joins. */
+  friendsOnly(): void {
+    this.king = newKing(false);
+    for (const p of this.bodies) p.place(ARRIVE.x, ARRIVE.z);
+    this.vacate(1);
+  }
+
+  /** King of the Court: someone's gone and nobody plays on for them. Never mind the rally: whoever's left is King, and has the ball for the next one. */
+  private vacate(seat: number): void {
+    const k = this.king!;
+    this.takeSeats();
+    const king = 1 - seat;
+    this.match.server = seat;
+    this.match.scores[seat] = 0;
+    this.match.scores[king] = k.records[k.seats[king]].reign;
+    this.players.forEach((p, i) => {
+      p.newRally();
+      p.anim = p.handAt = p.stringsAt = null;
+      p.recovering = false;
+      if (i !== seat) return;
+      p.endAct();
+      p.dive = null;
+      p.place(ARRIVE.x, ARRIVE.z);
+    });
+    this.state = 'point';
+    this.stateTimer = POINT_PAUSE;
+    this.toss = this.gather = this.bounce = null;
+    this.blockT = 0;
+    this.ball.held = false;
+    this.between = { ...newBetween(seat), holder: king };
   }
 
   /** ...and someone goes. */
   drop(n: number): void {
     const k = this.king!;
-    kingLeave(k, n);
+    const empty = kingLeave(k, n);
+    if (empty !== null) return this.vacate(empty);
     this.takeSeats();
     const came = kingFill(k);
     if (came !== null) this.arrive(came);
@@ -263,12 +298,15 @@ export class MatchSim {
     const [server, receiver] = [this.players[this.match.server], this.players[1 - this.match.server]];
     const moves = steerBetween(b, this.ball, this.players, this.marks(), false, dt);
     this.players.forEach((p, i) => {
+      if (emptySeat(k, i)) return;
       const { mx, mz } = intents[i];
       const own = k.who[k.seats[i]] === 'human' && Math.hypot(mx, mz) > 0.1 && busyFor(p) === 0;
       if (own) p.faceAt = null;
       p.move(dt, own ? { ...NO_INTENT, mx, mz } : moves[i]);
     });
-    separatePlayers(server, receiver);
+    if (!emptySeat(k, 0) && !emptySeat(k, 1)) separatePlayers(server, receiver);
+    // On your own: it all waits until somebody comes.
+    if (kingAlone(k)) b.t = Math.min(b.t, KING_SWAP);
     // The King sees to the ball. It isn't thrown over until there's someone new to throw it to.
     if (k.leaving !== null && b.phase === 'carry') b.u = Math.min(b.u, b.dur * 0.98 - dt);
     if (b.phase === 'loose' && b.t > KING_BALL && k.leaving === null) {

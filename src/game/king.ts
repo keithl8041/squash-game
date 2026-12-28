@@ -29,6 +29,8 @@ export interface KingRecord {
 
 /** Where the game has got to, as plain data (it goes in snapshots). Players are numbers: their place, 0 to KING_SLOTS - 1. */
 export interface KingState {
+  /** Members make up the numbers. Not on a court for friends: there, a seat can be empty (its place has nobody in it). */
+  members: boolean;
   /** Who's on court in each of the sim's two seats. */
   seats: [number, number];
   /** Waiting, next on first. */
@@ -45,23 +47,31 @@ export interface KingState {
 
 const blank = (): KingRecord => ({ reign: 0, best: 0 });
 
-/** A court with just members on it. */
-export function newKing(): KingState {
+/** A court with just members on it; or, for friends, with nobody at all. */
+export function newKing(members = true): KingState {
   return {
+    members,
     seats: [0, 1],
-    queue: [2],
-    who: Array.from({ length: KING_SLOTS }, (_, i) => (i < KING_LEAST ? 'cpu' : null)),
+    queue: members ? [2] : [],
+    who: Array.from({ length: KING_SLOTS }, (_, i) => (members && i < KING_LEAST ? 'cpu' : null)),
     records: Array.from({ length: KING_SLOTS }, blank),
-    leaving: null,
+    leaving: members ? null : 1,
     best: { reign: 0, by: null },
     t: 0,
   };
 }
 
+/** Nobody in that seat. */
+export const emptySeat = (k: KingState, seat: number) => k.who[k.seats[seat]] === null;
+
+/** On your own on a friends' court: there's nobody to play until someone else comes. */
+export const kingAlone = (k: KingState) => k.leaving !== null && emptySeat(k, k.leaving) && k.queue.length === 0;
+
 const count = (k: KingState, what: Occupant) => k.who.filter((w) => w === what).length;
 
 /** Members make up the numbers, no more: spare ones go home (from the queue), and one turns up if it's too quiet. Returns who turned up. */
 export function kingFill(k: KingState): number | null {
+  if (!k.members) return null;
   const people = count(k, 'human');
   while (people + count(k, 'cpu') > Math.max(KING_LEAST, people)) {
     const i = k.queue.map((n) => k.who[n]).lastIndexOf('cpu');
@@ -80,10 +90,13 @@ export function kingFill(k: KingState): number | null {
 /** Someone arrives: they queue behind the other people, but ahead of any members. Null if it's full. */
 export function kingJoin(k: KingState): number | null {
   if (count(k, 'human') >= KING_PEOPLE) return null;
-  const n = k.who.indexOf(null);
+  // Friends: straight into an empty seat if nobody's waiting for it.
+  const seat = k.queue.length ? -1 : [0, 1].findIndex((i) => emptySeat(k, i));
+  const n = seat >= 0 ? k.seats[seat] : k.who.findIndex((w, i) => w === null && !k.seats.includes(i));
   if (n < 0) return null;
   k.who[n] = 'human';
   k.records[n] = blank();
+  if (seat >= 0) return n;
   // (Not in front of a member who's already been called on.)
   const from = k.leaving === null ? 0 : 1;
   const i = k.queue.findIndex((q, at) => at >= from && k.who[q] === 'cpu');
@@ -91,15 +104,26 @@ export function kingJoin(k: KingState): number | null {
   return n;
 }
 
-/** Someone goes. If they were on court a member plays on for them, until they lose. */
-export function kingLeave(k: KingState, n: number): void {
+/**
+ * Someone goes. If they were on court a member plays on for them, until they
+ * lose. Among friends there's no member: their seat is empty, the other one is
+ * King, and the next one comes on. Returns the seat left empty, if any.
+ */
+export function kingLeave(k: KingState, n: number): number | null {
   if (k.best.by === n) k.best.by = null;
   k.records[n] = blank();
-  if (k.seats.includes(n)) k.who[n] = 'cpu';
-  else {
-    k.who[n] = null;
-    k.queue = k.queue.filter((q) => q !== n);
+  const seat = k.seats.indexOf(n);
+  if (seat >= 0 && k.members) {
+    k.who[n] = 'cpu';
+    return null;
   }
+  k.who[n] = null;
+  k.queue = k.queue.filter((q) => q !== n);
+  if (seat < 0) return null;
+  // Both gone at once: whoever's next is King.
+  if (emptySeat(k, 1 - seat) && k.queue.length) k.seats[1 - seat] = k.queue.shift()!;
+  k.leaving = seat;
+  return seat;
 }
 
 /** The rally is over: the King's run goes on, or there's a new King. The loser goes off. */
@@ -113,12 +137,12 @@ export function kingRally(k: KingState, winnerSeat: number, wasKing: boolean): v
   k.leaving = 1 - winnerSeat;
 }
 
-/** The next one takes the loser's seat, and the loser joins the back of the queue. */
+/** The next one takes the loser's seat, and the loser joins the back of the queue (so with only two of you, comes straight back on). */
 export function kingSwap(k: KingState): { seat: number; off: number; on: number } | null {
-  if (k.leaving === null) return null;
+  if (k.leaving === null || kingAlone(k)) return null;
   const seat = k.leaving;
   const off = k.seats[seat];
-  k.queue.push(off);
+  if (k.who[off] !== null) k.queue.push(off);
   const on = k.queue.shift()!;
   k.seats[seat] = on;
   k.leaving = null;

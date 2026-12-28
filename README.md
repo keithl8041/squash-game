@@ -37,7 +37,7 @@ The site works offline once loaded, and can be added to a phone or desktop home 
 | Soft shot | `>` | `2` (or `G`) |
 | Dive | `<`+`>` | `1`+`2` (or `F`+`G`) |
 
-**Keyboard or gamepad:** on the setup screen, each player's card has an input choice: **arrows**, **WASD** or **gamepad** (move down to the card, then ←→). Only the chosen input controls that player, so a pad and a keyboard never fight over the same player. Two players can't pick the same keys; if both pick a gamepad, the first pad connected is Player 1's. Until you pick an input on the setup screen, Player 1 follows whatever you last used: press a pad button anywhere (even on the title) and you're on the gamepad; press your keys and you're back on the keyboard. Online, single-player, the ladder, drills and the tutorial use Player 1's choice.
+**Keyboard or gamepad:** on the setup screen, each player's card has an input choice: **arrows**, **WASD** or **gamepad** (move down to the card, then ←→). Only the chosen input controls that player, so a pad and a keyboard never fight over the same player. Two players can't pick the same keys; if both pick a gamepad, the first pad connected is Player 1's. Until you pick an input on the setup screen, Player 1 follows whatever you last used: press a pad button anywhere (even on the title) and you're on the gamepad; press your keys and you're back on the keyboard. With 2 players you get one each: if Player 1 is on the keyboard, the first pad to press a button is Player 2, and if Player 1 is on a pad, Player 2 gets the keyboard, arrows or WASD, whichever they press. Online, single-player, the ladder, drills and the tutorial use Player 1's choice.
 
 | | Gamepad |
 |---|---|
@@ -170,7 +170,7 @@ Your keys always move your own player: on court, coming on, or waiting. While yo
 
 **Online:** pick *Play Online* on the setup screen and you go straight on to a King of the Court court with whoever is about, up to six people. When a court is full the next arrivals get another one.
 - **Challenge:** `X` (or Start on a pad) lists everyone on your court. Pick a person and they're asked for a singles match: `Y` to play, `N` for not now. Say yes and you both go off to a court of your own: one game, point-a-rally, on the ball the challenger picked on the setup screen. Pick a club member and you play them straight away. Afterwards Enter takes you back to the King's court.
-- **Friends:** `Esc` on the King's court opens the menu. *King with friends* and *Private match* each give you a four-letter code to send; they choose *Join with a code*. Whoever creates it picks the ball (and, for a match, the settings). While you wait for a private match you're on the King's court.
+- **Friends:** `Esc` on the King's court opens the menu. *King with friends* and *Private match* each give you a four-letter code to send; they choose *Join with a code*. *King with friends* is only the people who join, no club members: it starts when there are two of you (the loser comes straight back on), and if someone leaves mid-rally, whoever's left is King. Whoever creates it picks the ball (and, for a match, the settings). While you wait for a private match you're on the King's court.
 - **Away:** press nothing for three minutes and your place goes to someone else.
 - **Quick chat** (online matches): `C` (or Back on a pad) opens it, `1`–`4` (or X / Y / A / B) sends *Nice shot!*, *Sorry!*, *Let?* or *Good game!*. The phrase pops up over your player on both screens. Fixed phrases only.
 - **Voice chat** (private rooms only, never with strangers): `V` turns your mic on and off; it starts off, and the browser asks for permission the first time. The top line shows your mic and theirs. The audio goes straight between the two browsers. Some networks block that, and then it says *voice couldn't connect*.
@@ -179,7 +179,7 @@ Your keys always move your own player: on court, coming on, or waiting. While yo
 
 **Settings** (`O` on the title or setup screen, or Back on a pad from the title): volume; the landing ring by ball, always or off; assist by ball or off, so a good player can turn the help off even on blue; shot control by direction or timing; one game, best of 3 or best of 5; and point-a-rally to 11 or traditional **English scoring** to 9, where only the server scores and at 8-all the game goes to 10; and graphics, realistic or classic. Realistic players are 3D and need WebGL; if your device can't keep up, the game eases them down by itself. Saved in your browser.
 
-`Esc` pauses the game; `Q` from the pause screen quits to setup. `M` toggles sound.
+`Esc` pauses the game; `Q` from the pause screen quits to setup. `0` (zero) toggles sound.
 
 **Sound:** every sound is a synthesised placeholder until a recording replaces it. [SOUND_BRIEF.md](SOUND_BRIEF.md) is the recording list: drop files named after each sound's id into `src/audio/sfx/` and they're used automatically.
 

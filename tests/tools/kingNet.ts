@@ -10,8 +10,8 @@ export class KingNet {
   readonly heard: number[] = [];
   readonly room: KingRoom;
 
-  constructor(private delay = 0.04, seed = 7, ball = 0) {
-    this.room = new KingRoom(() => this.now * 1000, () => seed, ball, (n) => this.heard.push(n), () => 'BCDF');
+  constructor(private delay = 0.04, seed = 7, ball = 0, friends = false) {
+    this.room = new KingRoom(() => this.now * 1000, () => seed, ball, (n) => this.heard.push(n), () => 'BCDF', friends);
   }
 
   later(go: () => void): void {

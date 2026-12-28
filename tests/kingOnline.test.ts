@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { mulberry32 } from '../src/engine/math';
 import { CpuControl } from '../src/game/controllers';
 import { NO_INTENT } from '../src/game/controls';
+import { kingAlone } from '../src/game/king';
 import { AWAY_MS } from '../src/net/kingRoom';
 import type { ServerMsg } from '../src/net/protocol';
 import { MatchRoom, type Conn } from '../src/net/room';
@@ -31,7 +32,7 @@ class Person {
     }
     const s = this.session;
     if (!s) return;
-    const seat = s.sim.king!.seats.indexOf(s.you);
+    const seat = kingAlone(s.sim.king!) ? -1 : s.sim.king!.seats.indexOf(s.you);
     let intent = this.idle ? NO_INTENT : { ...NO_INTENT, mx: Math.sin(t + this.seed), mz: Math.cos(t * 0.7) };
     if (seat < 0) this.cpu = null;
     else if (!this.idle) {
@@ -147,6 +148,83 @@ describe('King of the Court online', () => {
     net.step(0.1);
     expect(net.room.over).toBe(true);
   }, 60_000);
+
+  it('with friends there are no members: alone you wait, two play on, and someone leaving never brings one in', () => {
+    const net = new KingNet(0.05, 7, 3, true);
+    const { state: sim } = net.room;
+    const cpus = () => sim.king!.who.filter((w) => w === 'cpu').length;
+    const here = () => sim.king!.who.filter((w) => w === 'human').length;
+    const agree = (people: Person[]) => {
+      play(net, people, 0.3);
+      for (const p of people) {
+        const { king } = p.session!.sim;
+        expect([king!.seats, king!.queue, king!.who, king!.leaving]).toEqual([sim.king!.seats, sim.king!.queue, sim.king!.who, sim.king!.leaving]);
+      }
+    };
+    const always = () => {
+      expect(cpus()).toBe(0);
+      const on = [...sim.king!.seats, ...sim.king!.queue];
+      expect(new Set(on).size).toBe(on.length);
+      expect(on.filter((n) => sim.king!.who[n] === 'human')).toHaveLength(here());
+      // Nobody serves or rallies against an empty seat.
+      if (sim.state !== 'point') expect(sim.king!.seats.map((n) => sim.king!.who[n])).toEqual(['human', 'human']);
+    };
+    const add = (seed: number) => new Person(net.connect(), seed);
+
+    const a = add(1);
+    const been = { x0: 9, x1: 0 };
+    play(net, [a], 20, () => {
+      always();
+      const { x } = sim.bodies[a.session?.you ?? 0];
+      Object.assign(been, { x0: Math.min(been.x0, x), x1: Math.max(been.x1, x) });
+    });
+    expect(sim.state).toBe('point');
+    expect(a.calls).toEqual([]);
+    // Your feet are your own meanwhile.
+    expect(been.x1 - been.x0).toBeGreaterThan(4);
+
+    const b = add(2);
+    play(net, [a, b], 40, always);
+    expect(a.calls.length).toBeGreaterThan(3);
+    expect(a.calls).toEqual(b.calls);
+    expect(a.calls).not.toContain('TOO SLOW');
+    agree([a, b]);
+
+    const c = add(3);
+    play(net, [a, b, c], 30, always);
+    expect(a.calls).toEqual(b.calls);
+    agree([a, b, c]);
+
+    // The one serving goes in the middle of a rally.
+    for (let i = 0; i < 120 * 30 && sim.state !== 'rally'; i++) play(net, [a, b, c], DT);
+    const seated = sim.king!.seats[sim.match.server];
+    const all = [a, b, c];
+    const gone = all.find((p) => p.session!.you === seated)!;
+    const king = sim.king!.seats[1 - sim.match.server];
+    const rest = all.filter((p) => p !== gone);
+    gone.link.close();
+    play(net, rest, 0.2, always);
+    expect(sim.king!.seats[1 - sim.match.server]).toBe(king);
+    let n = rest[0].calls.length;
+    play(net, rest, 30, always);
+    expect(rest[0].calls.length).toBeGreaterThan(n + 1);
+    agree(rest);
+
+    // Then the King, right after a rally: one left, waiting again.
+    for (let i = 0; i < 120 * 30 && sim.state !== 'point'; i++) play(net, rest, DT);
+    const boss = rest.find((p) => p.session!.you === sim.king!.seats[1 - sim.match.server])!;
+    const last = rest.find((p) => p !== boss)!;
+    boss.link.close();
+    play(net, [last], 0.2);
+    n = last.calls.length;
+    play(net, [last], 15, always);
+    expect(last.calls).toHaveLength(n);
+    agree([last]);
+    const d = add(4);
+    play(net, [last, d], 25, always);
+    expect(last.calls.length).toBeGreaterThan(n + 1);
+    agree([last, d]);
+  }, 90_000);
 
   it('waiting still costs next to no messages, and wandering off for good gives your place up', () => {
     const net = new KingNet();

@@ -43,6 +43,8 @@ export interface MatchConfig {
   ball: number;
   gamesToWin: 1 | 2 | 3;
   scoring: Scoring;
+  /** King of the Court with a code: just the people who come, no members. */
+  friends?: boolean;
 }
 
 /** Quick chat: fixed phrases only (no free text, nothing to moderate). */

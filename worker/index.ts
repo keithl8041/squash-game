@@ -85,7 +85,7 @@ export class GameRoom {
     const fresh = !this.room || this.room.over;
     if (role !== 'guest' && fresh) {
       this.room = court || settings!.scoring === 'king'
-        ? new KingRoom(() => Date.now(), undefined, court ? 0 : settings!.ball, (n) => this.report(n))
+        ? new KingRoom(() => Date.now(), undefined, court ? 0 : settings!.ball, (n) => this.report(n), undefined, !court)
         : new MatchRoom(() => Date.now());
     }
     const room = this.room && !this.room.over ? this.room : new MatchRoom(() => Date.now());

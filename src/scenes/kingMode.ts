@@ -3,7 +3,7 @@ import { poly, roundRect, text } from '../engine/draw';
 import { VIEW_W } from '../engine/view';
 import { COURT } from '../game/court';
 import type { HonourId } from '../game/honours';
-import { kingName } from '../game/king';
+import { emptySeat, kingAlone, kingName } from '../game/king';
 import type { Player } from '../game/player';
 import type { SimEvent } from '../game/sim';
 import { drawBallBadge } from '../render/hud';
@@ -22,6 +22,12 @@ export class KingMode extends VersusMode {
   override update(dt: number): void {
     super.update(dt);
     this.time += dt;
+  }
+
+  /** (Among friends there may be nobody in the other seat.) */
+  override get shown(): readonly Player[] {
+    const { sim } = this.host;
+    return sim.players.filter((_, i) => !emptySeat(sim.king!, i));
   }
 
   /** You've been called on (the other one's on their way off). */
@@ -60,12 +66,17 @@ export class KingMode extends VersusMode {
     const k = sim.king!;
     const king = 1 - sim.match.server;
     const order = [k.seats[king], k.seats[1 - king], ...k.queue];
+    const alone = kingAlone(k);
     const best = k.best.reign > 0;
     roundRect(ctx, 14, BOARD_Y, 244, 44 + order.length * ROW + (best ? 24 : 0), 10, 'rgba(10,14,26,0.82)');
     drawBallBadge(ctx, sim.ballType, 36, BOARD_Y + 19, 10);
     text(ctx, 'KING OF THE COURT', 54, BOARD_Y + 19, { size: 14, align: 'left' });
     order.forEach((n, i) => {
       const y = BOARD_Y + 48 + i * ROW;
+      if (k.who[n] === null) {
+        text(ctx, alone ? 'waiting for a friend' : 'next one coming on', 54, y, { size: 14, align: 'left', color: '#9aa4bf', weight: '600' });
+        return;
+      }
       const { color } = sim.bodies[n];
       if (i < 2) roundRect(ctx, 20, y - 12, 232, 24, 6, i === 0 ? 'rgba(255,210,58,0.16)' : 'rgba(255,255,255,0.08)');
       if (i === 0) crown(ctx, 36, y);
@@ -87,6 +98,12 @@ export class KingMode extends VersusMode {
     if (this.on) {
       roundRect(ctx, VIEW_W / 2 - 170, 132, 340, 56, 14, 'rgba(18,24,42,0.95)', color);
       text(ctx, "YOU'RE ON!", VIEW_W / 2, 161, { size: 32 * (1 + 0.04 * Math.sin(this.time * 9)), weight: '900', color });
+      return;
+    }
+    if (kingAlone(k)) {
+      roundRect(ctx, VIEW_W - 314, 10, 300, 58, 10, 'rgba(10,14,26,0.82)', color);
+      text(ctx, 'JUST YOU SO FAR', VIEW_W - 164, 30, { size: 18, color, weight: '800' });
+      text(ctx, 'it starts when a friend joins', VIEW_W - 164, 52, { size: 12, color: '#dfe4f2', weight: '600' });
       return;
     }
     const place = k.queue.indexOf(you);

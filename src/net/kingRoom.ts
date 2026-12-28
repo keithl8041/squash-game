@@ -31,7 +31,8 @@ interface Member {
 
 /**
  * A King of the Court court, run by the server: people drop in and out, and
- * members play when there aren't enough of them. It's where you wait online,
+ * members play when there aren't enough of them (not on a court made with a
+ * code, which is just for `friends`). It's where you wait online,
  * so it also carries challenges: say yes to one and you both get the code of
  * a room for a proper match. Transport-free, like MatchRoom.
  */
@@ -53,8 +54,9 @@ export class KingRoom {
     /** Told how many people are here, whenever that changes. */
     private changed: (people: number) => void = () => {},
     private code: () => string = () => newRoomCode(),
+    friends = false,
   ) {
-    this.config = { seed: seed(), ball, gamesToWin: 1, scoring: 'king' };
+    this.config = { seed: seed(), ball, gamesToWin: 1, scoring: 'king', ...(friends && { friends }) };
     this.sim = createOnlineSim(this.config);
     this.rng = mulberry32(this.config.seed + 1);
     this.startedAt = now();
