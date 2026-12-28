@@ -195,3 +195,7 @@ Your keys always move your own player: on court, coming on, or waiting. While yo
 - `src/scenes/`: title, setup, match, game over
 
 See [BACKLOG.md](BACKLOG.md) for the ticket list.
+
+## Licence
+
+[MIT](LICENSE): the code, sounds and artwork are free to use, change and share, as long as the copyright notice stays with them. The Burbage Squash Club name isn't part of that: put your own on the tin.
