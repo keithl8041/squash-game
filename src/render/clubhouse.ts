@@ -38,9 +38,22 @@ const PANE_Y1 = 5.2;
 const STREET_SCALE = 0.17;
 /** Court 2, seen through its glass back wall. */
 const C2 = { x0: 8.3, x1: 14.7, h: 2.5, z0: WALL_Z - COURT.length } as const;
+const C2_FRAME = '#8f999f';
 /** Seconds between hits on Court 2. */
 const C2_BEAT = 1.35;
 const GALLERY_Y = 2.6;
+/** The bar's paint: seafoam, kept dim. */
+const GREEN = { front: '#447469', side: '#335a52', skyline: '#375f58', foot: '#2a4442' } as const;
+const TIMBER = '#46301f';
+/** Lampshades over the bar: where, how high, and the colour. */
+const LAMPS = [
+  { x: -7.6, y: 2.3, shade: '#3f7d7c', rim: '#5c9c98' },
+  { x: -5, y: 2.46, shade: '#c08a2c', rim: '#e0ae52' },
+  { x: -2.7, y: 2.3, shade: '#3f7d7c', rim: '#5c9c98' },
+] as const;
+const STOOLS = [-6.35, -5.05, -4.05, -2.75];
+/** Rooftops painted along the front of the bar: width and height of each (m), over and over. */
+const ROOFS: readonly [number, number][] = [[0.3, 0.42], [0.16, 0.62], [0.34, 0.36], [0.22, 0.52], [0.12, 0.78], [0.4, 0.44], [0.26, 0.58], [0.3, 0.32]];
 /** Seconds the club takes to settle down after a point. */
 const CHEER_TIME = 2.6;
 /** Bus timetable: one every so many seconds, at this speed (m/s). */
@@ -170,6 +183,8 @@ export class Clubhouse {
   private layer: Layer | null | undefined;
   private painted = false;
   private time = 0;
+  /** Minutes past midnight when we walked in. */
+  private readonly opened = new Date().getHours() * 60 + new Date().getMinutes();
   private cheerLeft = 0;
   /** Who won the last point, and how many there have been (each gets fresh reactions). */
   private winner: 0 | 1 = 0;
@@ -228,6 +243,8 @@ export class Clubhouse {
     ctx.lineJoin = 'round';
     // Furthest first.
     this.street(ctx);
+    this.curtains(ctx);
+    this.clock(ctx);
     this.courtTwo(ctx);
     for (const p of GALLERY) this.person(ctx, p);
     this.galleryRail(ctx);
@@ -235,6 +252,8 @@ export class Clubhouse {
     const behindBar = barman.z < 3.3;
     if (behindBar) this.barman(ctx);
     this.barCounter(ctx);
+    this.stools(ctx);
+    this.chalkboard(ctx);
     this.barLamps(ctx);
     this.person(ctx, LEANER);
     this.barSide(ctx, behindBar);
@@ -290,19 +309,62 @@ export class Clubhouse {
     ctx.fillStyle = '#161a28';
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
     // Far wall, with a darker dado, and the ceiling line.
-    this.panel(ctx, -40, 46, 0, CEILING, WALL_Z, '#2c3044');
-    this.panel(ctx, -40, 46, 0, 1.1, WALL_Z, '#252839');
+    this.panel(ctx, -40, 46, 0, CEILING, WALL_Z, '#2f3945');
+    this.panel(ctx, -40, 46, 0, 1.1, WALL_Z, '#28313d');
+    this.bricks(ctx, -2.3, 0.2);
+    this.bricks(ctx, 6.2, 8.2);
     this.panel(ctx, -40, 46, CEILING - 0.12, CEILING, WALL_Z, '#3a3f56');
 
     // Carpet, running out past the camera's edge.
-    poly(ctx, [this.P(-40, 0, WALL_Z), this.P(46, 0, WALL_Z), this.P(46, 0, 11), this.P(-40, 0, 11)], '#232a3a');
+    poly(ctx, [this.P(-40, 0, WALL_Z), this.P(46, 0, WALL_Z), this.P(46, 0, 11), this.P(-40, 0, 11)], '#262b35');
     for (let x = -30; x <= 36; x += 1.5) line(ctx, this.P(x, 0, WALL_Z), this.P(x, 0, 11), 'rgba(255,255,255,0.025)', 1);
     for (let z = 3; z <= 10.5; z += 1.5) line(ctx, this.P(-40, 0, z), this.P(46, 0, z), 'rgba(255,255,255,0.025)', 1);
 
+    // A strip of blue along the glass on each side.
+    for (const [x0, x1] of [[-0.95, -0.05], [COURT.width + 0.05, COURT.width + 0.95]]) poly(ctx, [this.P(x0, 0, WALL_Z), this.P(x1, 0, WALL_Z), this.P(x1, 0, 11), this.P(x0, 0, 11)], '#25384e');
+
     this.paintView(ctx);
+    this.paintTimber(ctx);
     this.paintBar(ctx);
     this.paintHonours(ctx);
+    this.paintOldBoards(ctx);
     this.paintCourtTwo(ctx);
+  }
+
+  /** Painted brick, just enough to catch the light. */
+  private bricks(ctx: CanvasRenderingContext2D, x0: number, x1: number): void {
+    const [w, h] = [0.3, 0.13];
+    for (let row = 0; row * h < CEILING; row++) {
+      const y = row * h;
+      line(ctx, this.P(x0, y, WALL_Z), this.P(x1, y, WALL_Z), 'rgba(12,16,24,0.16)', 1);
+      for (let x = x0 + (row % 2 ? w / 2 : w); x < x1; x += w) {
+        line(ctx, this.P(x, y, WALL_Z), this.P(x, y + h, WALL_Z), 'rgba(12,16,24,0.12)', 1);
+        if (hash(row * 31 + Math.round(x * 9)) > 0.8) this.panel(ctx, x, Math.min(x + w, x1), y, y + h, WALL_Z, 'rgba(255,255,255,0.03)');
+      }
+    }
+  }
+
+  /** The roof's dark beams: a post by the window with a brace, and a rafter over the bar. */
+  private paintTimber(ctx: CanvasRenderingContext2D): void {
+    const z = WALL_Z + 0.04;
+    this.panel(ctx, -20, -1.6, PANE_Y1 + 0.2, PANE_Y1 + 0.42, z, TIMBER);
+    poly(ctx, [this.P(-1.55, 4.75, z), this.P(-1.55, 4.5, z), this.P(-0.1, 5.6, z), this.P(-0.1, 5.85, z)], '#3b281a');
+    this.panel(ctx, -1.72, -1.54, 0, CEILING, z, TIMBER);
+    this.panel(ctx, -1.72, -1.69, 0, CEILING, z, '#5b4029');
+  }
+
+  /** Champions of long ago, too high up to read. */
+  private paintOldBoards(ctx: CanvasRenderingContext2D): void {
+    const z = WALL_Z + 0.05;
+    for (const [x0, y0, y1, n] of [[-1.42, 4.05, 4.72, 1], [-0.74, 4.05, 4.95, 2]]) {
+      const x1 = x0 + 0.6;
+      this.panel(ctx, x0 - 0.03, x1 + 0.03, y0 - 0.03, y1 + 0.03, z, '#6b4630');
+      this.panel(ctx, x0, x1, y0, y1, z, '#42261b');
+      this.panel(ctx, x0 + 0.14, x1 - 0.14, y1 - 0.11, y1 - 0.07, z, '#a98a48');
+      for (let i = 0, y = y1 - 0.18; y > y0 + 0.04; y -= 0.065, i++) {
+        for (const c of [0, 1]) this.panel(ctx, x0 + 0.05 + c * 0.28, x0 + 0.17 + c * 0.28 + hash(i + c * 30 + n * 70) * 0.09, y - 0.022, y, z, '#7f683a');
+      }
+    }
   }
 
   private clipToPanes(ctx: CanvasRenderingContext2D): void {
@@ -318,7 +380,7 @@ export class Clubhouse {
 
   /** Dusk over the rooftops, through the windows. */
   private paintView(ctx: CanvasRenderingContext2D): void {
-    this.panel(ctx, PANES[0].x0 - 0.15, PANES[PANES.length - 1].x1 + 0.15, PANE_Y0 - 0.15, PANE_Y1 + 0.15, WALL_Z, '#454154');
+    this.panel(ctx, PANES[0].x0 - 0.15, PANES[PANES.length - 1].x1 + 0.15, PANE_Y0 - 0.15, PANE_Y1 + 0.15, WALL_Z, '#44536a');
     ctx.save();
     this.clipToPanes(ctx);
     const sky = ctx.createLinearGradient(0, this.P(0, PANE_Y1, WALL_Z).y, 0, this.P(0, 3.3, WALL_Z).y);
@@ -378,7 +440,7 @@ export class Clubhouse {
 
   private paintCourtTwo(ctx: CanvasRenderingContext2D): void {
     const { x0, x1, h, z0 } = C2;
-    this.panel(ctx, x0 - 0.15, x1 + 0.15, 0, h + 0.15, WALL_Z, '#4a4f66');
+    this.panel(ctx, x0 - 0.15, x1 + 0.15, 0, h + 0.15, WALL_Z, C2_FRAME);
     ctx.save();
     this.clipToCourtTwo(ctx);
     this.panel(ctx, x0, x1, 0, h, WALL_Z, '#8d8b88');
@@ -450,10 +512,45 @@ export class Clubhouse {
   }
 
   private barLamps(ctx: CanvasRenderingContext2D): void {
-    for (const x of [-7.6, -5, -2.7]) {
-      line(ctx, this.P(x, CEILING, 3.8), this.P(x, 2.45, 3.8), '#161a28', 1.5);
-      this.glow(ctx, x, 2.2, 3.8, 1);
-      poly(ctx, [this.P(x - 0.2, 2.2, 3.8), this.P(x + 0.2, 2.2, 3.8), this.P(x + 0.07, 2.45, 3.8), this.P(x - 0.07, 2.45, 3.8)], '#c89550');
+    for (const { x, y, shade, rim } of LAMPS) {
+      const c = this.cam.project(x, y, 3.8);
+      const s = c.scale;
+      line(ctx, this.P(x, CEILING, 3.8), this.P(x, y + 0.2, 3.8), '#161a28', 1.5);
+      this.glow(ctx, x, y, 3.8, 0.9);
+      ellipse(ctx, c.x, c.y - 0.2 * s, 0.2 * s, 0.03 * s, shade);
+      poly(ctx, [{ x: c.x - 0.2 * s, y: c.y - 0.2 * s }, { x: c.x + 0.2 * s, y: c.y - 0.2 * s }, { x: c.x + 0.2 * s, y: c.y }, { x: c.x - 0.2 * s, y: c.y }], shade);
+      ellipse(ctx, c.x, c.y, 0.2 * s, 0.045 * s, rim);
+      ellipse(ctx, c.x, c.y, 0.15 * s, 0.03 * s, '#f0d596');
+    }
+  }
+
+  /** Hung over the bar, between the lamps. */
+  private chalkboard(ctx: CanvasRenderingContext2D): void {
+    const [x0, x1, y0, y1, z] = [-4.6, -3.35, 2.25, 2.85, 3.5];
+    for (const x of [x0 + 0.1, x1 - 0.1]) line(ctx, this.P(x, CEILING, z), this.P(x, y1, z), '#161a28', 1);
+    this.panel(ctx, x0 - 0.03, x1 + 0.03, y0 - 0.03, y1 + 0.03, z, '#5b4029');
+    this.panel(ctx, x0, x1, y0, y1, z, '#1b2023');
+    const row = (str: string, up: number, size: number, color: string) => {
+      const c = this.cam.project((x0 + x1) / 2, y0 + up, z);
+      text(ctx, str, c.x, c.y, { size: size * c.scale, color, weight: '600' });
+    };
+    row('OPEN TILL LATE', 0.46, 0.13, '#c9cdc6');
+    row('Lets: free', 0.28, 0.13, '#a9b8ae');
+    row('Strokes: ask nicely', 0.12, 0.115, '#a9b8ae');
+  }
+
+  private stools(ctx: CanvasRenderingContext2D): void {
+    for (const x of STOOLS) {
+      const c = this.cam.project(x, 0, 4.1);
+      const s = c.scale;
+      const at = (dx: number, y: number): Pt => ({ x: c.x + dx * s, y: c.y - y * s });
+      for (const d of [-1, 1]) {
+        line(ctx, at(d * 0.08, 0.7), at(d * 0.19, 0), '#7f8a94', 0.026 * s);
+        line(ctx, at(d * 0.04, 0.7), at(d * 0.08, 0.05), '#5c6670', 0.022 * s);
+      }
+      line(ctx, at(-0.15, 0.26), at(0.15, 0.26), '#939ea8', 0.024 * s);
+      ellipse(ctx, c.x, c.y - 0.71 * s, 0.17 * s, 0.05 * s, '#8b96a0');
+      ellipse(ctx, c.x, c.y - 0.75 * s, 0.17 * s, 0.055 * s, '#20222a');
     }
   }
 
@@ -635,18 +732,70 @@ export class Clubhouse {
     // A sheen across the glass.
     poly(ctx, [this.P(9.6, 0, WALL_Z), this.P(10.4, 0, WALL_Z), this.P(11.6, C2.h, WALL_Z), this.P(10.8, C2.h, WALL_Z)], 'rgba(200,215,240,0.07)');
     ctx.restore();
+    // The window it's watched through: uprights and a sill.
+    for (const x of [C2.x0 + 2.15, C2.x0 + 4.3]) this.panel(ctx, x - 0.05, x + 0.05, 0, C2.h, WALL_Z + 0.02, C2_FRAME);
+    this.panel(ctx, C2.x0 - 0.15, C2.x1 + 0.15, 0, 0.1, WALL_Z + 0.02, C2_FRAME);
   }
 
   private galleryRail(ctx: CanvasRenderingContext2D): void {
-    this.panel(ctx, 6.8, 16, GALLERY_Y - 0.1, GALLERY_Y + 0.75, WALL_Z + 0.1, '#383d54');
+    const z = WALL_Z + 0.1;
+    this.panel(ctx, 6.8, 16, GALLERY_Y - 0.1, GALLERY_Y + 0.75, z, TIMBER);
+    // Upright boards, all in one go.
+    ctx.beginPath();
+    for (let x = 7; x < 16; x += 0.22) {
+      const [a, b] = [this.P(x, GALLERY_Y - 0.1, z), this.P(x, GALLERY_Y + 0.7, z)];
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+    }
+    ctx.strokeStyle = '#33221a';
+    ctx.lineWidth = 2;
+    ctx.stroke();
     this.panel(ctx, 6.8, 16, GALLERY_Y + 0.7, GALLERY_Y + 0.8, WALL_Z + 0.2, '#7a5a40');
-    const sign = this.cam.project((C2.x0 + C2.x1) / 2 - 0.6, GALLERY_Y + 0.28, WALL_Z + 0.1);
-    text(ctx, 'COURT 2', sign.x, sign.y, { size: 0.34 * sign.scale, color: '#9aa2ba' });
+    // The court's number, on a plate.
+    const x = (C2.x0 + C2.x1) / 2 - 0.6;
+    this.panel(ctx, x - 0.24, x + 0.24, GALLERY_Y + 0.03, GALLERY_Y + 0.57, z + 0.01, '#a9b1b5');
+    const sign = this.cam.project(x, GALLERY_Y + 0.29, z + 0.01);
+    text(ctx, '2', sign.x, sign.y, { size: 0.42 * sign.scale, color: '#262b35' });
+  }
+
+  /** Navy curtains, tied back. In front of the street, so not part of the painted building. */
+  private curtains(ctx: CanvasRenderingContext2D): void {
+    const z = WALL_Z + 0.03;
+    const [top, tie, foot] = [PANE_Y1 + 0.12, 3.15, PANE_Y0 - 0.12];
+    for (const [x, dir] of [[-1.62, -1], [-5.07, -1], [-5.07, 1], [-8.57, 1]]) {
+      const at = (d: number, y: number) => this.P(x + d * dir, y, z);
+      poly(ctx, [at(0, top), at(0.78, top), at(0.62, 4.3), at(0.2, tie), at(0.32, foot), at(0, foot)], '#1f2844');
+      for (const d of [0.22, 0.5]) line(ctx, at(d, top), at(0.05 + d * 0.2, tie), '#2d3960', 2);
+      line(ctx, at(0, tie), at(0.21, tie), '#8a7440', 2.5);
+    }
+  }
+
+  /** A clock that's right. */
+  private clock(ctx: CanvasRenderingContext2D): void {
+    const c = this.cam.project(-0.85, 3.7, WALL_Z + 0.03);
+    const r = 0.2 * c.scale;
+    ellipse(ctx, c.x, c.y, r, r, '#56687a');
+    ellipse(ctx, c.x, c.y, r * 0.84, r * 0.84, '#b4b6b0');
+    const mins = this.opened + Math.floor(this.time / 60);
+    for (const [turn, len, w] of [[mins / 720, 0.45, 2], [mins / 60, 0.7, 1.4]]) {
+      const a = turn * Math.PI * 2;
+      line(ctx, c, { x: c.x + Math.sin(a) * r * len, y: c.y - Math.cos(a) * r * len }, '#1d222c', w);
+    }
   }
 
   private barCounter(ctx: CanvasRenderingContext2D): void {
-    this.box(ctx, -10, -2.3, 0, 1.1, 3.3, 3.8, '#4c3529', '#7d593d', '#3b2a22');
-    for (let x = -9.8; x < -3; x += 1.25) this.panel(ctx, x, x + 1, 0.15, 0.9, 3.8, '#573d2f');
+    this.box(ctx, -10, -2.3, 0, 1.1, 3.3, 3.8, GREEN.front, '#8a6140', GREEN.side);
+    // Rooftops along the front, as one shape.
+    const roofs: Pt[] = [this.P(-10, 0.12, 3.8)];
+    for (let i = 0, x = -10; x < -2.3; i++) {
+      const [w, h] = ROOFS[i % ROOFS.length];
+      const to = Math.min(x + w, -2.3);
+      roofs.push(this.P(x, h, 3.8), this.P(to, h, 3.8));
+      x = to;
+    }
+    poly(ctx, [...roofs, this.P(-2.3, 0.12, 3.8)], GREEN.skyline);
+    this.panel(ctx, -10, -2.3, 0, 0.12, 3.8, GREEN.foot);
+    this.panel(ctx, -10, -2.3, 1.03, 1.1, 3.8, '#6d4a31');
     // Two stouts, a wine and somebody's cup.
     for (const [x, drink] of [[-7.7, 'cup'], [-6.65, 'stout'], [-6.4, 'stout'], [-2.75, 'red']] as const) {
       this.glass(ctx, this.P(x, 1.1, 3.6), this.cam.project(x, 1.1, 3.6).scale, drink);

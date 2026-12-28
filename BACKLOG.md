@@ -371,8 +371,10 @@ Setup cards have an input choice per player: arrows, WASD or gamepad (`Settings.
 ### SFX-001 — Sound engine + placeholders `done`
 Built on the browser's Web Audio API: one shared court reverb, panning and distance by court position, loudness and pitch from shot and ball speed, and a deader sound for harder balls. Every sound in `src/audio/sounds.ts` has a synthesised placeholder. Referee calls use the browser's speech voice until recorded. Triggers cover racket strikes, wall/floor/tin contacts, squeaks on hard stops, the split-step, whiffs, dive thuds, calls, point stings, applause after long rallies, and menus. `M` mutes.
 
-### SFX-002 — Record real sounds `todo`
+### SFX-002 — Record real sounds `in progress`
 Per `SOUND_BRIEF.md`: record at a court, trim in Audacity, drop the files into `src/audio/sfx/`. Optional: a hand clap to capture the court's real reverb.
+
+First session 2026-12-28: 58 files for 10 of the 34 sounds (all the racket hits, whiffs, front wall, floor bounce, tin, squeaks), about 390 KB. The front wall sounds are cut from the hard hits. Still on placeholders: side wall, back wall, nick, the other footwork, club, crowd, referee, stings and menu.
 
 ### CTL-006 — Dive `done`
 Both shot buttons together, or the second within 0.1 s of the first, dive in the held direction (or toward the ball). Reach is 1.85 m, but only for balls below 1.3 m. The ball goes back as a loose lob, and the diver is on the floor for about 1 s. The CPU sometimes dives on harder balls. Covered in the Pose Lab (`V`).
@@ -507,6 +509,9 @@ Players take long strides with time in the air (`src/render/footwork.ts`): about
 
 ### SHR-004 — The club around the court `done`
 Purely cosmetic, `src/render/clubhouse.ts`. The court now stands in a club: a bar and tables on the left with a street at dusk through the windows (a bus every 26 s), Court 2 with its own rally and a gallery on the right, people waiting on the bench, someone walking through, and the club dog (a scruffy white terrier with dark folded ears, drawn from a photo of the real one). Arms go up when a point is won (not for lets, drills or the tutorial). Everything is placed in world metres through the game camera and drawn before the court, in darker colours so the ball and players stand out. The building is painted once into an offscreen layer (`src/engine/layer.ts`, shared with the court wear); the moving parts cost about 0.9 ms a frame in headless Chrome. Shown in matches, replays, the title demo and the Pose Lab's game view. Tests are in `tests/clubhouse.test.ts`; `RENDER=1` draws `renders/club-*.png`.
+
+### CLB-LOOK — The club, after the real one `in progress`
+See `CLUB_LOOK_PLAN.md`: the bar, lamps, chairs, beams and Christmas decorations, and Alex as an opponent. Built: the bar, lamps, curtains, timber, old honours boards, clock and Court 2's window. Next: chairs, court floor, Alex, the lob serve, Christmas.
 
 ### SHR-002 — Court wear `done`
 Purely cosmetic, `src/render/wear.ts`. Every hard hit on the front (8 m/s+) or a side wall (6 m/s+) leaves a faint rubber imprint, darker the harder the hit, so the walls darken where the ball goes most. The marks last the whole session, carry from match to match, and the oldest go past 1,600. A session starts with about 140 faint marks above the tin and in the front corners, because it's a club court. The back wall is glass, so it gets none. A dive leaves a sweat patch where the body hits the floor, which dries off over about 50 s. The rubber is painted once into an offscreen layer, so a worn court costs one image per frame. Tests are in `tests/wear.test.ts`; `RENDER=1` draws `renders/wear-*.png`. Not yet seen in a browser.
