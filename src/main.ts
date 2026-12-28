@@ -2,7 +2,7 @@ import { SoundEngine } from './audio/engine';
 import { Input } from './engine/input';
 import { startLoop } from './engine/loop';
 import { VIEW_H, VIEW_W } from './engine/view';
-import { keepPace, setRealistic } from './render/figure';
+import { keepPace, levelNow, realistic, setRealistic } from './render/figure';
 import type { App, Scene } from './scenes/scene';
 import { drawTouchControls, drawTurnPhone } from './render/touchOverlay';
 import { followLastUsed } from './game/controls';
@@ -80,6 +80,24 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
 }
 
+/** Open the game with #fps on the end of the address to see how it's running. */
+const paces: number[] = [];
+function drawPace(ms: number): void {
+  paces.push(ms);
+  if (paces.length > 120) paces.shift();
+  const sorted = [...paces].sort((a, b) => a - b);
+  const mean = paces.reduce((a, b) => a + b, 0) / paces.length;
+  const how = app.options.graphics !== 'real' || levelNow() > 2 ? 'classic' : !realistic() ? 'loading' : ['full', 'softer', 'flat crowd'][levelNow()];
+  ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
+  ctx.fillStyle = 'rgba(0,0,0,0.65)';
+  ctx.fillRect(window.innerWidth / 2 - 130, 4, 260, 22);
+  ctx.fillStyle = '#fff';
+  ctx.font = '13px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(`${Math.round(1000 / mean)} fps · slowest ${Math.round(sorted[Math.floor(sorted.length * 0.95)])} ms · ${how}`, window.innerWidth / 2, 15);
+}
+
 let lastFrame = performance.now();
 startLoop(
   (dt) => {
@@ -95,6 +113,7 @@ startLoop(
   (alpha) => {
     const now = performance.now();
     keepPace((now - lastFrame) / 1000);
+    const took = now - lastFrame;
     lastFrame = now;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#0b0f1a';
@@ -112,5 +131,6 @@ startLoop(
       ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
       drawTurnPhone(ctx, window.innerWidth, window.innerHeight, performance.now() / 1000);
     } else if (scene.touchPlay && app.settings.devices[0] === 'touch') drawTouchControls(ctx, input.controls);
+    if (location.hash === '#fps') drawPace(took);
   },
 );

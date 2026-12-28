@@ -82,6 +82,7 @@ export function keepPace(dt: number): boolean {
   setLevel(level + 1);
   return true;
 }
+export const levelNow = () => level;
 export function setLevel(n: number): void {
   level = n;
   if (renderer) renderer.fine = n === 0;
