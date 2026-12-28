@@ -42,6 +42,13 @@ input.toView = (x, y) => ({ x: (x - view.ox) / view.scale, y: (y - view.oy) / vi
 window.addEventListener('resize', resize);
 resize();
 
+/** The link back to psyclone. Taps and keys on it are its own: anywhere else on the title starts the game. */
+const by = document.getElementById('by') as HTMLAnchorElement;
+for (const ev of ['pointerdown', 'pointerup', 'touchstart', 'touchend'] as const) by.addEventListener(ev, (e) => e.stopPropagation());
+by.addEventListener('keydown', (e) => e.key === 'Enter' && e.stopPropagation());
+// Give the keyboard back to the game.
+by.addEventListener('click', () => by.blur());
+
 let scene: Scene;
 const app: App = {
   input,
@@ -51,6 +58,8 @@ const app: App = {
   go(next) {
     input.clearZones();
     scene = next;
+    by.hidden = !(next instanceof TitleScene);
+    if (by.hidden) by.blur();
   },
 };
 // Full screen, and locked sideways where the browser allows it. It has to be asked for as a finger lifts.
