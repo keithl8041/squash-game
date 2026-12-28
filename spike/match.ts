@@ -35,7 +35,7 @@ async function main(): Promise<void> {
   c2.setTransform(k, 0, 0, k, 0, 0);
   const paint = () => { c2.fillStyle = '#0b0f1a'; c2.fillRect(0, 0, 1280, 720); demo.render(c2, 1); };
   const t0 = num('t', 20);
-  for (let t = 0; t < t0; t += DT) { demo.update(DT); if (t > t0 - 1.5 && Math.round(t / DT) % 2 === 0) paint(); }
+  for (let t = 0; t < t0; t += DT) { demo.update(DT); if (t > t0 - num('warm', 1.5) && Math.round(t / DT) % 2 === 0) paint(); }
   if (q.get('bench')) {
     // Straight to the visible canvas, as the game does; `busy` is the page's own work, `frame` the whole thing.
     canvas.width = work.width;

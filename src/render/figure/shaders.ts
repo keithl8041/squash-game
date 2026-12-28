@@ -65,11 +65,14 @@ void place(out vec3 p, out vec3 n) {
   vec4 v = vec4(shaped(aPos, mat), 1.);
   // Trousers hang off the leg, and break over the shoe.
   if (mat == ${MAT.leg}) v.xyz += aNormal * uShape.w * (.026 + .012 * smoothstep(.2, .08, aPos.y) - .014 * exp(-pow((aPos.y - .34) / .09, 2.)));
-  // The surface leans with it.
+  vec3 m = aNormal;
+  // The surface leans with it, where there's anything to lean with.
+  if (mat == ${MAT.shirt} || mat == ${MAT.shorts} || mat == ${MAT.skirt} || mat == ${MAT.face} || mat == ${MAT.hair} || mat == ${MAT.beard}) {
   vec3 t1 = normalize(cross(aNormal, abs(aNormal.y) < .9 ? vec3(0., 1., 0.) : vec3(1., 0., 0.))), t2 = cross(aNormal, t1);
   const float E = .004;
   vec3 q = shaped(aPos, mat);
-  vec3 m = normalize(cross(shaped(aPos + t1 * E, mat) - q, shaped(aPos + t2 * E, mat) - q));
+  m = normalize(cross(shaped(aPos + t1 * E, mat) - q, shaped(aPos + t2 * E, mat) - q));
+  }
   p = vec3(dot(a, v), dot(b, v), dot(c, v)) + uSway * (float(aMat.z) / 85.);
   n = normalize(vec3(dot(a.xyz, m), dot(b.xyz, m), dot(c.xyz, m)));
 }
@@ -117,11 +120,24 @@ float grain(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00
 vec2 spiral(int i, int n, float a) { float r = sqrt((float(i) + .5) / float(n)); float t = float(i) * 2.39996 + a; return r * vec2(cos(t), sin(t)); }
 `;
 
+/** The same from a small picture of random numbers: far less work for each point. */
+const NOISE_LITE = `
+uniform sampler2D uNoise;
+float noise(vec3 x) {
+  vec3 i = floor(x), f = fract(x);
+  f = f * f * (3. - 2. * f);
+  vec2 v = textureLod(uNoise, (i.xy + vec2(37., 17.) * i.z + f.xy + .5) / 256., 0.).yx;
+  return mix(v.x, v.y, f.z);
+}
+vec2 spiral(int i, int n, float a) { float r = sqrt((float(i) + .5) / float(n)); float t = float(i) * 2.39996 + a; return r * vec2(cos(t), sin(t)); }
+`;
+
 /**
  * Lit like a court: a bright panel overhead and a little behind us, white
  * walls all round, and warm light coming back up off the wooden floor.
  */
-export const BODY_FS = `#version 300 es
+const bodyFs = (lite: boolean) => `#version 300 es
+${lite ? '#define LITE' : ''}
 precision highp float;
 precision highp sampler2D;
 in vec3 vWorld, vNormal, vLocal, vRest, vLight;
@@ -138,7 +154,7 @@ uniform float uFade, uBeard;
 uniform int uCrowd, uUpper;
 uniform sampler2D uDepth;
 out vec4 frag;
-${NOISE}
+${lite ? NOISE_LITE : NOISE}
 vec3 lin(vec3 c) { return pow(c, vec3(2.2)); }
 float ell(vec3 p, vec3 c, vec3 r) { p = (p - c) / r; float k = length(p); return k * (k - 1.) / max(length(p / r), 1e-4); }
 float smin2(float a, float b, float k) { float h = max(k - abs(a - b), 0.) / k; return min(a, b) - h * h * k * .25; }
@@ -151,12 +167,24 @@ float hairline(vec3 l, bool edge) {
   return max(front, uLine.y + (uLine.x - uLine.y) * smoothstep(.012, .06, l.z) - l.y);
 }
 /** Strands crossing an edge, 0..1. */
-float wisps(vec3 l) { return .65 * noise(vec3(atan(l.x, -l.z) * 62., l.y * 210., 3.)) + .35 * noise(l * 520.); }
+float wisps(vec3 l) {
+#ifdef LITE
+  return noise(vec3(atan(l.x, -l.z) * 62., l.y * 210., 3.));
+#else
+  return .65 * noise(vec3(atan(l.x, -l.z) * 62., l.y * 210., 3.)) + .35 * noise(l * 520.);
+#endif
+}
 float shadow() {
   if (uCrowd > 0) return .75;
+#ifdef LITE
+  float t = 0.;
+  for (int i = 0; i < 5; i++) t += step(vLight.z - .003, texture(uDepth, vLight.xy + spiral(i, 5, .6) * .005).r);
+  return t / 5.;
+#else
   float a = grain(gl_FragCoord.xy) * 6.283, s = 0.;
   for (int i = 0; i < 12; i++) s += step(vLight.z - .003, texture(uDepth, vLight.xy + spiral(i, 12, a) * .0065).r);
   return s / 12.;
+#endif
 }
 /** Soft-edged stripe: 1 inside. */
 float band(float v, float lo, float hi, float w) { return smoothstep(lo - w, lo + w, v) * (1. - smoothstep(hi - w, hi + w, v)); }
@@ -353,7 +381,9 @@ void main() {
     float deep = (.35 + .65 * smoothstep(1.4, 1.05, r.y)) * cloth;
     N = normalize(N - (T * (hx - h0) * 1.1 + vec3(0., 1., 0.) * (hy - h0) * .5) * deep);
     col *= 1. - .1 * deep * smoothstep(.5, .1, h0);
+#ifndef LITE
     col *= mix(1., .9 + .2 * hash(floor(r * 900.)), fine * .5);
+#endif
     spec = .03;
   }
 
@@ -383,6 +413,10 @@ void main() {
   c = c * (1. + c * .12) / (1. + c * .42);
   frag = vec4(pow(c * 1.17, vec3(1. / 2.2)) * alpha, alpha);
 }`;
+
+export const BODY_FS = bodyFs(false);
+/** For the crowd, reflections and phones: at that size the difference hardly shows. */
+export const BODY_FS_LITE = bodyFs(true);
 
 export const FLOOR_VS = `#version 300 es
 precision highp float;

@@ -5,6 +5,7 @@ import { boneMatrices } from '../src/render/figure/bones';
 import { BODIES, crowdSkeleton, type Pose } from '../src/render/figure/crowd';
 import { ellipsoid, mesh, type V3 } from '../src/render/figure/field';
 import { blinkAt, enliven } from '../src/render/figure/motion';
+import { Pace } from '../src/render/figure/pace';
 import { STRIDE, pack } from '../src/render/figure/pack';
 import { BUILDS, FACES, MEMBERS, eyesOf, faceOf } from '../src/render/looks';
 import { skeletonFor, type RigInput, type Skeleton } from '../src/render/rig';
@@ -138,6 +139,32 @@ describe('movement on top of the pose', () => {
     for (let t = 0; t < 60; t += 0.01) if (blinkAt(t, 0.4) > 0.5) shut++;
     expect(shut / 6000).toBeGreaterThan(0.005);
     expect(shut / 6000).toBeLessThan(0.05);
+  });
+});
+
+describe('keeping pace', () => {
+  /** Run it at so many ms a frame for each level, and see where it settles. */
+  const settle = (ms: number[], from = 0): number => {
+    const p = new Pace(from);
+    for (let i = 0; i < 3000; i++) p.add(ms[p.level] / 1000);
+    return p.level;
+  };
+  it('leaves a device that manages alone', () => {
+    expect(settle([8, 8, 8, 8])).toBe(0);
+    expect(settle([17, 17, 17, 17], 1)).toBe(1);
+  });
+  it('steps down until it keeps up', () => {
+    expect(settle([28, 17, 12, 8])).toBe(1);
+    expect(settle([40, 32, 25, 16])).toBe(3);
+  });
+  it('gives the graphics back if turning them down is no help', () => {
+    expect(settle([30, 30, 30, 30])).toBe(0);
+    expect(settle([30, 30, 30, 30], 1)).toBe(1);
+  });
+  it('ignores a stall', () => {
+    const p = new Pace();
+    for (let i = 0; i < 500; i++) p.add(i % 2 ? 0.4 : 0.008);
+    expect(p.level).toBe(0);
   });
 });
 

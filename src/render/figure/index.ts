@@ -6,6 +6,7 @@ import { setPainter, skeletonFor, type RigColors, type RigInput, type Skeleton }
 import { boneMatrices } from './bones';
 import type { V3 } from './field';
 import { enliven } from './motion';
+import { Pace } from './pace';
 import { JOBS, pack, type Packed } from './pack';
 import { FigureRenderer, type Drawn, type Figure } from './renderer';
 
@@ -19,6 +20,7 @@ export function prepareFigures(): void {
   try {
     const r = new FigureRenderer();
     renderer = r;
+    r.lean = level > 0;
     // Safari copies from a WebGL canvas far faster when it's part of the page.
     Object.assign(r.canvas.style, { position: 'absolute', left: '-9999px', top: '0', pointerEvents: 'none' });
     r.canvas.setAttribute('aria-hidden', 'true');
@@ -59,39 +61,36 @@ export const figuresReady = () => renderer !== null && renderer.ready;
 
 /**
  * How much of it this device can manage, stepped down while it can't keep up:
- * 0 everything; 1 players a little softer, no reflections; 2 the crowd flat
+ * 0 everything; 1 rougher models and simpler shading, no reflections; 2 the crowd flat
  * as well; 3 everyone flat.
  */
 let level = 0;
-let slow = 0;
-let seen = 0;
-/** Frames looked at together, and the pace (s a frame) that's too slow. */
-const WINDOW = 90;
-const TOO_SLOW = 1 / 42;
+let first = 0;
+let pace = new Pace();
 
-/** Call once a frame with the time since the last. Steps the graphics down if it's struggling; true when it has. */
+/** Call once a frame with the time (s) since the last. Steps the graphics down if it's struggling; true when they've changed. */
 export function keepPace(dt: number): boolean {
-  // A stall (another tab, a phone call) says nothing about the drawing.
-  if (!realistic() || dt > 0.25) return false;
-  seen++;
-  if (dt > TOO_SLOW) slow++;
-  if (seen < WINDOW) return false;
-  const struggling = slow > WINDOW * 0.6;
-  seen = slow = 0;
-  if (!struggling) return false;
-  setLevel(level + 1);
+  if (!realistic() || !pace.add(dt)) return false;
+  setLevel(pace.level);
   return true;
 }
 export const levelNow = () => level;
 export function setLevel(n: number): void {
   level = n;
-  if (renderer) renderer.fine = n === 0;
+  if (renderer) renderer.lean = n > 0;
+}
+/** A phone or tablet: start a step down, which hardly shows at that size. */
+export function goEasy(): void {
+  first = 1;
 }
 
 let wanted = false;
 /** Realistic or classic. Asking for realistic starts the modelling, the first time. */
 export function setRealistic(on: boolean): void {
-  if (on && !wanted) setLevel(0);
+  if (on && !wanted) {
+    setLevel(first);
+    pace = new Pace(first);
+  }
   wanted = on;
   if (on) prepareFigures();
   setPainter(on ? paint : null);
@@ -115,33 +114,61 @@ let ahead = new Map<object, Drawn>();
 
 /** How often the crowd is drawn afresh (s): they're far off, and never move fast. */
 const CROWD_EVERY = 1 / 31;
+const CROWD_EVERY_LEAN = 1 / 16;
+
+/** They're drawn in this many lots, taking turns, so no one frame has to do them all. */
+const LOTS = 4;
+interface Lot {
+  pictures: Map<string, { d: Drawn; f: Figure }>;
+  at: number;
+  seenFrom: string;
+  sheet: HTMLCanvasElement;
+}
 
 /**
- * The people about the club. They're all drawn together at the start of a
- * frame, from where they were in the last one, and only thirty times a second;
- * in between, their pictures slide along with them.
+ * The people about the club. They're drawn ahead at the start of a frame, from
+ * where they were in the last one, and only thirty times a second (half that on
+ * a phone); in between, their pictures slide along with them.
  */
 export class Crowd {
   private bodies = new Map<string, Figure>();
-  private pictures = new Map<string, { d: Drawn; f: Figure }>();
-  private at = -1;
-  private seenFrom = '';
-  private readonly sheet = document.createElement('canvas');
+  /** Which lot everyone's in. */
+  private readonly lotOf = new Map<string, number>();
+  private readonly lots: Lot[] = Array.from({ length: LOTS }, () => ({ pictures: new Map(), at: -1, seenFrom: '', sheet: document.createElement('canvas') }));
 
   /** Start a frame, at this time (s). */
   begin(ctx: CanvasRenderingContext2D, cam: Camera, time: number): void {
     const all = [...this.bodies];
     this.bodies = new Map();
-    if (!all.length || !realCrowd()) return this.pictures.clear();
+    if (!all.length || !realCrowd()) return this.lots.forEach((l) => l.pictures.clear());
     const t = ctx.getTransform();
     const [a, b] = [cam.project(0, 0, 0), cam.project(1, 1, 9)];
     const from = [t.a, a.x, a.y, a.scale, b.x, b.y, b.scale].map((n) => n.toFixed(3)).join();
-    if (from === this.seenFrom && time >= this.at && time - this.at < CROWD_EVERY) return;
-    this.seenFrom = from;
-    this.at = time;
-    const drawn = renderer!.render(ctx, cam, all.map(([, f]) => f), false);
-    this.pictures = new Map(all.map(([key, f], i) => [key, { d: drawn[i], f }]));
-    const { sheet } = this;
+    const every = level ? CROWD_EVERY_LEAN : CROWD_EVERY;
+    // Whoever's waited longest goes next. Everyone at once if we've moved.
+    const stale = this.lots.filter((l) => l.seenFrom !== from || time < l.at);
+    const next = this.lots.reduce((x, l) => (l.at < x.at ? l : x));
+    const due = stale.length ? stale : time - next.at >= every ? [next] : [];
+    // Fewer frames than turns to take: catch up two at a time.
+    if (!stale.length && due.length) {
+      const second = this.lots.filter((l) => l !== next).reduce((x, l) => (l.at < x.at ? l : x));
+      if (time - second.at >= every * 1.25) due.push(second);
+    }
+    for (const lot of due) {
+      const n = this.lots.indexOf(lot);
+      lot.seenFrom = from;
+      // Spread out from the start.
+      lot.at = stale.length > 1 ? time - (every * n) / LOTS : time;
+      this.draw(ctx, cam, lot, all.filter(([key]) => this.lotOf.get(key) === n));
+    }
+  }
+
+  private draw(ctx: CanvasRenderingContext2D, cam: Camera, lot: Lot, who: [string, Figure][]): void {
+    lot.pictures = new Map();
+    if (!who.length) return;
+    const drawn = renderer!.render(ctx, cam, who.map(([, f]) => f), false);
+    lot.pictures = new Map(who.map(([key, f], i) => [key, { d: drawn[i], f }]));
+    const { sheet } = lot;
     const used = drawn.map((d) => d.body);
     const [w, h] = [Math.max(...used.map((c) => c.x + c.w)), Math.max(...used.map((c) => c.y + c.h))];
     // Changing a canvas's size is slow, so it only ever grows.
@@ -154,7 +181,9 @@ export class Crowd {
   /** Put this one in the picture. */
   put(ctx: CanvasRenderingContext2D, cam: Camera, key: string, f: Figure): void {
     this.bodies.set(key, f);
-    const p = this.pictures.get(key);
+    if (!this.lotOf.has(key)) this.lotOf.set(key, this.lotOf.size % LOTS);
+    const lot = this.lots[this.lotOf.get(key)!];
+    const p = lot.pictures.get(key);
     if (!p) {
       // Only just turned up: on their own, this once.
       const [d] = renderer!.render(ctx, cam, [f], false);
@@ -162,7 +191,7 @@ export class Crowd {
     }
     const c = p.d.body;
     const [now, was] = [cam.project(f.x, 1, f.z), cam.project(p.f.x, 1, p.f.z)];
-    ctx.drawImage(this.sheet, c.x, c.y, c.w, c.h, c.box.x + now.x - was.x, c.box.y + now.y - was.y, c.box.w, c.box.h);
+    ctx.drawImage(lot.sheet, c.x, c.y, c.w, c.h, c.box.x + now.x - was.x, c.box.y + now.y - was.y, c.box.w, c.box.h);
   }
 }
 

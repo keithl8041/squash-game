@@ -4,7 +4,7 @@ import type { Racquet } from '../racquet';
 import { BONES, HAIRLINE, type Piece } from './anatomy';
 import type { V3 } from './field';
 import { JOBS, STRIDE, type Packed } from './pack';
-import { BODY_FS, BODY_VS, COURT_FS, COURT_VS, DEPTH_FS, DEPTH_VS, FLOOR_FS, FLOOR_VS } from './shaders';
+import { BODY_FS, BODY_FS_LITE, BODY_VS, COURT_FS, COURT_VS, DEPTH_FS, DEPTH_VS, FLOOR_FS, FLOOR_VS } from './shaders';
 
 const shapeOf = ({ look: { build: b }, crowd }: Figure): [number, number, number, number] => [b.belly ?? 0, b.bust ?? 0, b.jowl ?? 0, crowd ? 1 : 0];
 
@@ -63,6 +63,8 @@ export class FigureRenderer {
   readonly canvas = document.createElement('canvas');
   private readonly gl: WebGL2RenderingContext;
   private readonly body: Program;
+  private readonly lite: Program;
+  private readonly noise: WebGLTexture;
   private readonly depth: Program;
   private readonly floor: Program;
   private readonly court: Program;
@@ -78,8 +80,10 @@ export class FigureRenderer {
   private nearer = 0;
   /** Counts each time the canvas is drawn afresh. */
   private drawn = 0;
-  /** Full sharpness, and reflections. */
-  fine = true;
+  /** Rough models and simple shading for everyone, and no reflections. */
+  lean = false;
+  /** The most canvas needed lately, and for how many drawings. */
+  private peak = { w: 0, h: 0, n: 0 };
   lost = false;
 
   constructor() {
@@ -89,6 +93,7 @@ export class FigureRenderer {
     this.canvas.width = this.canvas.height = 512;
     this.canvas.addEventListener('webglcontextlost', () => { this.lost = true; });
     this.body = this.program(BODY_VS, BODY_FS);
+    this.lite = this.program(BODY_VS, BODY_FS_LITE);
     this.depth = this.program(DEPTH_VS, DEPTH_FS);
     this.floor = this.program(FLOOR_VS, FLOOR_FS);
     this.court = this.program(COURT_VS, COURT_FS);
@@ -101,6 +106,19 @@ export class FigureRenderer {
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowFb);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, this.shadowTex, 0);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    // Random numbers; green is red from 37 across and 17 down, so one look gives two layers.
+    const [N, r] = [256, new Uint8Array(65536)];
+    let seed = 1;
+    for (let i = 0; i < r.length; i++) r[i] = (seed = (seed * 48271) % 2147483647) >>> 12;
+    const px = new Uint8Array(65536 * 4);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      px[(y * N + x) * 4] = r[y * N + x];
+      px[(y * N + x) * 4 + 1] = r[((y + N - 17) % N) * N + ((x + N - 37) % N)];
+    }
+    this.noise = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, this.noise);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, N, N, 0, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR);
     this.quad = gl.createVertexArray()!;
     gl.bindVertexArray(this.quad);
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
@@ -251,9 +269,17 @@ export class FigureRenderer {
   private open(w: number, h: number): void {
     const gl = this.gl;
     this.drawn++;
-    if (this.canvas.width < w || this.canvas.height < h) {
-      this.canvas.width = Math.max(this.canvas.width, Math.ceil(w / 128) * 128);
-      this.canvas.height = Math.max(this.canvas.height, Math.ceil(h / 128) * 128);
+    // Copying out of it costs by its whole size, not just the part copied: keep it no bigger than it need be.
+    const [W, H] = [Math.ceil(w / 128) * 128, Math.ceil(h / 128) * 128];
+    const { canvas, peak } = this;
+    peak.w = Math.max(peak.w, W);
+    peak.h = Math.max(peak.h, H);
+    if (canvas.width < W || canvas.height < H) {
+      canvas.width = Math.max(canvas.width, W);
+      canvas.height = Math.max(canvas.height, H);
+    } else if (++peak.n > 120) {
+      if (peak.w * peak.h < canvas.width * canvas.height * 0.7) [canvas.width, canvas.height] = [peak.w, peak.h];
+      this.peak = { w: 0, h: 0, n: 0 };
     }
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -297,14 +323,15 @@ export class FigureRenderer {
       const c: [number, number] = [f.x - TO_LIGHT[0] * 0.7, f.z - TO_LIGHT[2] * 0.7];
       return {
         of: 0,
-        body: this.frame(ctx, cam, f.reach, MARGIN, this.fine ? 1 : 0.7),
+        body: this.frame(ctx, cam, f.reach, MARGIN, this.lean ? 0.85 : 1),
         shadow: ground ? this.frame(ctx, cam, [[c[0] - R, 0, c[1] - R], [c[0] + R, 0, c[1] - R], [c[0] - R, 0, c[1] + R], [c[0] + R, 0, c[1] + R]], 0, 0.5) : null,
-        reflection: ground && this.fine ? this.frame(ctx, cam, f.reach.map(([x, y, z]) => [x, -y, z]), MARGIN, 0.22) : null,
+        reflection: ground && !this.lean ? this.frame(ctx, cam, f.reach.map(([x, y, z]) => [x, -y, z]), MARGIN, 0.22) : null,
       };
     });
     // Shelves: tallest first, a couple of pixels apart.
     const cells = out.flatMap((d) => [d.body, d.shadow, d.reflection]).filter((c): c is Cell => c !== null).sort((a, b) => b.h - a.h);
-    const wide = Math.max(1024, ...cells.map((c) => c.w + 2));
+    const area = cells.reduce((a, c) => a + (c.w + 2) * (c.h + 2), 0);
+    const wide = Math.max(Math.ceil(Math.sqrt(area * 1.3) / 128) * 128, ...cells.map((c) => c.w + 2));
     let [x, y, shelf] = [0, 0, 0];
     for (const c of cells) {
       if (x + c.w > wide) [x, y, shelf] = [0, y + shelf + 2, 0];
@@ -355,13 +382,20 @@ export class FigureRenderer {
     const gl = this.gl;
     this.into(cell);
     this.aim(cam, [f.x, 0.9, f.z], cell.box);
-    const { p, u } = this.body;
+    const rough = !!f.crowd || mirrored || this.lean;
+    const { p, u } = rough ? this.lite : this.body;
     gl.useProgram(p);
     gl.enable(gl.DEPTH_TEST);
     gl.depthMask(true);
     gl.disable(gl.BLEND);
     gl.bindTexture(gl.TEXTURE_2D, this.shadowTex);
     gl.uniform1i(u.uDepth, 0);
+    if (rough) {
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, this.noise);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.uniform1i(u.uNoise, 1);
+    }
     gl.uniformMatrix4fv(u.uView, false, this.view);
     gl.uniformMatrix4fv(u.uLight, false, this.light);
     gl.uniform4fv(u.uBones, f.bones);
@@ -390,7 +424,7 @@ export class FigureRenderer {
     gl.uniform1f(u.uBlink, f.blink);
     gl.uniform1i(u.uUpper, f.crowd?.upper ? 1 : 0);
     gl.uniform1i(u.uCrowd, f.crowd ? (f.crowd.sleeves ? 2 : 1) : 0);
-    this.drawPieces(this.wearing(f), !!f.crowd || mirrored);
+    this.drawPieces(this.wearing(f), rough);
     if (f.crowd || mirrored) return void gl.bindVertexArray(null);
     // Strings last: they're see-through.
     gl.enable(gl.BLEND);
@@ -439,6 +473,8 @@ export class FigureRenderer {
       canvas.height = h;
       canvas.getContext('2d')!.drawImage(this.canvas, 0, 0, w, h, 0, 0, w, h);
       kept = { key, canvas };
+      // That was far more than people need.
+      this.canvas.width = this.canvas.height = 256;
       this.painted.set(cam, kept);
     }
     ctx.drawImage(kept.canvas, 0, 0, kept.canvas.width, kept.canvas.height, x0, y0, kept.canvas.width / k, kept.canvas.height / k);

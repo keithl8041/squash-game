@@ -419,6 +419,8 @@ Replaces the glTF clip plan. Poses are still set by hand; ART-011 adds breathing
 **Pictures:** `spike/routes.html`, `spike/players.html`, `spike/match.html` and `spike/play.html`, with `npm run dev`. Tests: `tests/figure.test.ts`.
 **After Keith's first look:** the neck is now a joint of fixed length (it used to stretch when someone leaned in or looked down), heads follow a close ball more calmly, and the club members have ten different builds (`BODIES` in `figure/crowd.ts`). There are eight faces (`FACES` in `looks.ts`; pick yours in the changing room), and hair thins out into the skin instead of ending in a hard edge.
 
+**On a phone:** a Pixel 9a ran the first version at 35 to 55 fps. Phones now start on a light version (rougher models, simpler shading, no reflections), the hidden canvas is kept small, and the crowd is drawn in four lots taking turns. The graphics step down below about 46 fps, and step back up if that didn't help (`figure/pace.ts`). `spike/phone.html` times each level on a device. Waiting for its numbers from the Pixel.
+
 **Known limits:** see ART-007 and ART-008. Glasses, cues, furniture and the dog are still drawn flat.
 
 ### ART-009 — Disguise / hold mechanic `moved`

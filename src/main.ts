@@ -2,7 +2,7 @@ import { SoundEngine } from './audio/engine';
 import { Input } from './engine/input';
 import { startLoop } from './engine/loop';
 import { VIEW_H, VIEW_W } from './engine/view';
-import { keepPace, levelNow, realistic, setRealistic } from './render/figure';
+import { goEasy, keepPace, levelNow, realistic, setRealistic } from './render/figure';
 import type { App, Scene } from './scenes/scene';
 import { drawTouchControls, drawTurnPhone } from './render/touchOverlay';
 import { followLastUsed } from './game/controls';
@@ -11,7 +11,7 @@ import { loadOptions } from './game/options';
 import { TitleScene } from './scenes/title';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
-const ctx = canvas.getContext('2d')!;
+const ctx = canvas.getContext('2d', { alpha: false })!;
 const input = new Input(window);
 const sound = new SoundEngine();
 // Audio can only start after a user gesture.
@@ -72,6 +72,7 @@ window.addEventListener('contextmenu', (e) => input.touch && e.preventDefault())
 const upright = () => input.touch && window.innerHeight > window.innerWidth;
 
 sound.volume = app.options.volume / 10;
+if (coarse) goEasy();
 setRealistic(app.options.graphics === 'real');
 scene = new TitleScene(app);
 
@@ -87,7 +88,7 @@ function drawPace(ms: number): void {
   if (paces.length > 120) paces.shift();
   const sorted = [...paces].sort((a, b) => a - b);
   const mean = paces.reduce((a, b) => a + b, 0) / paces.length;
-  const how = app.options.graphics !== 'real' || levelNow() > 2 ? 'classic' : !realistic() ? 'loading' : ['full', 'softer', 'flat crowd'][levelNow()];
+  const how = app.options.graphics !== 'real' || levelNow() > 2 ? 'classic' : !realistic() ? 'loading' : ['full', 'light', 'flat crowd'][levelNow()];
   ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
   ctx.fillStyle = 'rgba(0,0,0,0.65)';
   ctx.fillRect(window.innerWidth / 2 - 130, 4, 260, 22);
