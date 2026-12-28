@@ -377,16 +377,16 @@ Per `SOUND_BRIEF.md`: record at a court, trim in Audacity, drop the files into `
 ### CTL-006 — Dive `done`
 Both shot buttons together, or the second within 0.1 s of the first, dive in the held direction (or toward the ball). Reach is 1.85 m, but only for balls below 1.3 m. The ball goes back as a loose lob, and the diver is on the floor for about 1 s. The CPU sometimes dives on harder balls. Covered in the Pose Lab (`V`).
 
-### ART-006 — Choose art route `todo`
-glTF 3D model in the game (recommended) vs pre-rendered sprites. See `ART_BRIEF.md` §4.
+### ART-006 — Choose art route `waiting for Keith`
+ART-011 recommends real 3D drawn by the game's own renderer, with no libraries or downloaded models. It's built on the `player-graphics` branch.
 
-### ART-007 — Blender character + animations `todo`
-Per `ART_BRIEF.md`: Quaternius model → Mixamo rig → keyed shot clips (8 shots × fore/back × prep/swing).
+### ART-007 — A better head and body `proposed`
+Replaces the Blender and Mixamo plan. Everyone shares one modelled face, and close up the hair looks like a cap. Either model more (two or three face shapes, hair with a parting and loose ends), or start from a freely licensed realistic body such as MakeHuman's. That needs its licence checked and Keith's go-ahead to download it, and would add to the download. Only worth it if replays or the changing room get closer to people.
 
-### ART-008 — Integrate player art `todo`
-Route A: three.js layer that shares the camera, plays glTF clips driven by `Player.anim` and blends by the same timeline. Route B: sprite atlas loader, picking elevation and facing.
+### ART-008 — Movement from real players `proposed`
+Replaces the glTF clip plan. Poses are still set by hand; ART-011 adds breathing, weight shift, lag and follow-through on top. The next step up is copying positions from video of real strokes (our own, filmed at the club, so there's no licence to worry about) into `SHOT_POSES`. No squash motion capture with a clear licence turned up.
 
-### ART-011 — Spike: make the players look real `todo`
+### ART-011 — Spike: make the players look real `built on a branch, waiting for Keith to pick`
 **Problem (Keith, 2026-12-27):** the player animations and rendering look like *Alone in the Dark*: spooky, scary and from the 90s. How do we make them more realistic? Go deep, with plenty of analysis, before choosing. This comes before ART-006 to 008 and may replace them.
 
 **First, why it looks that way.** Render today's players next to video of real players and list what's wrong, worst first. Suspects:
@@ -404,6 +404,20 @@ Route A: three.js layer that shares the camera, plays glTF clips driven by `Play
 
 **Judge each on:** how it looks at game size and in replays; frame rate on a mid-range phone; download size (the whole game is about 260 kB now); 8 looks plus kit colours and left-handers; readable backswings; licences; time to finish.
 **Done when:** there's a page of side-by-side pictures and clips, a recommendation with costs, and Keith has picked a route. Then ART-006 to 008 are rewritten to match.
+
+**Found.** Worst first: no light or shade across a body; limbs that were separate shapes meeting at balls; nothing under the feet but an ellipse; bodies that held a pose perfectly still.
+**Recommended: route 2.** Realism is the aim (Keith, 2026-12-28), and it's the only route that stays sharp at any size and angle, with every look, kit colour and left-hander for free. Better drawing (1) still looks like a drawing. Pre-rendered pictures (3) go soft, jump between frames, and would come to roughly 27 MB a look (4,800 pictures at 5.6 kB, an estimate).
+
+**Built:** `src/render/figure/`.
+- Bodies, kit, hair and racquets are modelled in code as solid shapes and turned into a skinned mesh in a background worker (about a second at the start; people are flat until then).
+- Lit by the court's lamps, with shadows, reflections in the varnish, and a lit floor and front wall. Drawn on a hidden WebGL canvas and copied into the picture, so sorting, fading and replays work as before.
+- Movement on top of the poses (`motion.ts`): breathing, getting out of breath, weight shift, the trunk lagging, eyes on the ball, blinking, cloth and hair that swing. Feet stay planted and the racquet still meets the ball.
+- The whole club too: bar, pool, gallery, bench and Court 2, in street clothes.
+- **Settings → Graphics:** Realistic or Classic. Without WebGL it's Classic. A device that can't keep up steps down by itself: softer, then a flat crowd, then Classic.
+
+**Costs:** about 35 kB more to download, compressed. On a desktop with a fast graphics card, 1.4 ms of the page's time a frame against 1.2 for Classic. Drawn without a graphics card it's about 7 times the work of Classic, so weak phones are the risk. **Not yet tried on a real phone, or in Safari.**
+**Pictures:** `spike/routes.html`, `spike/players.html`, `spike/match.html` and `spike/play.html`, with `npm run dev`. Tests: `tests/figure.test.ts`.
+**Known limits:** see ART-007 and ART-008. Glasses, cues, furniture and the dog are still drawn flat.
 
 ### ART-009 — Disguise / hold mechanic `moved`
 Now DEP-001.

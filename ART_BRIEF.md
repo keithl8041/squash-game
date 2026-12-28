@@ -1,5 +1,7 @@
 # Player Art & Animation Brief
 
+> **Update, 2026-12-28:** ART-011 (see `BACKLOG.md`) recommends modelling the players in code (`src/render/figure/`) in place of the Blender and glTF route in section 4. Sections 1 to 3 and the stroke descriptions still hold.
+
 **Purpose:** replace the placeholder stick-figure rig with real player art, so that **opponents can read which shot is coming from the player's body before the ball is hit**. Telegraphing is core gameplay, not decoration.
 
 The game already contains a working reference for every pose and timing: the **Pose Lab** (title screen → `L`). Everything below matches what it shows. Pose data lives in `src/render/rig.ts` (`SHOT_POSES`).

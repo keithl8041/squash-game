@@ -177,7 +177,7 @@ Your keys always move your own player: on court, coming on, or waiting. While yo
 
  You play with your Player 1 keys or your gamepad, whichever side you're on. Your own player responds instantly: your browser plays the match a moment ahead of the server and corrects itself from the server many times a second, so the server's referee decides every point. Online, replays are off during the match and pausing doesn't stop play.
 
-**Settings** (`O` on the title or setup screen, or Back on a pad from the title): volume; the landing ring by ball, always or off; assist by ball or off, so a good player can turn the help off even on blue; shot control by direction or timing; one game, best of 3 or best of 5; and point-a-rally to 11 or traditional **English scoring** to 9, where only the server scores and at 8-all the game goes to 10. Saved in your browser.
+**Settings** (`O` on the title or setup screen, or Back on a pad from the title): volume; the landing ring by ball, always or off; assist by ball or off, so a good player can turn the help off even on blue; shot control by direction or timing; one game, best of 3 or best of 5; and point-a-rally to 11 or traditional **English scoring** to 9, where only the server scores and at 8-all the game goes to 10; and graphics, realistic or classic. Realistic players are 3D and need WebGL; if your device can't keep up, the game eases them down by itself. Saved in your browser.
 
 `Esc` pauses the game; `Q` from the pause screen quits to setup. `M` toggles sound.
 
