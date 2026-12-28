@@ -135,19 +135,31 @@ const BAR_STAFF: Person = { x: -5.9, z: 2.95, face: 'front', shirt: '#8b8f9c', h
 /** At the bar with nothing on the go. */
 const LEANER: Person = { x: -7.2, z: 4.3, face: 'back', shirt: '#7c4a3a', hair: '#574334', skin: SKIN[0], fan: 0, phase: 2.1, shape: 'older' };
 /** The table on the bar side. */
+/** Tub chairs, in the club's colours: outside, inside, seat and the piping round the top. */
+const TUB = {
+  teal: { out: '#3a6466', inn: '#2b4c50', seat: '#477578', rim: '#568689' },
+  mustard: { out: '#7e5e24', inn: '#59421b', seat: '#8d6b2d', rim: '#a07d3b' },
+  slate: { out: '#44566a', inn: '#313f50', seat: '#50657b', rim: '#64798f' },
+} as const;
+type Tub = keyof typeof TUB;
+/** Two nobody's in, by the glass, clear of the ways to the court. `turn`: which way they face (0 = right, towards us is +). */
+const EMPTY: { x: number; z: number; turn: number; tub: Tub }[] = [
+  { x: 8.55, z: 4.42, turn: Math.PI * 0.86, tub: 'slate' },
+  { x: 7.65, z: 4.5, turn: Math.PI * 0.72, tub: 'mustard' },
+];
 const TABLES: { x: number; z: number }[] = [{ x: -3.75, z: 6 }];
 /** Everyone sitting down with a drink, and one standing at the bar. */
 const DRINKERS: (Person & Seat)[] = [
   { x: -3.4, z: 4.3, face: -1, shirt: '#3f6b62', hair: '#1f1a1a', skin: SKIN[3], drink: 'stout', fan: 1, phase: 5.3, shape: 'lanky' },
   {
     x: -4.6, z: 6, face: 1, sit: true, shirt: '#8a6a3a', hair: '#6d6a68', cut: 'receding', skin: SKIN[2], drink: 'stout', fan: 0, phase: 1.2, shape: 'paunch',
-    toBar: [{ x: -5.2, z: 5.7 }, { x: -5.5, z: 4.4 }],
-    toHere: [{ x: -1.85, z: 5 }, { x: -4.25, z: 5.2 }],
+    toBar: [{ x: -4.2, z: 5.55 }, { x: -4.8, z: 5.1 }, { x: -5.5, z: 4.4 }],
+    toHere: [{ x: -1.85, z: 5 }, { x: -4.2, z: 5.2 }, { x: -4.2, z: 5.55 }],
   },
   {
     x: -2.9, z: 6, face: -1, sit: true, shirt: '#5a4a80', hair: '#4a2c1c', cut: 'long', skin: SKIN[0], drink: 'red', fan: 1, phase: 3.9, shape: 'curvy',
-    toBar: [{ x: -2.4, z: 5.4 }, { x: -2.7, z: 4.9 }, { x: -4.6, z: 4.75 }, { x: -4.6, z: 4.4 }],
-    toHere: [{ x: -2.25, z: 5.5 }],
+    toBar: [{ x: -3.3, z: 5.55 }, { x: -3.3, z: 4.9 }, { x: -4.6, z: 4.75 }, { x: -4.6, z: 4.4 }],
+    toHere: [{ x: -2.6, z: 5.2 }, { x: -3.3, z: 5.55 }],
   },
 ];
 /** The two playing pool (`pool.ts` moves them). */
@@ -264,6 +276,10 @@ export class Clubhouse {
     this.barLamps(ctx);
     this.person(ctx, LEANER);
     this.barSide(ctx, behindBar);
+    for (const { x, z, turn, tub } of EMPTY) {
+      this.chairFar(ctx, x, z, turn, tub);
+      this.chairNear(ctx, x, z, turn, tub);
+    }
     this.bench(ctx);
     BENCH.forEach((b, i) => {
       const { x, z, seated, walking, dist } = this.booking.people[i];
@@ -942,7 +958,12 @@ export class Clubhouse {
     const things: { z: number; draw: () => void }[] = TABLES.map((t) => ({ z: t.z + 0.02, draw: () => this.table(ctx, t.x, t.z) }));
     this.bar.drinkers.forEach((d, i) => {
       const p = DRINKERS[i];
-      if (p.sit) things.push({ z: p.z, draw: () => this.chair(ctx, p) });
+      if (p.sit) {
+        const tub = i % 2 ? 'teal' : 'mustard';
+        const turn = p.face === 1 ? 0 : Math.PI;
+        // Whoever's in it goes between its far side and its near one.
+        things.push({ z: p.z, draw: () => this.chairFar(ctx, p.x, p.z, turn, tub) }, { z: p.z + 0.035, draw: () => this.chairNear(ctx, p.x, p.z, turn, tub) });
+      }
       const who = { ...p, x: d.x, z: d.z, face: d.face, sit: p.sit && d.seated };
       const doing: Doing = {
         stride: d.walking ? d.dist * 4.4 : undefined,
@@ -1131,15 +1152,66 @@ export class Clubhouse {
     return { legs, rest };
   }
 
-  private chair(ctx: CanvasRenderingContext2D, p: Person): void {
-    const dir = p.face === 1 ? 1 : -1;
-    const c = this.cam.project(p.x, 0, p.z);
-    const at = (dx: number, y: number): Pt => ({ x: c.x + dx * dir * c.scale, y: c.y - y * c.scale });
-    const w = 0.05 * c.scale;
-    ellipse(ctx, c.x, c.y, 0.34 * c.scale, 0.1 * c.scale, 'rgba(8,10,18,0.35)');
-    line(ctx, at(-0.2, 0), at(-0.24, 0.95), '#5b412f', w);
-    line(ctx, at(0.2, 0), at(0.18, 0.45), '#5b412f', w);
-    line(ctx, at(-0.22, 0.45), at(0.2, 0.45), '#6d4d36', w * 1.4);
+  /** The top of a tub chair's wall, from one arm round the back to the other, as [angle, how high]: the stretches of it on the far or the near side. */
+  private tubWall(turn: number, near: boolean): [number, number][][] {
+    const open = 0.9;
+    const n = 14;
+    const runs: [number, number][][] = [];
+    let run: [number, number][] | null = null;
+    for (let i = 0; i < n; i++) {
+      const [u, v] = [i, i + 1].map((j) => open + ((2 * Math.PI - 2 * open) * j) / n);
+      if (Math.sin(turn + (u + v) / 2) > 0 !== near) {
+        run = null;
+        continue;
+      }
+      // Arms low, sweeping up to the back.
+      const top = (a: number): [number, number] => {
+        const k = clamp((-Math.cos(a) + 0.35) / 1.1, 0, 1);
+        return [turn + a, 0.62 + 0.2 * k * k * (3 - 2 * k)];
+      };
+      if (!run) runs.push((run = [top(u)]));
+      run.push(top(v));
+    }
+    return runs;
+  }
+
+  /** Its shadow, legs, seat and the inside of the far side: all that goes behind whoever's in it. */
+  private chairFar(ctx: CanvasRenderingContext2D, x: number, z: number, turn: number, tub: Tub): void {
+    const c = TUB[tub];
+    const on = (a: number, r: number, y: number): Pt => this.P(x + r * Math.cos(a), y, z + r * Math.sin(a));
+    const ring = (r: number, y: number) => Array.from({ length: 20 }, (_, i) => on((i / 20) * 2 * Math.PI, r, y));
+    const s = this.cam.project(x, 0, z).scale;
+    poly(ctx, ring(0.42, 0), 'rgba(8,10,18,0.35)');
+    for (const a of [0.7, 2.4, -2.4, -0.7]) line(ctx, on(turn + a, 0.27, 0.3), on(turn + a, 0.35, 0), '#a77d4c', 0.045 * s);
+    const wall = this.tubWall(turn, false);
+    for (const run of wall) poly(ctx, [...run.map(([a, y]) => on(a, 0.37, y)), ...run.map(([a]) => on(a, 0.33, 0.4)).reverse()], c.inn);
+    // The front of the seat, down to the frame.
+    for (const y of [0.27, 0.35]) poly(ctx, ring(0.32, y), c.out);
+    poly(ctx, ring(0.33, 0.43), c.seat);
+    this.piping(ctx, on, wall, c.rim, s);
+  }
+
+  /** The outside of the near side, over their hips. */
+  private chairNear(ctx: CanvasRenderingContext2D, x: number, z: number, turn: number, tub: Tub): void {
+    const c = TUB[tub];
+    const on = (a: number, r: number, y: number): Pt => this.P(x + r * Math.cos(a), y, z + r * Math.sin(a));
+    const wall = this.tubWall(turn, true);
+    for (const run of wall) poly(ctx, [...run.map(([a, y]) => on(a, 0.37, y)), ...run.map(([a]) => on(a, 0.31, 0.25)).reverse()], c.out);
+    this.piping(ctx, on, wall, c.rim, this.cam.project(x, 0, z).scale);
+  }
+
+  private piping(ctx: CanvasRenderingContext2D, on: (a: number, r: number, y: number) => Pt, wall: [number, number][][], color: string, s: number): void {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 0.06 * s;
+    ctx.beginPath();
+    for (const run of wall) {
+      run.forEach(([a, y], i) => {
+        const p = on(a, 0.36, y);
+        if (i) ctx.lineTo(p.x, p.y);
+        else ctx.moveTo(p.x, p.y);
+      });
+    }
+    ctx.stroke();
   }
 
   private bench(ctx: CanvasRenderingContext2D): void {
