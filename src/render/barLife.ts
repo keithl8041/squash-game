@@ -44,7 +44,15 @@ const STATION: Record<Drink, Spot> = { stout: PUMP, red: WINE, white: WINE, cup:
 /** Round the open end of the counter. */
 const COUNTER_END: Spot[] = [{ x: -1.85, z: 2.95 }, { x: -1.85, z: 3.95 }];
 
-class Walker {
+/** Anyone the barman pours for. */
+export interface Customer extends Spot {
+  readonly seat: { drink: Drink; toHere?: Spot[] };
+  /** Being brought it, rather than standing at the bar. */
+  readonly served: boolean;
+  take(): void;
+}
+
+export class Walker {
   x: number;
   z: number;
   /** Distance walked (m), for the legs. */
@@ -206,8 +214,8 @@ export function pourAt(drink: Drink, t: number): Pour | null {
 export class Barman extends Walker {
   state: 'idle' | 'fetching' | 'pouring' | 'carrying' | 'handing' | 'returning' = 'idle';
   private t = 0;
-  private job: Drinker | null = null;
-  readonly orders: Drinker[] = [];
+  private job: Customer | null = null;
+  readonly orders: Customer[] = [];
 
   constructor() {
     super(PUMP, 'front');

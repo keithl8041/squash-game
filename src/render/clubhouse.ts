@@ -8,6 +8,7 @@ import { board } from '../game/honours';
 import { BarLife, COFFEE, PUMP, WINE, type Drink, type Facing, type Seat } from './barLife';
 import { MEMBERS } from './looks';
 import { BENCH_X, NextBooking } from './nextBooking';
+import { BALL_R, LEDGE, POCKETS, POOL, PoolGame } from './pool';
 import { RACQUETS } from './racquet';
 import { SWING_TIMELINE, drawRig } from './rig';
 
@@ -95,6 +96,9 @@ interface Doing {
   knock?: number;
   /** Looking at their watch, 0..1. */
   watch?: number;
+  /** A pool cue, upright in the hand without a drink; `chalk`: seconds into chalking it. */
+  cue?: boolean;
+  chalk?: number;
   /** Hand up for the barman. */
   hail?: boolean;
   /** Sitting at a table: leave the near arm and the drink for the caller to draw, on top of it. */
@@ -106,9 +110,9 @@ const SKIN = ['#b98f72', '#8a6048', '#c49a7c', '#6b4a38'];
 const BAR_STAFF: Person = { x: -5.9, z: 2.95, face: 'front', shirt: '#8b8f9c', hair: '#2a1d18', skin: SKIN[1], phase: 0.4 };
 /** At the bar with nothing on the go. */
 const LEANER: Person = { x: -7.2, z: 4.3, face: 'back', shirt: '#7c4a3a', hair: '#574334', skin: SKIN[0], fan: 0, phase: 2.1 };
-/** Two tables on the bar side. */
-const TABLES: { x: number; z: number }[] = [{ x: -3.75, z: 6 }, { x: -2.7, z: 8 }];
-/** Everyone with a drink: one standing at the bar, two at each table. */
+/** The table on the bar side. */
+const TABLES: { x: number; z: number }[] = [{ x: -3.75, z: 6 }];
+/** Everyone sitting down with a drink, and one standing at the bar. */
 const DRINKERS: (Person & Seat)[] = [
   { x: -3.4, z: 4.3, face: -1, shirt: '#3f6b62', hair: '#1f1a1a', skin: SKIN[3], drink: 'stout', fan: 1, phase: 5.3 },
   {
@@ -121,16 +125,11 @@ const DRINKERS: (Person & Seat)[] = [
     toBar: [{ x: -2.4, z: 5.4 }, { x: -2.7, z: 4.9 }, { x: -4.6, z: 4.75 }, { x: -4.6, z: 4.4 }],
     toHere: [{ x: -2.25, z: 5.5 }],
   },
-  {
-    x: -3.52, z: 8, face: 1, sit: true, shirt: '#35597f', hair: '#231a17', skin: SKIN[3], drink: 'cup', fan: 0, phase: 6.6,
-    toBar: [{ x: -4.2, z: 7.3 }, { x: -5.4, z: 6.8 }, { x: -5.4, z: 5 }, { x: -5.05, z: 4.4 }],
-    toHere: [{ x: -1.5, z: 5.2 }, { x: -1.5, z: 7.1 }, { x: -3.15, z: 7.2 }],
-  },
-  {
-    x: -1.88, z: 8, face: -1, sit: true, shirt: '#8a4350', hair: '#8c6a3c', skin: SKIN[2], drink: 'white', fan: 1, phase: 0.3,
-    toBar: [{ x: -1.4, z: 7.4 }, { x: -1.5, z: 5.2 }, { x: -4.05, z: 4.85 }, { x: -4.05, z: 4.4 }],
-    toHere: [{ x: -1.4, z: 5.2 }, { x: -1.3, z: 7.5 }],
-  },
+];
+/** The two playing pool (`pool.ts` moves them). */
+const POOL_PLAYERS: Person[] = [
+  { x: 0, z: 0, face: 'front', shirt: '#35597f', hair: '#231a17', skin: SKIN[3], fan: 0, phase: 6.6 },
+  { x: 0, z: 0, face: 'front', shirt: '#8a4350', hair: '#8c6a3c', skin: SKIN[2], fan: 1, phase: 0.3 },
 ];
 const GALLERY: Person[] = [
   { x: 8.6, z: 1.9, face: 'front', shirt: '#6f7f4a', hair: '#30231c', skin: SKIN[0], fan: 0, phase: 0.2 },
@@ -167,6 +166,7 @@ export class Clubhouse {
   private winner: 0 | 1 = 0;
   private points = 0;
   private bar = new BarLife(DRINKERS);
+  private pool = new PoolGame();
   /** The two who have the court after you. */
   readonly booking = new NextBooking();
 
@@ -176,6 +176,7 @@ export class Clubhouse {
     this.time += dt;
     this.cheerLeft = Math.max(0, this.cheerLeft - dt);
     this.bar.update(dt, this.cheering);
+    this.bar.barman.orders.push(...this.pool.update(dt, this.cheering));
     this.booking.update(dt);
   }
 
@@ -671,7 +672,7 @@ export class Clubhouse {
       if (who.sit) things.push({ z: d.z + 0.03, draw: () => arm() });
     });
     if (!barmanDrawn) things.push({ z: this.bar.barman.z, draw: () => this.barman(ctx) });
-    things.push(this.passerBy(ctx));
+    things.push(this.passerBy(ctx), ...this.poolTable(ctx));
     things.sort((a, b) => a.z - b.z);
     for (const t of things) t.draw();
   }
@@ -686,6 +687,144 @@ export class Clubhouse {
     ellipse(ctx, top.x, top.y, 0.52 * s, 0.19 * s, '#6d4d36');
     ellipse(ctx, top.x, top.y, 0.13 * s, 0.05 * s, '#8b8878');
     ellipse(ctx, top.x, top.y - 0.01 * s, 0.09 * s, 0.035 * s, '#a67c3c');
+  }
+
+  /** The pool table and whoever's playing: anyone bent over it has their legs behind it and the rest on top. */
+  private poolTable(ctx: CanvasRenderingContext2D): { z: number; draw: () => void }[] {
+    const { pool } = this;
+    const far = POOL.z - POOL.halfD - POOL.rail;
+    const things = [{ z: far, draw: () => this.table8(ctx) }, { z: LEDGE.z, draw: () => this.ledge(ctx) }];
+    pool.players.forEach((q, i) => {
+      const who: Person = { ...POOL_PLAYERS[i], x: q.x, z: q.z, face: q.face };
+      const down = i === pool.turn ? pool.bend : 0;
+      // We look from the right, so anyone off its left-hand end is behind it.
+      const near = POOL.z + POOL.halfD + POOL.rail;
+      const z = q.x < POOL.x - POOL.halfW - POOL.rail && q.z < near ? Math.min(q.z, far - 0.01) : q.z;
+      if (down > 0) {
+        const parts = this.overCue(ctx, who, down);
+        things.push({ z, draw: parts.legs }, { z: Math.max(q.z, far) + 0.01, draw: parts.rest });
+        return;
+      }
+      const drink = q.holding || q.errand === 'back' || q.errand === 'toBar' ? { drink: q.seat.drink, level: q.level, sip: q.sip } : undefined;
+      things.push({
+        z,
+        draw: () => void this.person(ctx, who, { stride: q.walking ? q.dist * 4.4 : undefined, drink, cue: q.errand === 'none', chalk: i === pool.turn && pool.state === 'chalking' ? 1 : undefined }),
+      });
+    });
+    return things;
+  }
+
+  private table8(ctx: CanvasRenderingContext2D): void {
+    const { x, z, halfW: w, halfD: d, rail, height: h } = POOL;
+    const [W, D] = [w + rail, d + rail];
+    const shadow = [this.P(x - W, 0, z - D), this.P(x + W, 0, z - D), this.P(x + W, 0, z + D), this.P(x - W, 0, z + D)];
+    poly(ctx, shadow, 'rgba(8,10,18,0.4)');
+    for (const [lx, lz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) this.box(ctx, x + lx * (W - 0.12) - 0.06, x + lx * (W - 0.12) + 0.06, 0, h - 0.2, z + lz * (D - 0.1) - 0.06, z + lz * (D - 0.1) + 0.06, '#2e1f19', '#2e1f19', '#241813');
+    this.box(ctx, x - W, x + W, h - 0.24, h + 0.02, z - D, z + D, '#4c3024', '#6b4430', '#38231b');
+    // Where the balls end up.
+    this.panel(ctx, x - 0.35, x + 0.35, h - 0.2, h - 0.1, z + D, '#1a1210');
+    const flat = (u0: number, u1: number, v0: number, v1: number, fill: string) => poly(ctx, [this.P(x + u0, h, z + v0), this.P(x + u1, h, z + v0), this.P(x + u1, h, z + v1), this.P(x + u0, h, z + v1)], fill);
+    flat(-w - 0.025, w + 0.025, -d - 0.025, d + 0.025, '#1f5a41');
+    flat(-w, w, -d, d, '#2f7a58');
+    // The lamp's pool of light on the cloth.
+    flat(-w * 0.72, w * 0.72, -d * 0.7, d * 0.7, 'rgba(255,236,170,0.07)');
+    line(ctx, this.P(x - 0.45, h, z - d), this.P(x - 0.45, h, z + d), 'rgba(230,240,230,0.25)', 1);
+    for (const p of POCKETS) {
+      const c = this.cam.project(x + p.x, h, z + p.z);
+      ellipse(ctx, c.x, c.y, 0.062 * c.scale, 0.04 * c.scale, '#0d0f14');
+    }
+    const balls = this.pool.table.balls.map((b, n) => ({ ...b, n })).filter((b) => !b.down).sort((a, b) => a.z - b.z);
+    for (const b of balls) {
+      const c = this.cam.project(x + b.x, h + BALL_R, z + b.z);
+      const r = BALL_R * c.scale;
+      ellipse(ctx, c.x + r * 0.2, c.y + r * 0.7, r, r * 0.6, 'rgba(6,20,14,0.4)');
+      ellipse(ctx, c.x, c.y, r, r, b.n === 0 ? '#ece7da' : b.n === 8 ? '#17181d' : b.n < 8 ? '#b8323a' : '#d9a92f');
+      ellipse(ctx, c.x - r * 0.3, c.y - r * 0.35, r * 0.28, r * 0.25, 'rgba(255,255,255,0.55)');
+    }
+  }
+
+  /** A tall round table for the glasses. */
+  private ledge(ctx: CanvasRenderingContext2D): void {
+    const foot = this.cam.project(LEDGE.x, 0, LEDGE.z);
+    const top = this.cam.project(LEDGE.x, 1.02, LEDGE.z);
+    const s = top.scale;
+    ellipse(ctx, foot.x, foot.y, 0.2 * s, 0.07 * s, '#171b28');
+    line(ctx, foot, top, '#171b28', 0.05 * s);
+    ellipse(ctx, top.x, top.y + 0.03 * s, 0.2 * s, 0.075 * s, '#3b2a22');
+    ellipse(ctx, top.x, top.y, 0.2 * s, 0.075 * s, '#6d4d36');
+    this.pool.players.forEach((q, i) => {
+      if (!q.holding && q.errand === 'none') this.glass(ctx, { x: top.x + (i ? 0.09 : -0.09) * s, y: top.y + 0.01 * s }, s, q.seat.drink, q.level);
+    });
+  }
+
+  /** Someone getting down over the table to play a shot (or to rack them up): `k` = how far down, 0..1. */
+  private overCue(ctx: CanvasRenderingContext2D, p: Person, k: number): { legs: () => void; rest: () => void } {
+    const { pool } = this;
+    const racking = pool.state === 'racking';
+    const [dx, dz] = racking ? [-1, 0] : [pool.shot.dx, pool.shot.dz];
+    const s = this.cam.project(p.x, 0.9, p.z).scale;
+    /** `a` metres forward along the shot, `side` to their right, `y` up. */
+    const at = (a: number, side: number, y: number): Pt => this.P(p.x + dx * a - dz * side, y, p.z + dz * a + dx * side);
+    const skin = p.skin ?? SKIN[0];
+    const hair = p.hair ?? '#2a1d18';
+    const legs = () => {
+      const c = at(0, 0, 0);
+      ellipse(ctx, c.x, c.y, 0.28 * s, 0.08 * s, 'rgba(8,10,18,0.35)');
+      line(ctx, at(-0.06 * k, 0.07, 0.86), at(0.14 * k, 0.12, 0.05), '#1c2130', 0.13 * s);
+      line(ctx, at(-0.06 * k, -0.07, 0.86), at(-0.18 * k, -0.1, 0.05), '#1c2130', 0.13 * s);
+    };
+    const rest = () => {
+      // Leaning our way, they'd fold up into nothing: keep them a bit more upright.
+      const f = Math.max(0, dz);
+      const chest = at((0.4 - 0.2 * f) * k, 0, lerp(1.33, 1.09 + 0.12 * f, k));
+      // The cue ball, from where they stand; the hand it slides over is as far out as they can reach.
+      const reach = Math.hypot(POOL.x + pool.cueBall.x - p.x, POOL.z + pool.cueBall.z - p.z);
+      const tip = reach - BALL_R - pool.pull;
+      const cueY = (a: number) => lerp(1.15, POOL.height + 0.035 + 0.1 * Math.max(0, tip - a), k);
+      const bridge = Math.min(0.86, reach - 0.2);
+      const [left, right] = racking ? [at(0.62, -0.1, 0.86), at(0.62, 0.1, 0.86)] : [at(lerp(0.3, bridge, k), -0.02, cueY(bridge) - 0.02), at(-0.1 - pool.pull, 0.03, cueY(-0.1))];
+      const arm = (from: Pt, hand: Pt, elbow: Pt) => {
+        line(ctx, from, elbow, p.shirt, 0.09 * s);
+        line(ctx, elbow, hand, skin, 0.065 * s);
+      };
+      const shoulders = [at((0.38 - 0.18 * f) * k, -0.17, lerp(1.35, 1.12 + 0.12 * f, k)), at((0.34 - 0.18 * f) * k, 0.17, lerp(1.35, 1.12 + 0.12 * f, k))];
+      const bent = at(-0.12 * k, 0.24 + 0.08 * f, lerp(1.1, 1.17 - 0.1 * f, k));
+      const half = { x: (shoulders[0].x + left.x) / 2 + 0.1 * f * s, y: (shoulders[0].y + left.y) / 2 + 0.03 * s };
+      const back = p.face === 'back';
+      const head = at((0.53 - 0.23 * f) * k, 0, lerp(1.55, 1.22 + 0.15 * f, k));
+      const drawHead = () => {
+        line(ctx, chest, head, skin, 0.09 * s);
+        ellipse(ctx, head.x, head.y, 0.105 * s, 0.125 * s, back ? hair : skin);
+        if (back) return;
+        const way = typeof p.face === 'number' ? p.face : 0;
+        if (way) {
+          ellipse(ctx, head.x - way * 0.045 * s, head.y - 0.035 * s, 0.085 * s, 0.1 * s, hair);
+          ellipse(ctx, head.x + way * 0.05 * s, head.y + 0.025 * s, 0.06 * s, 0.085 * s, skin);
+        } else ellipse(ctx, head.x, head.y - 0.08 * s, 0.104 * s, 0.06 * s, hair);
+        this.face(ctx, head, s, way, 'calm', p, skin);
+      };
+      const drawCue = () => {
+        if (racking) return;
+        line(ctx, at(tip - 1.45, 0.02, cueY(tip - 1.45)), at(tip - 0.85, 0.01, cueY(tip - 0.85)), '#4a2f22', 0.032 * s);
+        line(ctx, at(tip - 0.85, 0.01, cueY(tip - 0.85)), at(tip, 0, cueY(tip)), '#d8b880', 0.02 * s);
+      };
+      // Going away from us, the head and arms are beyond the back.
+      if (back) {
+        drawCue();
+        arm(shoulders[0], left, half);
+        drawHead();
+      }
+      line(ctx, at(-0.06 * k, 0, 0.92), chest, p.shirt, 0.27 * s);
+      line(ctx, shoulders[0], shoulders[1], p.shirt, 0.13 * s);
+      if (!back) {
+        if (f > 0.5) drawCue();
+        drawHead();
+        if (f <= 0.5) drawCue();
+        arm(shoulders[0], left, half);
+      }
+      arm(shoulders[1], right, bent);
+    };
+    return { legs, rest };
   }
 
   private chair(ctx: CanvasRenderingContext2D, p: Person): void {
@@ -899,7 +1038,7 @@ export class Clubhouse {
   }
 
   /** A member, about 1.75 m tall. Returns what draws their near arm, for anyone `atTable`. */
-  private person(ctx: CanvasRenderingContext2D, p: Person, { stride, drink, hail, atTable, pouring, knock, watch = 0 }: Doing = {}): () => void {
+  private person(ctx: CanvasRenderingContext2D, p: Person, { stride, drink, hail, atTable, pouring, knock, watch = 0, cue, chalk }: Doing = {}): () => void {
     const base = this.cam.project(p.x, p.y ?? (p.z < WALL_Z ? GALLERY_Y : 0), p.z);
     const s = base.scale * (p.size ?? 1);
     const t = this.time;
@@ -955,7 +1094,11 @@ export class Clubhouse {
       const from = at(lean + arm * half * (side ? 0.2 : 0.95), shoulder - 0.05);
       const holding = drink !== undefined && arm === 1;
       const swing = stride === undefined ? 0 : 0.5 * arm * Math.sin(stride);
-      const rest = holding && (stride !== undefined || !side || !p.sit)
+      const onCue = cue && arm === (drink ? -1 : 1);
+      const across = side ? dir : arm;
+      const rest = onCue
+        ? { ex: across * 0.13, ey: -0.2, hx: across * 0.24, hy: -0.16 }
+        : holding && (stride !== undefined || !side || !p.sit)
         ? side
           ? { ex: dir * 0.06, ey: -0.25, hx: dir * 0.28, hy: -0.2 }
           : { ex: 0.08, ey: -0.24, hx: 0.14, hy: -0.12 }
@@ -971,13 +1114,16 @@ export class Clubhouse {
               : { ex: arm * 0.05, ey: -0.27, hx: arm * 0.02, hy: -0.5 };
       // Someone with a drink raises it to good news, and keeps that arm out of everything else.
       // One-armed reactions use their favourite arm, or the free one.
-      const one = arm === (drink ? -1 : lead);
-      const a = this.armFor(how, arm, one, side ? dir : 0, t * pace + p.phase * 3);
+      const one = arm === (drink || cue ? -1 : lead);
+      const a = onCue ? null : this.armFor(how, arm, one, side ? dir : 0, t * pace + p.phase * 3);
       const up = hail && arm === -1 && react < 0.1;
       // Knuckles on the glass: up, three raps, and down.
       const rap = knock === undefined || arm !== 1 ? null : { k: clamp(Math.min(knock / 0.1, (0.95 - knock) / 0.2), 0, 1), out: knock > 0.05 && knock < 0.62 ? 0.5 - 0.5 * Math.cos(((knock - 0.02) / 0.2) * 2 * Math.PI) : 0 };
       const look = arm === 1 && !rap && react < 0.1 ? watch : 0;
-      const act = rap
+      const chalking = chalk !== undefined && arm === -1 && react < 0.1;
+      const act = chalking
+        ? { ex: dir * 0.12, ey: -0.1, hx: (side ? dir * 0.24 : 0.24 + half * 1.9) + 0.02 * Math.sin(t * 16), hy: 0.02 }
+        : rap
         ? { ex: dir * 0.2, ey: -0.06, hx: dir * (0.3 + 0.1 * rap.out), hy: 0.17 }
         : look > 0
           ? { ex: dir * 0.12, ey: -0.2, hx: dir * 0.24, hy: 0 }
@@ -991,11 +1137,18 @@ export class Clubhouse {
       const lips = { x: headX + dir * 0.09 - (lean + arm * half * 0.2), y: 0.185 };
       const mouth = { ex: dir * 0.2, ey: -0.1, hx: lips.x + gx * c + gy * n, hy: lips.y + gy * c - gx * n };
       const lift = holding ? sip : 0;
-      const mix = (k: 'ex' | 'ey' | 'hx' | 'hy') => lerp(lerp(rest[k], mouth[k], lift), act ? act[k] : rest[k], act ? (rap ? rap.k : look || (up ? 1 : react)) : 0);
+      const mix = (k: 'ex' | 'ey' | 'hx' | 'hy') => lerp(lerp(rest[k], mouth[k], lift), act ? act[k] : rest[k], act ? (chalking ? 1 : rap ? rap.k : look || (up ? 1 : react)) : 0);
       const elbow = { x: from.x + mix('ex') * s, y: from.y - mix('ey') * s };
       const hand = { x: from.x + mix('hx') * s, y: from.y - mix('hy') * s };
       // Held most of the way up, so the foot is below the hand.
       if (holding) this.glass(ctx, { x: hand.x - 0.08 * n * s, y: hand.y + 0.08 * c * s }, s, drink.drink, drink.level, tilt);
+      if (onCue) {
+        // Butt by their foot, or lifted to get at the tip.
+        const low = chalk !== undefined ? -0.42 : stride !== undefined ? 0.08 : 0;
+        const x = hand.x - base.x;
+        line(ctx, { x: base.x + x, y: base.y - (low + 0.02) * s }, { x: base.x + x, y: base.y - (low + 0.6) * s }, '#4a2f22', 0.03 * s);
+        line(ctx, { x: base.x + x, y: base.y - (low + 0.6) * s }, { x: base.x + x, y: base.y - (low + 1.45) * s }, '#c9a873', 0.02 * s);
+      }
       line(ctx, from, elbow, p.shirt, 0.09 * s);
       line(ctx, elbow, hand, skin, 0.07 * s);
     };

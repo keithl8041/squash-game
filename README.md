@@ -100,6 +100,8 @@ Take your time: until you tap, your player bounces the ball on the floor with th
 
 **Box league:** pick *Box League* on the setup screen. The club is split into three boxes of four, and you start in the bottom one. Play everyone in your box once, in any order: 3 points for a win, and 1 for losing if you took a game or got to 7 in the last one. The others play each other as you go. Then whoever won each box goes up and whoever came last goes down. The bottom box plays with the blue ball, the middle one red and the top one double yellow. Three members only turn up here: the Junior, the Veteran and the Left-Hander. Saved in your browser.
 
+**The bar** has a pool table by the glass. Two members play proper frames of reds and yellows on it, with a drink on the go: they put it down to take a shot, sip while they wait, and go up for another when it's empty.
+
 **The honours board** hangs at the end of the bar; press `H` on the title screen for a closer look. It has the club champion, the longest rally, the most winners in a game, the most matches won in a row and the longest reign as King. Club members hold every line until you do better, then your name goes up, with the date. Matches against the computer and online count; two players at one keyboard don't. Saved in your browser.
 
 **The next booking** is the pair on the bench. About two and a half minutes in, they get up and stand at the glass, and soon after that one of them knocks. They only knock between points, they get a bit more pointed each time, and asking for a rematch doesn't go down well. You can take as long as you like. Matches here only, not online.

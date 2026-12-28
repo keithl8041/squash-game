@@ -312,17 +312,21 @@ The way in to online play: an endless game to wait in, on three quarters of a co
 **Built:** `src/game/honours.ts`, `src/scenes/honours.ts`, `paintHonours` in the clubhouse. Tests: `tests/honours.test.ts`.
 **Later:** a board everyone online shares would need accounts or names, and someone to look after it.
 
-### BAR-002 — A pool table in the bar `todo`
-Asked for by Keith: less pub-table drinking, more pool. Feasible: the bar's people already walk, stand, drink and put glasses down, all drawn in code.
+### BAR-002 — A pool table in the bar `built, needs a playtest`
+Asked for by Keith: less pub-table drinking, more pool.
 **Requirements**
-- A pool table in place of one of the two drinking tables (the nearer one has the most room), with green cloth, pockets, a lamp over it and a cue rack on the wall.
-- One or two members playing: walk round to the cue ball, chalk up, bend down to it, shoot, and stand back to watch.
-- A drink on the go: a pint on the edge of the table or a ledge, picked up for a sip between shots. They still go to the bar for another.
-- The balls roll, knock into each other and drop into pockets; the table's racked again when it's cleared. Simple 2D physics or worked-out shots, whichever looks right at this size.
-- They look up when a point's won, like everyone else, but not halfway through a shot.
-- Looks only: nothing changes in the squash, and it has to stay cheap to draw. Quiet clicks at most, never over the ball on court.
+- A 6-foot pub pool table in place of the nearer drinking table. The two who sat there now play on it; the other table stays.
+- Every match opens with the balls racked in a triangle, and a break.
+- Real frames of reds and yellows: pick a shot, walk round the table, sometimes chalk up, get down, feather the cue, shoot, and watch. They miss a fair few. Pot one and stay on; go in-off and lose your turn; pot the black early and lose. The loser racks and breaks.
+- The balls are a small simulation: they roll, knock into each other, come off the cushions and drop.
+- A drink on the go: on a tall table while they're playing, in their hand while they wait. When it's empty they go to the bar, and the game waits if it's their turn.
+- They never walk through the table or each other: whoever's finished is back by the drinks before the other sets off, and they go to the bar one at a time.
+- They look up when a point's won, and nobody starts a shot during it, but one under way is finished.
+- Looks only: no sound, and nothing changes in the squash.
 
-**To check first:** a 7-foot table would be about 170 to 210 pixels long on screen, with balls 4 or 5 pixels across: small, but readable. It takes more floor than a drinking table, so it may need the space of both. Try a still picture before building the movement. Bending over a cue needs a new pose, and the dog's bed and the paths to the bar have to stay clear.
+**Built:** `src/render/pool.ts` (the game), `poolTable`, `table8` and `overCue` in the clubhouse. Tests: `tests/pool.test.ts`.
+**Left out:** the lamp, which would hang in front of the people behind it, and the cue rack, as there's no wall in view near the table.
+**Playtest:** is it a distraction during rallies?
 
 ### BOX-001 — Box league `built, needs a playtest`
 **Requirements**
