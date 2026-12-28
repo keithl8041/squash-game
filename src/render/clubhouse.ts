@@ -457,7 +457,7 @@ export class Clubhouse {
     this.panel(ctx, x0, x1, 0, 6, z0, '#939190');
     this.panel(ctx, x0, x1, 0, COURT.tin, z0, '#6b332f');
     for (const y of [COURT.tin, COURT.serviceLine, COURT.frontOut]) this.panel(ctx, x0, x1, y - 0.03, y + 0.03, z0, '#8a3038');
-    poly(ctx, [this.P(x0, 0, z0), this.P(x1, 0, z0), this.P(x1, 0, WALL_Z), this.P(x0, 0, WALL_Z)], '#826a4a');
+    poly(ctx, [this.P(x0, 0, z0), this.P(x1, 0, z0), this.P(x1, 0, WALL_Z), this.P(x0, 0, WALL_Z)], '#85745c');
     const short = z0 + COURT.shortLineZ;
     line(ctx, this.P(x0, 0, short), this.P(x1, 0, short), '#8a3038', 1.5);
     line(ctx, this.P((x0 + x1) / 2, 0, short), this.P((x0 + x1) / 2, 0, WALL_Z), '#8a3038', 1.5);

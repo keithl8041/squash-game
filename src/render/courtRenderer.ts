@@ -1,10 +1,31 @@
 import { drawRealCourt } from './figure';
 import type { Camera } from '../engine/camera';
 import { ellipse, line, poly, type Pt } from '../engine/draw';
+import { makeLayer, type Layer } from '../engine/layer';
+import { mulberry32 } from '../engine/math';
+import { VIEW_H, VIEW_W } from '../engine/view';
 import { COURT, T_POS, T_RADIUS } from '../game/court';
 
-const LINE_RED = '#c8102e';
+const LINE_RED = '#b5142b';
 const LINE_W = 0.05;
+
+/** Maple strips (m wide), a few boards of each a shade darker or lighter than the rest. */
+const STRIP = 0.16;
+const SHADES = ['#b8976f', '#efdcc0'] as const;
+/** Boards of each shade, as [left, right, front, back]. Always the same floor. */
+const BOARDS = (() => {
+  const rng = mulberry32(28);
+  const out: [number, number, number, number][][] = SHADES.map(() => []);
+  for (let x = 0; x < COURT.width - 0.01; x += STRIP) {
+    for (let z = -rng(); z < COURT.length; ) {
+      const end = z + 0.7 + 0.8 * rng();
+      const k = Math.floor(rng() * 5);
+      if (k < SHADES.length) out[k].push([x, Math.min(COURT.width, x + STRIP), Math.max(0, z), Math.min(COURT.length, end)]);
+      z = end;
+    }
+  }
+  return out;
+})();
 
 /** The tin wears the colours of the home club, Burbage Squash Club. */
 const TIN_PLUM = '#54264f';
@@ -54,16 +75,7 @@ export function drawCourt(ctx: CanvasRenderingContext2D, cam: Camera, o: CourtOp
   }
 
   // Floor
-  if (!real) {
-    const fg = ctx.createLinearGradient(0, P(0, 0, 0).y, 0, P(0, 0, L).y);
-    fg.addColorStop(0, '#caa06a');
-    fg.addColorStop(1, '#e3bd88');
-    poly(ctx, [P(0, 0, 0), P(W, 0, 0), P(W, 0, L), P(0, 0, L)], fg);
-    ctx.save();
-    ctx.globalAlpha = 0.18;
-    for (let x = 0.32; x < W; x += 0.32) line(ctx, P(x, 0, 0), P(x, 0, L), '#8a6a3e', 1);
-    ctx.restore();
-  }
+  if (!real) floorOnce(ctx, cam);
 
   // Floor lines
   floorLine(ctx, cam, 0, shortLineZ, W, shortLineZ);
@@ -74,6 +86,50 @@ export function drawCourt(ctx: CanvasRenderingContext2D, cam: Camera, o: CourtOp
   floorLine(ctx, cam, W - boxSize, shortLineZ + boxSize, W, shortLineZ + boxSize);
 
   drawTZone(ctx, cam, o);
+}
+
+/** The flat floor for each camera, and the framing it was painted for. */
+const floors = new WeakMap<Camera, { layer: Layer | null; key: string }>();
+
+/** The flat floor, painted once and kept: all those boards are too much to draw afresh every frame. */
+function floorOnce(ctx: CanvasRenderingContext2D, cam: Camera): void {
+  let kept = floors.get(cam);
+  if (!kept) floors.set(cam, (kept = { layer: makeLayer(), key: '' }));
+  const { layer } = kept;
+  if (!layer) return drawFlatFloor(ctx, cam);
+  const key = [cam.focal, cam.cx, cam.cy].join();
+  if (kept.key !== key) {
+    layer.ctx.clearRect(0, 0, VIEW_W, VIEW_H);
+    drawFlatFloor(layer.ctx, cam);
+    kept.key = key;
+  }
+  // Just the part with floor in it.
+  const y = Math.max(0, Math.floor(cam.project(0, 0, 0).y) - 1);
+  const k = layer.scale;
+  ctx.drawImage(layer.canvas as CanvasImageSource, 0, y * k, VIEW_W * k, (VIEW_H - y) * k, 0, y, VIEW_W, VIEW_H - y);
+}
+
+function drawFlatFloor(ctx: CanvasRenderingContext2D, cam: Camera): void {
+  const { width: W, length: L } = COURT;
+  const P = (x: number, y: number, z: number): Pt => cam.project(x, y, z);
+  const fg = ctx.createLinearGradient(0, P(0, 0, 0).y, 0, P(0, 0, L).y);
+  fg.addColorStop(0, '#cdb08c');
+  fg.addColorStop(1, '#dec5a2');
+  poly(ctx, [P(0, 0, 0), P(W, 0, 0), P(W, 0, L), P(0, 0, L)], fg);
+  ctx.save();
+  ctx.globalAlpha = 0.24;
+  BOARDS.forEach((boards, i) => {
+    ctx.fillStyle = SHADES[i];
+    ctx.beginPath();
+    for (const [x0, x1, z0, z1] of boards) {
+      [P(x0, 0, z0), P(x1, 0, z0), P(x1, 0, z1), P(x0, 0, z1)].forEach((p, n) => (n ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+      ctx.closePath();
+    }
+    ctx.fill();
+  });
+  ctx.globalAlpha = 0.16;
+  for (let x = STRIP; x < W - 0.01; x += STRIP) line(ctx, P(x, 0, 0), P(x, 0, L), '#80684a', 1);
+  ctx.restore();
 }
 
 /** The court lights are down: everything inside the walls goes dark (0..1), and the club outside stays lit. */
@@ -150,7 +206,7 @@ function drawTZone(ctx: CanvasRenderingContext2D, cam: Camera, o: CourtOpts): vo
     ctx.globalAlpha = 0.7;
     poly(ctx, ring, undefined, o.tColor, 2.5);
   } else {
-    ctx.globalAlpha = 0.25;
+    ctx.globalAlpha = 0.6;
     poly(ctx, ring, undefined, '#ffffff', 1.5);
   }
   ctx.restore();

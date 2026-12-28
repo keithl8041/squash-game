@@ -270,7 +270,7 @@ export function drawTrail(ctx: CanvasRenderingContext2D, cam: Camera, trail: { x
     const b = cam.project(trail[i].x, trail[i].y, trail[i].z);
     const t = i / trail.length;
     if (hot) line(ctx, a, b, `rgba(255,${Math.round(90 + 130 * t)},40,${0.75 * t})`, Math.max(1.5, BALL_VIS_RADIUS * 2.4 * b.scale * t));
-    else line(ctx, a, b, `rgba(255,255,255,${0.35 * t})`, Math.max(1, BALL_VIS_RADIUS * 1.2 * b.scale * t));
+    else line(ctx, a, b, `rgba(255,255,255,${0.5 * t})`, Math.max(1, BALL_VIS_RADIUS * 1.2 * b.scale * t));
   }
   ctx.restore();
 }
@@ -289,6 +289,7 @@ export function drawLandingMarker(
   const pulse = 0.5 + 0.5 * Math.sin(time * 12);
   ctx.save();
   ctx.globalAlpha = strength * (0.45 + 0.35 * pulse);
+  ellipse(ctx, c.x, c.y, r, r * FLOOR_SQUASH, undefined, 'rgba(60,40,20,0.55)', 5);
   ellipse(ctx, c.x, c.y, r, r * FLOOR_SQUASH, undefined, '#ffffff', 2.5);
   ellipse(ctx, c.x, c.y, r * 0.35, r * 0.35 * FLOOR_SQUASH, 'rgba(255,255,255,0.8)');
   ctx.restore();

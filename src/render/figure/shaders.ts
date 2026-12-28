@@ -394,7 +394,7 @@ void main() {
   vec3 wrap = mix(vec3(.06 + .14 * cloth), vec3(.42, .2, .14), skin);
   vec3 lit = clamp((vec3(nl) + wrap) / (1. + wrap), 0., 1.) * mix(vec3(sh), pow(vec3(sh), vec3(.62, 1.05, 1.15)), skin);
   open *= mix(1., .72 + .28 * smoothstep(0., .55, vWorld.y), 1.);
-  vec3 sky = vec3(.8, .86, .95), walls = vec3(.62, .62, .62), wood = vec3(.56, .38, .22);
+  vec3 sky = vec3(.8, .86, .95), walls = vec3(.62, .62, .62), wood = vec3(.56, .43, .3);
   vec3 amb = mix(walls, N.y > 0. ? sky : wood, abs(N.y)) * (.35 + .65 * open);
   vec3 warm = mix(vec3(1.), mix(col / max(max(col.r, col.g), .02), vec3(1.), .55), 1. - open);
   vec3 light = vec3(1.82, 1.75, 1.62) * lit + amb * .58 * warm;
@@ -509,14 +509,14 @@ void main() {
     float scuff = smoothstep(.63, .85, noise(vec3(p.xy * vec2(8., 9.), 4.))) * exp(-pow((p.y - 1.25) / .75, 2.)) * .05;
     col *= 1. - scuff;
   } else {
-    // Beech strips, 68 mm wide, end to end down the court in random lengths.
+    // Pale maple strips, 68 mm wide, end to end down the court in random lengths.
     float strip = floor(p.x / .068);
     float jog = hash(vec3(strip, 3., 7.)) * 5.;
     float len = .75 + .5 * hash(vec3(strip, 9., 1.));
     float board = floor((p.z + jog) / len);
     float tone = hash(vec3(strip, board, 2.));
-    vec3 a = vec3(.79, .60, .40), b = vec3(.88, .71, .505);
-    col = lin(mix(a, b, tone * .42 + .28));
+    vec3 a = vec3(.755, .625, .475), b = vec3(.90, .785, .635);
+    col = lin(mix(a, b, tone * .5 + .26));
     float g = noise(vec3(p.x * 160. + tone * 40., p.z * 3.5, tone * 9.)) * .6 + noise(vec3(p.x * 420., p.z * 9., 3.)) * .4;
     col *= .9 + .2 * g;
     vec2 px = fwidth(p.xz);
