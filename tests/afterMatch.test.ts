@@ -32,17 +32,22 @@ const step = (sim: MatchSim) => sim.step(DT, [NO_INTENT, NO_INTENT]);
 
 describe('after the handshake', () => {
   const SPOTS: [number, number, number][] = [[1, 0.02, 1], [5.8, 0.02, 9.2], [3, 0.02, 5], [0.4, 0.02, 9]];
-  it.each([0, 1, 2, 3])('ball %i: player 2 fetches the ball and has a knock while player 1 goes to watch', (ball) => {
+  it.each([0, 1, 2, 3])('ball %i: the loser has a knock in front of the T while the winner celebrates, and it is soon over', (ball) => {
     for (const spot of SPOTS) {
       const sim = matchWon(newSim(BALL_TYPES[ball], mulberry32(1)), spot);
       let hits = 0;
       let last = [sim.ball.x, sim.ball.y, sim.ball.z];
       let t = 0;
       let after = 0;
+      const joy = new Set<string>();
       for (; sim.stateTimer > 0 && t < 30; t += DT) {
         const v0 = sim.ball.speed();
         const evs = step(sim);
-        if (shaken(sim.between!)) after += DT;
+        if (shaken(sim.between!)) {
+          after += DT;
+          if (sim.players[0].act) joy.add(sim.players[0].act.kind);
+          expect(sim.players[1].act?.kind).not.toBe('armsUp');
+        }
         const now = [sim.ball.x, sim.ball.y, sim.ball.z];
         const moved = Math.hypot(...now.map((v, i) => v - last[i]));
         expect(moved, `at ${t.toFixed(2)}s`).toBeLessThanOrEqual(Math.max(v0, sim.ball.speed(), 14) * DT * 1.05);
@@ -52,17 +57,43 @@ describe('after the handshake', () => {
             expect(e.player).toBe(1);
             expect(shaken(sim.between!)).toBe(true);
             hits++;
+            const p = sim.players[1];
+            expect(Math.hypot(p.x - 3.2, p.z - 4.7)).toBeLessThan(1);
           }
           if (hits > 0 && e.type === 'ball') expect([e.e.out, e.e.surface === 'tin']).toEqual([false, false]);
         }
       }
       const where = `ball at ${spot}`;
-      expect(hits, where).toBeGreaterThanOrEqual(2);
-      expect(after, where).toBeLessThan(8.1);
-      // Watching from the back, facing them.
+      expect(hits, where).toBeGreaterThanOrEqual(1);
+      expect(after, where).toBeLessThan(4.6);
+      expect([...joy], where).toEqual(expect.arrayContaining(['bigFist', 'armsUp']));
+      // Out of the way of it.
       const [you, them] = sim.players;
-      expect(you.z, where).toBeGreaterThan(7.5);
-      expect(Math.abs(you.facing - Math.atan2(them.x - you.x, you.z - them.z)), where).toBeLessThan(0.3);
+      expect(Math.hypot(you.x - them.x, you.z - them.z), where).toBeGreaterThan(1.5);
+    }
+  });
+
+  it('if player 2 wins, it is player 1 who has the knock', () => {
+    const sim = newSim(BALL_TYPES[2], mulberry32(1));
+    sim.players.forEach((p, i) => p.place(i ? 4 : 2, 6));
+    Object.assign(sim.match, { server: 1, scores: [3, 10], games: [0, sim.match.gamesToWin - 1] });
+    sim.state = 'rally';
+    sim.ball.held = false;
+    sim.ball.set(3, 0.02, 5, 0, 0, 0);
+    (sim as unknown as { endRally(r: unknown, at: unknown): SimEvent }).endRally(
+      { winner: 1, loser: 0, call: 'NOT UP' }, { surface: 'floor', out: false, x: 0, y: 0, z: 0, speed: 0 });
+    const by: number[] = [];
+    for (let t = 0; sim.stateTimer > 0 && t < 30; t += DT) for (const e of step(sim)) if (e.type === 'handle' && e.what === 'knock') by.push(e.player);
+    expect(by.length).toBeGreaterThan(0);
+    expect(new Set(by)).toEqual(new Set([0]));
+  });
+
+  it('nobody is left standing about when it ends', () => {
+    for (const spot of SPOTS) {
+      const sim = matchWon(newSim(BALL_TYPES[2], mulberry32(1)), spot);
+      let t = 0;
+      for (; sim.stateTimer > 0 && t < 30; t += DT) step(sim);
+      expect(t).toBeLessThan(10);
     }
   });
 

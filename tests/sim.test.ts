@@ -48,12 +48,12 @@ describe('between points', () => {
         sim.players.forEach((p, i) => expect(Math.hypot(p.x - spots[i].x, p.z - spots[i].z)).toBeLessThan(0.15));
       }
       expect(sim.matchOver).toBe(true);
-      // Celebrate, shake hands, then player 1 goes to watch and stays there (player 2 has a knock).
+      // Celebrate, shake hands, then the winner celebrates out of the way and stays there (the loser has a knock).
       const wait = (seconds: number) => {
         for (let t = 0; t < seconds; t += DT) stepWith(sim, cpus, DT);
         return sim.players.map((p) => [p.x, p.z]);
       };
-      const [[settled], [later]] = [wait(10), wait(2)];
+      const [settled, later] = [wait(10), wait(2)].map((at) => at[sim.match.winner!]);
       expect(Math.hypot(later[0] - settled[0], later[1] - settled[1])).toBeLessThan(0.01);
     }
   });

@@ -3,14 +3,14 @@ import { GRAVITY, type Ball, type BallEvent } from './ball';
 import { NO_INTENT, type PlayerIntent } from './controls';
 import { COURT } from './court';
 import { PLAYER, type Player } from './player';
-import { ACT_STAND, ACT_TIME } from './reactions';
+import { ACT_STAND, ACT_TIME, type ActKind } from './reactions';
 import { solveShot } from './shots';
 
 /**
  * Between points: whoever gets to the ball first picks it up and carries or
  * throws it to the player who needs it, while both walk to their marks. Once
- * the match is won they celebrate, meet and shake hands; then one fetches the
- * ball for a gentle knock on their own while the other watches. The sim runs this
+ * the match is won they celebrate, meet and shake hands; then the loser knocks
+ * the ball about in front of the T while the winner celebrates. The sim runs this
  * for every kind of player, so nothing has to jump. The state is plain data
  * (it goes in snapshots).
  */
@@ -25,7 +25,7 @@ export interface Between {
   phase: 'loose' | 'carry' | 'throw' | 'knock';
   /** Who's fetching it (-1 = not decided yet), then who has it. */
   holder: number;
-  /** Who it has to end up with. */
+  /** Who it has to end up with: once the match is over, that's still the winner. */
   to: number;
   /** Where the fetcher will meet it, and when to look again. */
   meet: Spot | null;
@@ -41,7 +41,7 @@ export interface Between {
   hits: number;
   /** Everyone's in place and the ball's in the right hand. */
   ready: boolean;
-  /** Between games: how long the break lasts, before anyone goes for the ball (s, 0 = none), and what each has done with theirs (drink, towel). */
+  /** Between games: how long the break lasts, before anyone goes for the ball (s, 0 = none), and what each has done with theirs (drink, towel; after the match, the winner's celebrations). */
   rest: number;
   rested: [number, number];
 }
@@ -70,13 +70,13 @@ export const BREAK_TIME = 9;
 const REST_SPOTS: readonly [Spot, Spot] = [{ x: 2.3, z: 8.7 }, { x: 4.1, z: 8.7 }];
 /** Hands clasped for this long. */
 const SHAKE = 0.9;
-/** After the handshake there's this long to have a knock (s). */
-export const KNOCK_TIME = 8;
-/** Who has it: player 2, the CPU against one player. */
-const KNOCKER = 1;
-/** Where they start, and where the other stands to watch. */
-const KNOCK_SPOT: Spot = { x: 4.2, z: 5.6 };
-const WATCH_SPOT: Spot = { x: 1.3, z: 8.4 };
+/** After the handshake there's this long before the replay or the results (s). */
+export const KNOCK_TIME = 4.5;
+/** Where the loser has a knock: just in front of the T. */
+const KNOCK_SPOT: Spot = { x: 2.9, z: 4.7 };
+/** Meanwhile the winner does these, drifting clear to whichever side they're on. */
+const JOY: readonly ActKind[] = ['bigFist', 'armsUp', 'fist'];
+const JOY_SPOTS: readonly [Spot, Spot] = [{ x: 1.2, z: 6.8 }, { x: 5.2, z: 6.8 }];
 /** They stand this far to the left of the ball, and just behind it. */
 const KNOCK_SIDE = 0.62;
 const KNOCK_BEHIND = 0.1;
@@ -189,7 +189,7 @@ export function steerBetween(b: Between, ball: Ball, players: readonly [Player, 
   b.t += dt;
   if (resting(b)) return rest(b, players);
   const knock = over && shaken(b);
-  if (knock) b.holder = b.to = KNOCKER;
+  if (knock) b.holder = 1 - b.to;
   if ((!over || knock) && b.phase === 'loose' && b.t >= b.rest + BEAT) {
     b.replan -= dt;
     if (b.replan <= 0) {
@@ -207,13 +207,16 @@ export function steerBetween(b: Between, ball: Ball, players: readonly [Player, 
     const other = players[1 - i];
     p.relaxed = true;
     p.faceAt = null;
+    const joy = knock && i === b.to;
+    if (joy && !p.act) p.startAct(JOY[b.rested[i]++ % JOY.length]);
     if (busyFor(p) > 0) {
       if (!p.dive) p.faceAt = Math.PI;
       return NO_INTENT;
     }
-    if (knock && i !== KNOCKER) {
-      if (Math.hypot(WATCH_SPOT.x - p.x, WATCH_SPOT.z - p.z) < 0.9) p.faceAt = bearing(p, other);
-      return walk(p, other, WATCH_SPOT, WALK_PACE);
+    if (joy) {
+      const to = JOY_SPOTS[p.x < COURT.width / 2 ? 0 : 1];
+      if (Math.hypot(to.x - p.x, to.z - p.z) < 0.9) p.faceAt = Math.PI;
+      return walk(p, other, to, WALK_PACE);
     }
     if (knock && b.phase !== 'loose') {
       const to = b.phase === 'knock' ? { x: b.from[0] - KNOCK_SIDE, z: b.from[2] + KNOCK_BEHIND } : KNOCK_SPOT;
@@ -255,7 +258,7 @@ export function handleBall(b: Between, ball: Ball, players: readonly [Player, Pl
     shakeHands(b, players, dt);
     return null;
   }
-  if (b.phase === 'knock') return knockOn(b, ball, players[KNOCKER], dt);
+  if (b.phase === 'knock') return knockOn(b, ball, players[b.holder], dt);
   if (b.phase === 'loose') {
     const p = players[b.holder];
     if (!p || busyFor(p) > 0 || ball.y > PICKUP_TOP || Math.hypot(ball.x - p.x, ball.z - p.z) > PICKUP) return null;
@@ -361,9 +364,9 @@ function knockOn(b: Between, ball: Ball, p: Player, dt: number): { what: Handlin
   return { what: 'knock', player: p.id };
 }
 
-/** Hits the ball up the right-hand side; when and where it's next at the top of its bounce. */
+/** Hits the ball up the middle; when and where it's next at the top of its bounce. */
 function knockShot(ball: Ball, hits: number): { t: number; at: V3 } | null {
-  const spec = { kind: 'aim' as const, xLand: 4.8 + 0.15 * (hits % 3), zLand: 4.4, ty: 1.8 + 0.1 * (hits % 2), err: 0 };
+  const spec = { kind: 'aim' as const, xLand: 3.45 + 0.15 * (hits % 3), zLand: 3.5, ty: 1.8 + 0.1 * (hits % 2), err: 0 };
   const v = solveShot(ball, spec, ball.phys, Math.sqrt(ball.phys.gravity / GRAVITY));
   ball.set(ball.x, ball.y, ball.z, v.vx, v.vy, v.vz);
   const c = ball.copy();
@@ -381,7 +384,7 @@ function knockShot(ball: Ball, hits: number): { t: number; at: V3 } | null {
 
 /** The knock after the match: when and where this player will meet the ball, for drawing the swing. */
 export function knockContact(b: Between | null, p: Player): { t: number; x: number; y: number; z: number } | null {
-  if (b?.phase !== 'knock' || p.id !== KNOCKER) return null;
+  if (b?.phase !== 'knock' || p.id !== b.holder) return null;
   return { t: Math.max(0, b.dur - b.u), x: b.from[0], y: b.from[1], z: b.from[2] };
 }
 
