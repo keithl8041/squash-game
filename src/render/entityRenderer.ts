@@ -1,3 +1,4 @@
+import { drawAhead, drawGrounding, realistic, type Person } from './figure';
 import { overGlass } from './courtRenderer';
 import { festive, lookFor } from './looks';
 import { lookOf } from './outfit';
@@ -24,6 +25,10 @@ export interface PlayerView {
   showTCue: boolean;
   /** Preparing for a ball on its way: when and where it will be hit. */
   contact?: ContactGuess | null;
+  /** The ball, to keep an eye on. */
+  watch?: Ball | null;
+  /** Not in this rally: never faded to show the ball. */
+  waiting?: boolean;
 }
 
 /** The last timed preparation per player, so the swing that follows carries on from it. */
@@ -47,6 +52,7 @@ export function drawShadows(ctx: CanvasRenderingContext2D, cam: Camera, players:
   ctx.save();
   for (const p of players) {
     const { x, z } = playerPos(p, alpha);
+    if (drawGrounding(ctx, p)) continue;
     const f = cam.project(x, 0, z);
     ellipse(ctx, f.x, f.y, 0.36 * f.scale, 0.36 * f.scale * FLOOR_SQUASH, 'rgba(40,25,10,0.28)');
   }
@@ -152,6 +158,23 @@ export function hidesBall(cam: Camera, p: Player, ball: Ball, alpha: number): bo
   return Math.abs(at.x - feet.x) < 0.45 * feet.scale && at.y < feet.y && at.y > head.y;
 }
 
+function person(v: PlayerView, alpha: number, time: number): Person {
+  const p = v.p;
+  const { x, z } = playerPos(p, alpha);
+  const inp = rigInputFor(p, v.contact ?? null, x, z, time);
+  inp.life = { key: p, time, seed: (p.who * 0.37) % 1 };
+  if (v.watch) {
+    const b = ballPos(v.watch, alpha);
+    inp.lookAt = [b.x, b.y, b.z];
+  }
+  return { inp, colors: { shadow: false, shirt: p.color, racquet: racquetFor(p.name, p.who, p.outfit?.racquet ?? p.racquet), look: p.outfit ? lookOf(p.outfit, festive(p.who)) : lookFor(p.name, p.who) } };
+}
+
+/** Realistic players are all drawn together, before anything that uses them: call it first in a frame, with everyone in it. */
+export function readyPlayers(ctx: CanvasRenderingContext2D, cam: Camera, views: readonly PlayerView[], alpha: number, time: number): void {
+  if (realistic()) drawAhead(ctx, cam, views.map((v) => person(v, alpha, time)));
+}
+
 export function drawPlayer(ctx: CanvasRenderingContext2D, cam: Camera, v: PlayerView, alpha: number, time: number, fade: boolean): void {
   const p = v.p;
   const { x, z } = playerPos(p, alpha);
@@ -169,7 +192,8 @@ export function drawPlayer(ctx: CanvasRenderingContext2D, cam: Camera, v: Player
   const charge = p.charged();
   if (charge > 0) drawCharge(ctx, cam, x, z, charge, time);
 
-  drawRig(ctx, cam, rigInputFor(p, v.contact ?? null, x, z, time), { shirt: p.color, racquet: racquetFor(p.name, p.who, p.outfit?.racquet ?? p.racquet), look: p.outfit ? lookOf(p.outfit, festive(p.who)) : lookFor(p.name, p.who) });
+  const { inp, colors } = person(v, alpha, time);
+  drawRig(ctx, cam, inp, colors);
 
   const head = labelAnchor(cam, x, z);
   text(ctx, v.label, head.x, head.y, { size: Math.max(12, 0.16 * s), color: p.color, shadow: true });
@@ -195,6 +219,11 @@ export function drawBall(ctx: CanvasRenderingContext2D, cam: Camera, ball: Ball,
   // A black ball needs a proper white rim to show up against the glass and the dim club behind it.
   if (overGlass(cam, b.x, b.y, b.z)) ellipse(ctx, p.x, p.y, r + 2.2, r + 2.2, '#ffffff');
   ellipse(ctx, p.x, p.y, r, r, '#151515');
+  if (realistic()) {
+    // Rubber, lit from above.
+    ellipse(ctx, p.x - r * 0.12, p.y - r * 0.2, r * 0.72, r * 0.66, 'rgba(255,255,255,0.1)');
+    ellipse(ctx, p.x - r * 0.25, p.y - r * 0.42, r * 0.34, r * 0.24, 'rgba(255,255,255,0.28)');
+  }
   const dr = Math.max(0.8, r * 0.3);
   if (type.dots === 2) {
     ellipse(ctx, p.x - dr * 1.1, p.y - r * 0.2, dr, dr, type.dotColor);

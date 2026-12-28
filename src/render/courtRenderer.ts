@@ -1,3 +1,4 @@
+import { drawRealCourt } from './figure';
 import type { Camera } from '../engine/camera';
 import { ellipse, line, poly, type Pt } from '../engine/draw';
 import { COURT, T_POS, T_RADIUS } from '../game/court';
@@ -41,7 +42,8 @@ export function drawCourt(ctx: CanvasRenderingContext2D, cam: Camera, o: CourtOp
   for (const x of [0, W]) drawSideGlass(ctx, cam, x);
 
   // Front wall + tin
-  poly(ctx, [P(0, 0, 0), P(W, 0, 0), P(W, H, 0), P(0, H, 0)], '#f5f3ed');
+  const real = drawRealCourt(ctx, cam, [W, H, L]);
+  if (!real) poly(ctx, [P(0, 0, 0), P(W, 0, 0), P(W, H, 0), P(0, H, 0)], '#f5f3ed');
   drawTin(ctx, cam);
   wallLine(ctx, cam, serviceLine, LINE_RED);
   wallLine(ctx, cam, frontOut, LINE_RED);
@@ -52,14 +54,16 @@ export function drawCourt(ctx: CanvasRenderingContext2D, cam: Camera, o: CourtOp
   }
 
   // Floor
-  const fg = ctx.createLinearGradient(0, P(0, 0, 0).y, 0, P(0, 0, L).y);
-  fg.addColorStop(0, '#caa06a');
-  fg.addColorStop(1, '#e3bd88');
-  poly(ctx, [P(0, 0, 0), P(W, 0, 0), P(W, 0, L), P(0, 0, L)], fg);
-  ctx.save();
-  ctx.globalAlpha = 0.18;
-  for (let x = 0.32; x < W; x += 0.32) line(ctx, P(x, 0, 0), P(x, 0, L), '#8a6a3e', 1);
-  ctx.restore();
+  if (!real) {
+    const fg = ctx.createLinearGradient(0, P(0, 0, 0).y, 0, P(0, 0, L).y);
+    fg.addColorStop(0, '#caa06a');
+    fg.addColorStop(1, '#e3bd88');
+    poly(ctx, [P(0, 0, 0), P(W, 0, 0), P(W, 0, L), P(0, 0, L)], fg);
+    ctx.save();
+    ctx.globalAlpha = 0.18;
+    for (let x = 0.32; x < W; x += 0.32) line(ctx, P(x, 0, 0), P(x, 0, L), '#8a6a3e', 1);
+    ctx.restore();
+  }
 
   // Floor lines
   floorLine(ctx, cam, 0, shortLineZ, W, shortLineZ);

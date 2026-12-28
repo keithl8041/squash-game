@@ -2,12 +2,12 @@ import type { Camera } from '../../engine/camera';
 import { clamp, lerp } from '../../engine/math';
 import { MEMBERS } from '../looks';
 import { RACQUETS } from '../racquet';
-import { skeletonFor, type RigColors, type RigInput, type Skeleton } from '../rig';
-import { PIECES } from './anatomy';
+import { setPainter, skeletonFor, type RigColors, type RigInput, type Skeleton } from '../rig';
 import { boneMatrices } from './bones';
 import type { V3 } from './field';
-import { pack, type Packed } from './pack';
-import { FigureRenderer, type Figure } from './renderer';
+import { enliven } from './motion';
+import { JOBS, pack, type Packed } from './pack';
+import { FigureRenderer, type Drawn, type Figure } from './renderer';
 
 let renderer: FigureRenderer | null = null;
 let tried = false;
@@ -32,21 +32,21 @@ export function prepareFigures(): void {
     const w = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
     w.onmessage = (e: MessageEvent<Packed>) => {
       r.add(e.data);
-      if (r.ready) w.terminate();
+      if (r.complete) w.terminate();
     };
     // Workers blocked: model a piece at a time here instead.
     w.onerror = () => {
       w.terminate();
-      const todo = [...PIECES];
+      const todo = [...JOBS];
       const next = () => {
         const p = todo.shift();
         if (!p) return;
-        r.add(pack(p));
+        r.add(pack(...p));
         setTimeout(next, 30);
       };
       next();
     };
-    w.postMessage([...PIECES]);
+    w.postMessage(JOBS);
   } catch (e) {
     console.warn("3D players are off:", e);
     renderer = null;
@@ -54,10 +54,69 @@ export function prepareFigures(): void {
 }
 
 export const figuresReady = () => renderer !== null && renderer.ready;
-export const figureRenderer = () => renderer;
+
+let wanted = false;
+/** Realistic or classic. Asking for realistic starts the modelling, the first time. */
+export function setRealistic(on: boolean): void {
+  wanted = on;
+  if (on) prepareFigures();
+  setPainter(on ? paint : null);
+}
+export const realistic = () => wanted && figuresReady();
+
+/** The lit floor and front wall. False if it's to be painted flat. */
+export function drawRealCourt(ctx: CanvasRenderingContext2D, cam: Camera, size: V3): boolean {
+  if (!realistic()) return false;
+  renderer!.drawCourt(ctx, cam, size);
+  return true;
+}
+
+/** Someone about to be drawn. */
+export interface Person { inp: RigInput; colors: RigColors }
+
+/** Everyone drawn ahead for this frame, by who they are. */
+let ahead = new Map<object, Drawn>();
+
+function pose({ inp, colors }: Person): Figure {
+  if (!inp.life) return figureFor(inp, colors);
+  const a = enliven(skeletonFor(inp), inp, inp.life.key, inp.life.time, inp.life.seed);
+  return { ...figureFor(inp, colors, a.sway, a.sk), mouth: a.mouth, blink: a.blink };
+}
+
+/** Draw all these people out of sight, ready for `drawGrounding` and `drawRig` to put in the picture. */
+export function drawAhead(ctx: CanvasRenderingContext2D, cam: Camera, people: readonly Person[]): void {
+  ahead = new Map();
+  if (!realistic() || !people.length) return;
+  const drawn = renderer!.render(ctx, cam, people.map(pose));
+  people.forEach((p, i) => p.inp.life && ahead.set(p.inp.life.key, drawn[i]));
+}
+
+function paint(ctx: CanvasRenderingContext2D, cam: Camera, inp: RigInput, colors: RigColors): boolean {
+  if (!figuresReady()) return false;
+  const r = renderer!;
+  let d = inp.life && ahead.get(inp.life.key);
+  if (!d || !r.holds(d)) {
+    [d] = r.render(ctx, cam, [pose({ inp, colors })], colors.shadow !== false);
+    if (d.shadow) r.copy(ctx, d.shadow);
+  }
+  r.copy(ctx, d.body);
+  return true;
+}
+
+/** Reflections and shadows on the floor, under everybody. False for anyone not drawn ahead. */
+export function drawGrounding(ctx: CanvasRenderingContext2D, key: object): boolean {
+  const d = realistic() ? ahead.get(key) : undefined;
+  if (!d?.shadow || !d.reflection || !renderer!.holds(d)) return false;
+  ctx.save();
+  ctx.globalAlpha *= 0.13;
+  renderer!.copy(ctx, d.reflection);
+  ctx.restore();
+  renderer!.copy(ctx, d.shadow);
+  return true;
+}
 
 /** The world points a posed body reaches. */
-function reachOf(sk: Skeleton, W: (v: V3) => V3): V3[] {
+export function reachOf(sk: Skeleton, W: (v: V3) => V3): V3[] {
   const tip = [0, 1, 2].map((i) => sk.handR[i] + sk.racketDir[i] * 0.6) as V3;
   const crown: V3 = [sk.head[0], sk.head[1] + 0.14, sk.head[2]];
   return [crown, sk.head, sk.chest, sk.pelvis, sk.kneeL, sk.kneeR, sk.toeL, sk.toeR, sk.heelL, sk.heelR, sk.elbowL, sk.elbowR, sk.handL, sk.handR, sk.shL, sk.shR, tip].map(W);
@@ -78,16 +137,9 @@ export function figureFor(inp: RigInput, colors: RigColors, sway: V3 = [0, 0, 0]
   return {
     bones: boneMatrices(sk, { x: inp.x, z: inp.z, facing: inp.facing, hop, lefty: !!inp.lefty }, look.build, held ? { up } : null),
     reach: reachOf(sk, W),
-    x: inp.x, z: inp.z, look, racquet, held, sway,
+    x: inp.x, z: inp.z, look, racquet, held, sway, mouth: 0, blink: 0,
     shirt: colors.shirt,
     shorts: colors.shorts ?? '#23262f',
     shoes: colors.shoes ?? (racquet.accent === '#ffffff' ? racquet.frame : racquet.accent),
   };
-}
-
-export function drawFigure(ctx: CanvasRenderingContext2D, cam: Camera, f: Figure): void {
-  renderer!.draw(ctx, cam, f);
-}
-export function drawFigureShadow(ctx: CanvasRenderingContext2D, cam: Camera, f: Figure): void {
-  renderer!.drawShadow(ctx, cam, f);
 }

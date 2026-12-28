@@ -1,7 +1,7 @@
 // ART-011 test bench: players drawn each way, for pictures and timings.
 // Open /spike/players.html?view=turn (or court, faces, strokes, hair) with `npm run dev`.
 import { Camera } from '../src/engine/camera';
-import { drawFigure, drawFigureShadow, figureFor, figureRenderer, figuresReady, prepareFigures } from '../src/render/figure';
+import { figuresReady, setRealistic } from '../src/render/figure';
 import { MEMBERS, type Look } from '../src/render/looks';
 import { RACQUETS } from '../src/render/racquet';
 import { drawRig, type RigInput } from '../src/render/rig';
@@ -25,9 +25,9 @@ const STAND = { crouch: 0.02, lean: 0.03, torsoYaw: 0, footL: [-0.13, 0, 0] as [
 export const still = (o: Partial<RigInput> = {}): RigInput => ({ x: 0, z: 0, facing: 0, speed: 0, runPhase: 0, anim: null, ...o });
 
 async function main(): Promise<void> {
-  prepareFigures();
+  setRealistic(!q.get('old'));
   const t0 = performance.now();
-  while (!figuresReady()) await new Promise((r) => setTimeout(r, 20));
+  while (!q.get('old') && !figuresReady()) await new Promise((r) => setTimeout(r, 20));
   const built = performance.now() - t0;
   const W = Number(q.get('w') ?? 1600);
   const H = Number(q.get('h') ?? 900);
@@ -37,9 +37,7 @@ async function main(): Promise<void> {
   ctx.fillStyle = view === 'court' ? '#111' : '#c9ccd0';
   ctx.fillRect(0, 0, W, H);
   const one = (inp: RigInput, look: Look, cam: Camera, shirt = '#3d8bff', i = 0) => {
-    const f = figureFor(inp, { shirt, look, racquet: RACQUETS[i % RACQUETS.length] });
-    drawFigureShadow(ctx, cam, f);
-    drawFigure(ctx, cam, f);
+    drawRig(ctx, cam, inp, { shirt, look, racquet: RACQUETS[i % RACQUETS.length] });
   };
   const look = MEMBERS[Number(q.get('look') ?? 5)];
   if (view === 'turn') {
@@ -64,11 +62,10 @@ async function main(): Promise<void> {
       [still({ x: 2.2, z: 8.4 }), MEMBERS[3], '#ff9a3d'],
     ];
     people.forEach(([inp, l, s], i) => {
-      if (q.get('old')) drawRig(ctx, cam, inp, { shirt: s, look: l, racquet: RACQUETS[i] });
-      else one(inp, l, cam, s, i);
+      one(inp, l, cam, s, i);
     });
   }
-  w.info = { built, ...figureRenderer()!.size };
+  w.info = { built };
   w.done = true;
 }
 w.shot = () => canvas.toDataURL('image/png');

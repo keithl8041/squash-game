@@ -19,9 +19,11 @@ export interface Options {
   marker: 'score' | 'calls' | 'off';
   /** The court lights: on a coin meter, or just on. */
   lights: 'meter' | 'on';
+  /** How people and the court are drawn. */
+  graphics: 'real' | 'classic';
 }
 
-export const DEFAULT_OPTIONS: Readonly<Options> = { volume: 8, landing: 'auto', assist: 'auto', shotControl: 'timing', gamesToWin: 1, scoring: 'par', warmUp: true, marker: 'score', lights: 'meter' };
+export const DEFAULT_OPTIONS: Readonly<Options> = { volume: 8, landing: 'auto', assist: 'auto', shotControl: 'timing', gamesToWin: 1, scoring: 'par', warmUp: true, marker: 'score', lights: 'meter', graphics: 'real' };
 
 export interface OptionRow<K extends keyof Options = keyof Options> {
   key: K;
@@ -108,6 +110,15 @@ export const OPTION_ROWS: readonly OptionRow[] = [
       { value: 'on', label: 'Always on' },
     ],
     help: 'Coin meter: they dim when the time runs out, and whoever loses that rally pays to bring them back. L puts a coin in early. Not online.',
+  },
+  {
+    key: 'graphics',
+    label: 'Graphics',
+    values: [
+      { value: 'real', label: 'Realistic' },
+      { value: 'classic', label: 'Classic' },
+    ],
+    help: 'Realistic: players in 3D, with proper light and shadow. Classic: the flat figures. Try Classic if the game runs slowly.',
   },
 ];
 

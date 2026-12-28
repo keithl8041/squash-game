@@ -3,8 +3,8 @@ import type { Look } from '../looks';
 import type { Racquet } from '../racquet';
 import { BONES, PIECES, type Piece } from './anatomy';
 import type { V3 } from './field';
-import { STRIDE, type Packed } from './pack';
-import { BODY_FS, BODY_VS, DEPTH_FS, DEPTH_VS, FLOOR_FS, FLOOR_VS } from './shaders';
+import { JOBS, STRIDE, type Packed } from './pack';
+import { BODY_FS, BODY_VS, COURT_FS, COURT_VS, DEPTH_FS, DEPTH_VS, FLOOR_FS, FLOOR_VS } from './shaders';
 
 /** Who to draw, already posed. */
 export interface Figure {
@@ -21,9 +21,20 @@ export interface Figure {
   held: 'bottle' | 'towel' | null;
   /** Where loose cloth and hair trail to (m). */
   sway: V3;
+  /** Mouth open and eyes shut, 0..1. */
+  mouth: number;
+  blink: number;
+  /** In the crowd: a rough body in street clothes (`shorts` is the trousers), no racquet, no shadows, and dimmer light. */
+  crowd?: { sleeves: boolean };
 }
 
+/** A piece of the hidden canvas (device px), and the box of the picture it goes in. */
+export interface Cell { x: number; y: number; w: number; h: number; box: { x: number; y: number; w: number; h: number }; metre: number }
+export interface Drawn { of: number; body: Cell; shadow: Cell | null; reflection: Cell | null }
+
 const SHADOW = 1024;
+/** Half the width of the patch of floor a shadow's drawn on (m). */
+const SHADOW_R = 1.45;
 /** Half the width of the light's view, and how deep it is (m). */
 const LIGHT_R = 1.5;
 const LIGHT_DEEP = 6;
@@ -52,7 +63,9 @@ export class FigureRenderer {
   private readonly body: Program;
   private readonly depth: Program;
   private readonly floor: Program;
-  private readonly pieces = new Map<Piece, { vao: WebGLVertexArrayObject; count: number; type: number }>();
+  private readonly court: Program;
+  private readonly painted = new WeakMap<Camera, { key: string; canvas: HTMLCanvasElement }>();
+  private readonly pieces = new Map<string, { vao: WebGLVertexArrayObject; count: number; type: number }>();
   private readonly shadowTex: WebGLTexture;
   private readonly shadowFb: WebGLFramebuffer;
   private readonly quad: WebGLVertexArrayObject;
@@ -61,8 +74,8 @@ export class FigureRenderer {
   private eye: V3 = [0, 0.5, 1];
   /** How far a metre nearer the camera is, in depth (of clip space). */
   private nearer = 0;
-  /** The figure the shadow map was last drawn for. */
-  private lit: Float32Array | null = null;
+  /** Counts each time the canvas is drawn afresh. */
+  private drawn = 0;
   lost = false;
 
   constructor() {
@@ -74,6 +87,7 @@ export class FigureRenderer {
     this.body = this.program(BODY_VS, BODY_FS);
     this.depth = this.program(DEPTH_VS, DEPTH_FS);
     this.floor = this.program(FLOOR_VS, FLOOR_FS);
+    this.court = this.program(COURT_VS, COURT_FS);
     this.shadowTex = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, this.shadowTex);
     gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, SHADOW, SHADOW);
@@ -128,16 +142,22 @@ export class FigureRenderer {
     gl.vertexAttribPointer(4, 4, gl.UNSIGNED_BYTE, true, STRIDE, 28);
     gl.vertexAttribIPointer(5, 4, gl.UNSIGNED_BYTE, STRIDE, 32);
     gl.bindVertexArray(null);
-    this.pieces.set(k.piece, { vao, count: k.index.length, type: k.index instanceof Uint32Array ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT });
+    this.pieces.set(k.far ? `${k.piece}-far` : k.piece, { vao, count: k.index.length, type: k.index instanceof Uint32Array ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT });
   }
 
   get ready(): boolean {
-    return !this.lost && this.pieces.size === PIECES.length;
+    return !this.lost && this.pieces.size >= PIECES.length;
+  }
+  get complete(): boolean {
+    return this.pieces.size === JOBS.length;
   }
 
   private wearing(f: Figure): Piece[] {
     const { look } = f;
-    const on: Piece[] = ['base', 'shirt', 'shorts', look.style, 'racquet'];
+    // Big hair goes flat under a hat.
+    const hair = look.santa && (look.style === 'curly' || look.style === 'afro') ? 'crop' : look.style;
+    const on: Piece[] = ['base', 'shirt', 'shorts', hair];
+    if (!f.crowd) on.push('racquet');
     if (look.skirt) on.push('skirt');
     if (look.beard) on.push('beard');
     if (look.glasses) on.push('glasses');
@@ -147,10 +167,10 @@ export class FigureRenderer {
     return on;
   }
 
-  private drawPieces(names: Piece[]): void {
+  private drawPieces(names: Piece[], far = false): void {
     const gl = this.gl;
     for (const n of names) {
-      const g = this.pieces.get(n);
+      const g = this.pieces.get(far ? `${n}-far` : n);
       if (!g?.count) continue;
       gl.bindVertexArray(g.vao);
       gl.drawElements(gl.TRIANGLES, g.count, g.type, 0);
@@ -159,8 +179,6 @@ export class FigureRenderer {
 
   /** Seen from the light, for the shade a body casts on itself and the floor. */
   private castShadow(f: Figure): void {
-    if (this.lit === f.bones) return;
-    this.lit = f.bones;
     const gl = this.gl;
     const w = TO_LIGHT;
     const rl = Math.hypot(w[2], w[0]);
@@ -172,7 +190,6 @@ export class FigureRenderer {
     mul(this.light, [a[0], b[0], d[0], 0, a[1], b[1], d[1], 0, a[2], b[2], d[2], 0, a[3], b[3], d[3], 1]);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowFb);
     gl.viewport(0, 0, SHADOW, SHADOW);
-    gl.disable(gl.SCISSOR_TEST);
     gl.enable(gl.DEPTH_TEST);
     gl.depthMask(true);
     gl.clear(gl.DEPTH_BUFFER_BIT);
@@ -188,7 +205,7 @@ export class FigureRenderer {
    * Aim at a box on the screen (px), `k` device pixels to a screen pixel. Works
    * for any straight-line camera, by looking at where it puts four points.
    */
-  private aim(cam: Camera, at: V3, box: { x: number; y: number; w: number; h: number }): void {
+  private aim(cam: Camera, at: V3, box: { x: number; y: number; w: number; h: number }, range = 2.5): void {
     const h = (v: V3) => {
       const p = cam.project(v[0], v[1], v[2]);
       return { x: p.x / p.scale, y: p.y / p.scale, w: 1 / p.scale, d: p.depth };
@@ -201,7 +218,7 @@ export class FigureRenderer {
     };
     const [X, Y, W, D] = [row('x'), row('y'), row('w'), row('d')];
     const flat = Math.abs(W[0]) + Math.abs(W[1]) + Math.abs(W[2]) < 1e-9;
-    const [near, far] = [o.d - 2.5, o.d + 2.5];
+    const [near, far] = [Math.max(0.5, o.d - range), o.d + range];
     const m = this.view;
     this.nearer = flat ? 2 / (far - near) : (2 * far * near) / ((far - near) * o.d * o.d);
     for (let i = 0; i < 4; i++) {
@@ -222,24 +239,25 @@ export class FigureRenderer {
     this.eye = [(sign * v[0]) / l, (sign * v[1]) / l, (sign * v[2]) / l];
   }
 
-  /** Clear a box of the canvas big enough, and give back its size in device pixels. */
+  /** A clean canvas at least this big. */
   private open(w: number, h: number): void {
     const gl = this.gl;
+    this.drawn++;
     if (this.canvas.width < w || this.canvas.height < h) {
       this.canvas.width = Math.max(this.canvas.width, Math.ceil(w / 128) * 128);
       this.canvas.height = Math.max(this.canvas.height, Math.ceil(h / 128) * 128);
     }
-    // Drawn into the top left corner, which is where drawImage counts from.
-    const y = this.canvas.height - h;
-    gl.viewport(0, y, w, h);
-    gl.enable(gl.SCISSOR_TEST);
-    // A little past the edge, so nothing old is picked up when it's copied.
-    gl.scissor(0, y - 3, w + 3, h + 3);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   }
 
-  private frame(ctx: CanvasRenderingContext2D, cam: Camera, points: V3[], margin: number) {
+  /** Draw into this part of the canvas, counted from the top left as drawImage does. */
+  private into(c: Cell): void {
+    this.gl.viewport(c.x, this.canvas.height - c.y - c.h, c.w, c.h);
+  }
+
+  /** Where these points land on the screen, and a cell to draw them in. */
+  private frame(ctx: CanvasRenderingContext2D, cam: Camera, points: V3[], margin: number, detail = 1): Cell {
     let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
     let scale = 0;
     for (const v of points) {
@@ -254,41 +272,81 @@ export class FigureRenderer {
     const t = ctx.getTransform();
     const dpr = Math.hypot(t.a, t.b) || 1;
     // Never beyond what the canvas can hold (a close-up on a big screen).
-    const k = Math.min(dpr, 2000 / Math.max(x1 - x0, y1 - y0));
+    const k = Math.min(dpr * detail, 1600 / Math.max(x1 - x0, y1 - y0));
     const w = Math.ceil((x1 - x0) * k);
     const h = Math.ceil((y1 - y0) * k);
-    return { box: { x: x0, y: y0, w: w / k, h: h / k }, w, h, k, scale };
+    return { x: 0, y: 0, w, h, box: { x: x0, y: y0, w: w / k, h: h / k }, metre: scale * k };
   }
 
-  drawShadow(ctx: CanvasRenderingContext2D, cam: Camera, f: Figure): void {
+  /**
+   * Draw everybody at once, each with a shadow and a reflection, side by side
+   * on the hidden canvas. Copying out of it is the slow part, and is quickest
+   * when all the drawing's been done first.
+   */
+  render(ctx: CanvasRenderingContext2D, cam: Camera, figures: readonly Figure[], ground = true): Drawn[] {
+    const R = SHADOW_R;
+    const out = figures.map((f) => {
+      const c: [number, number] = [f.x - TO_LIGHT[0] * 0.7, f.z - TO_LIGHT[2] * 0.7];
+      return {
+        of: 0,
+        body: this.frame(ctx, cam, f.reach, MARGIN),
+        shadow: ground ? this.frame(ctx, cam, [[c[0] - R, 0, c[1] - R], [c[0] + R, 0, c[1] - R], [c[0] - R, 0, c[1] + R], [c[0] + R, 0, c[1] + R]], 0, 0.5) : null,
+        reflection: ground ? this.frame(ctx, cam, f.reach.map(([x, y, z]) => [x, -y, z]), MARGIN, 0.22) : null,
+      };
+    });
+    // Shelves: tallest first, a couple of pixels apart.
+    const cells = out.flatMap((d) => [d.body, d.shadow, d.reflection]).filter((c): c is Cell => c !== null).sort((a, b) => b.h - a.h);
+    const wide = Math.max(1024, ...cells.map((c) => c.w + 2));
+    let [x, y, shelf] = [0, 0, 0];
+    for (const c of cells) {
+      if (x + c.w > wide) [x, y, shelf] = [0, y + shelf + 2, 0];
+      [c.x, c.y] = [x, y];
+      x += c.w + 2;
+      shelf = Math.max(shelf, c.h);
+    }
+    this.open(wide, y + shelf);
+    figures.forEach((f, i) => {
+      const d = out[i];
+      d.of = this.drawn;
+      if (!f.crowd) this.castShadow(f);
+      if (d.shadow) this.drawShadow(cam, f, d.shadow);
+      if (d.reflection) this.drawBody(cam, f, d.reflection, true);
+      this.drawBody(cam, f, d.body, false);
+    });
+    return out;
+  }
+
+  /** Is this still on the canvas? */
+  holds(d: Drawn): boolean {
+    return d.of === this.drawn && !this.lost;
+  }
+
+  copy(ctx: CanvasRenderingContext2D, c: Cell): void {
+    ctx.drawImage(this.canvas, c.x, c.y, c.w, c.h, c.box.x, c.box.y, c.box.w, c.box.h);
+  }
+
+  private drawShadow(cam: Camera, f: Figure, cell: Cell): void {
     const gl = this.gl;
-    this.castShadow(f);
-    const R = 1.45;
-    const c: [number, number] = [f.x - TO_LIGHT[0] * 0.7, f.z - TO_LIGHT[2] * 0.7];
-    const q = this.frame(ctx, cam, [[c[0] - R, 0, c[1] - R], [c[0] + R, 0, c[1] - R], [c[0] - R, 0, c[1] + R], [c[0] + R, 0, c[1] + R]], 0);
-    this.open(q.w, q.h);
-    this.aim(cam, [f.x, 0, f.z], q.box);
+    this.into(cell);
+    this.aim(cam, [f.x, 0, f.z], cell.box);
     const { p, u } = this.floor;
     gl.useProgram(p);
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.BLEND);
     gl.uniformMatrix4fv(u.uView, false, this.view);
     gl.uniformMatrix4fv(u.uLight, false, this.light);
-    gl.uniform4f(u.uArea, c[0], c[1], R, 0);
+    gl.uniform4f(u.uArea, f.x - TO_LIGHT[0] * 0.7, f.z - TO_LIGHT[2] * 0.7, SHADOW_R, 0);
     gl.uniform1f(u.uDeep, LIGHT_DEEP);
     gl.uniform1i(u.uDepth, 0);
     gl.bindTexture(gl.TEXTURE_2D, this.shadowTex);
     gl.bindVertexArray(this.quad);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-    ctx.drawImage(this.canvas, 0, 0, q.w, q.h, q.box.x, q.box.y, q.box.w, q.box.h);
   }
 
-  draw(ctx: CanvasRenderingContext2D, cam: Camera, f: Figure): void {
+  private drawBody(cam: Camera, f: Figure, cell: Cell, mirrored: boolean): void {
     const gl = this.gl;
-    this.castShadow(f);
-    const q = this.frame(ctx, cam, f.reach, MARGIN);
-    this.open(q.w, q.h);
-    this.aim(cam, [f.x, 0.9, f.z], q.box);
+    this.into(cell);
+    this.aim(cam, [f.x, 0.9, f.z], cell.box);
     const { p, u } = this.body;
     gl.useProgram(p);
     gl.enable(gl.DEPTH_TEST);
@@ -302,16 +360,21 @@ export class FigureRenderer {
     gl.uniform3fv(u.uSway, f.sway);
     gl.uniform3fv(u.uToLight, TO_LIGHT);
     gl.uniform3fv(u.uEye, this.eye);
-    gl.uniform1f(u.uPixel, 1 / (q.scale * q.k));
+    gl.uniform1f(u.uPixel, 1 / cell.metre);
+    gl.uniform1f(u.uUp, mirrored ? -1 : 1);
+    gl.uniform1f(u.uNearer, this.nearer);
     const { look, racquet } = f;
     const bald = look.style === 'bald';
-    gl.uniform1f(u.uNearer, this.nearer);
     gl.uniform1f(u.uSkirt, look.skirt ? 1 : 0);
     gl.uniform1f(u.uBrows, 1);
     gl.uniform1f(u.uCurl, look.style === 'curly' || look.style === 'afro' ? 1 : 0);
     gl.uniform1f(u.uStubble, look.beard ? 0 : bald || look.style === 'short' || look.style === 'crop' || look.style === 'curly' ? 0.5 : 0);
     for (const [k, v] of [['uSkin', look.skin], ['uHair', bald && !look.beard ? '#4a3a30' : look.hair], ['uShirt', f.shirt], ['uTrim', f.shirt], ['uShorts', f.shorts], ['uShoe', f.shoes], ['uBand', look.headband ?? '#ffffff'], ['uFrame', racquet.frame], ['uAccent', racquet.accent], ['uStrings', racquet.strings], ['uGripA', racquet.grip[0]], ['uGripB', racquet.grip[1]]] as const) gl.uniform3fv(u[k], rgb(v));
-    this.drawPieces(this.wearing(f));
+    gl.uniform1f(u.uMouth, f.mouth);
+    gl.uniform1f(u.uBlink, f.blink);
+    gl.uniform1i(u.uCrowd, f.crowd ? (f.crowd.sleeves ? 2 : 1) : 0);
+    this.drawPieces(this.wearing(f), !!f.crowd);
+    if (f.crowd) return void gl.bindVertexArray(null);
     // Strings last: they're see-through.
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -319,10 +382,52 @@ export class FigureRenderer {
     this.drawPieces(['strings']);
     gl.depthMask(true);
     gl.bindVertexArray(null);
-    ctx.drawImage(this.canvas, 0, 0, q.w, q.h, q.box.x, q.box.y, q.box.w, q.box.h);
   }
 
-  /** Bytes on the graphics card, for the record. */
+  /** The empty floor and front wall, painted once for each size of picture and kept. */
+  drawCourt(ctx: CanvasRenderingContext2D, cam: Camera, size: V3): void {
+    const t = ctx.getTransform();
+    const k = Math.min(Math.hypot(t.a, t.b) || 1, 2);
+    const [W, H, L] = size;
+    const key = [k.toFixed(3), cam.focal.toFixed(2), cam.cx.toFixed(1), cam.cy.toFixed(1)].join();
+    let kept = this.painted.get(cam);
+    const at = [cam.project(0, H, 0), cam.project(W, H, 0), cam.project(0, 0, L), cam.project(W, 0, L)];
+    const x0 = Math.max(-40, Math.min(...at.map((p) => p.x)));
+    const x1 = Math.min(1320, Math.max(...at.map((p) => p.x)));
+    const y0 = Math.max(-40, Math.min(...at.map((p) => p.y)));
+    const y1 = Math.min(760, Math.max(...at.map((p) => p.y)));
+    if (kept?.key !== key) {
+      const gl = this.gl;
+      const [w, h] = [Math.ceil((x1 - x0) * k), Math.ceil((y1 - y0) * k)];
+      this.open(w, h);
+      this.into({ x: 0, y: 0, w, h, box: { x: 0, y: 0, w, h }, metre: 1 });
+      this.aim(cam, [W / 2, 0, L / 2], { x: x0, y: y0, w: w / k, h: h / k }, 14);
+      const { p, u } = this.court;
+      gl.useProgram(p);
+      gl.disable(gl.DEPTH_TEST);
+      gl.disable(gl.BLEND);
+      gl.uniformMatrix4fv(u.uView, false, this.view);
+      gl.uniform3f(u.uCam, cam.pos.x, cam.pos.y, cam.pos.z);
+      gl.uniform3f(u.uSize, W, H, L);
+      gl.bindVertexArray(this.quad);
+      for (const [wall, x, y] of [[1, [W, 0, 0], [0, H, 0]], [0, [W, 0, 0], [0, 0, L]]] as [number, V3, V3][]) {
+        gl.uniform1i(u.uWall, wall);
+        gl.uniform3f(u.uFrom, 0, 0, 0);
+        gl.uniform3fv(u.uAlongX, x);
+        gl.uniform3fv(u.uAlongY, y);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      }
+      const canvas = kept?.canvas ?? document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      canvas.getContext('2d')!.drawImage(this.canvas, 0, 0, w, h, 0, 0, w, h);
+      kept = { key, canvas };
+      this.painted.set(cam, kept);
+    }
+    ctx.drawImage(kept.canvas, 0, 0, kept.canvas.width, kept.canvas.height, x0, y0, kept.canvas.width / k, kept.canvas.height / k);
+  }
+
+  /** Triangles on the graphics card, for the record. */
   get size(): { pieces: number; triangles: number } {
     let t = 0;
     for (const p of this.pieces.values()) t += p.count / 3;

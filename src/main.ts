@@ -2,6 +2,7 @@ import { SoundEngine } from './audio/engine';
 import { Input } from './engine/input';
 import { startLoop } from './engine/loop';
 import { VIEW_H, VIEW_W } from './engine/view';
+import { setRealistic } from './render/figure';
 import type { App, Scene } from './scenes/scene';
 import { drawTouchControls, drawTurnPhone } from './render/touchOverlay';
 import { followLastUsed } from './game/controls';
@@ -71,6 +72,7 @@ window.addEventListener('contextmenu', (e) => input.touch && e.preventDefault())
 const upright = () => input.touch && window.innerHeight > window.innerWidth;
 
 sound.volume = app.options.volume / 10;
+setRealistic(app.options.graphics === 'real');
 scene = new TitleScene(app);
 
 // Offline play once loaded (production builds only; dev uses Vite's live reload).

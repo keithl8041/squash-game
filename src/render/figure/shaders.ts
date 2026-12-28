@@ -15,6 +15,8 @@ layout(location=5) in uvec4 aMat;
 uniform vec4 uBones[${ROWS}];
 uniform mat4 uView;
 uniform vec3 uSway;
+/** -1 for the reflection in the floor. */
+uniform float uUp;
 void place(out vec3 p, out vec3 n) {
   vec4 a = vec4(0.), b = vec4(0.), c = vec4(0.);
   for (int i = 0; i < 4; i++) {
@@ -43,7 +45,7 @@ void main() {
   vOpen = float(aMat.y) / 255.;
   vMat = int(aMat.x);
   vLight = (uLight * vec4(p + n * .012, 1.)).xyz * .5 + .5;
-  gl_Position = uView * vec4(p, 1.);
+  gl_Position = uView * vec4(p.x, p.y * uUp, p.z, 1.);
   // A shirt hangs outside the shorts, and a skirt over them, however the hips bend.
   float over = vMat == ${MAT.shirt} ? smoothstep(1.12, .98, aPos.y) * .055 : vMat == ${MAT.skirt} ? .035 : 0.;
   gl_Position.z -= over * uNearer * gl_Position.w;
@@ -83,12 +85,14 @@ in float vOpen;
 flat in int vMat;
 uniform vec3 uSkin, uHair, uShirt, uTrim, uShorts, uShoe, uBand, uFrame, uAccent, uStrings, uGripA, uGripB;
 uniform vec3 uToLight, uEye;
-uniform float uBrows, uStubble, uPixel, uCurl, uSkirt;
+uniform float uBrows, uStubble, uPixel, uCurl, uSkirt, uMouth, uBlink;
+uniform int uCrowd;
 uniform sampler2D uDepth;
 out vec4 frag;
 ${NOISE}
 vec3 lin(vec3 c) { return pow(c, vec3(2.2)); }
 float shadow() {
+  if (uCrowd > 0) return .75;
   float a = grain(gl_FragCoord.xy) * 6.283, s = 0.;
   for (int i = 0; i < 12; i++) s += step(vLight.z - .003, texture(uDepth, vLight.xy + spiral(i, 12, a) * .0065).r);
   return s / 12.;
@@ -133,6 +137,11 @@ void main() {
       col = mix(col, col * vec3(.92, .55, .53), lip * .8);
       col *= 1. - .6 * lip * smoothstep(.0022, .0004, abs(l.y + .0585 + l.x * l.x * 7.));
       rough = mix(rough, .38, lip);
+      // Open: dark inside, with teeth along the top.
+      vec2 mo = vec2(l.x / (.0145 + .003 * uMouth), (l.y + .0605 + .004 * uMouth) / (.0005 + .0135 * uMouth));
+      float gape = smoothstep(1.1, .85, length(mo)) * step(l.z, -.07) * step(.06, uMouth);
+      col = mix(col, mix(vec3(.05, .008, .008), vec3(.72, .69, .62), smoothstep(.35, .5, mo.y)), gape);
+      skin *= 1. - gape;
       // Brows.
       float by = l.y - (.0305 + .004 * smoothstep(.012, .034, ax) - .009 * smoothstep(.034, .054, ax));
       float brow = band(ax, .0125, .05, .003) * smoothstep(.0052, .0018, abs(by) + .0022 * smoothstep(.03, .052, ax)) * step(l.z, -.045);
@@ -142,7 +151,8 @@ void main() {
       col = mix(col, col * vec3(.74, .76, .8), jaw * uStubble);
     }
   } else if (vMat == ${MAT.shirt}) {
-    col = lin(uShirt); cloth = 1.;
+    // Dyed cloth is never as bright as a screen colour.
+    col = lin(uShirt) * .8 + .012; cloth = 1.;
     vec3 dark = col * .42;
     // Side panels, a collar and cuffs in a darker shade, and a stripe across the shoulders.
     float ang = abs(atan(r.x, -r.z + .004) / 3.14159);
@@ -224,12 +234,22 @@ void main() {
     col *= mix(.4, 1., smoothstep(.5, .1, e.y)); rough = .1; spec = .05;
     // Lids: skin over the ball, but for an almond opening, with lashes along the top.
     float gap = (e.y > 0. ? .4 : .34) - .62 * e.x * e.x - (e.y > 0. ? .05 * e.x : 0.);
-    float shut = abs(e.y) - gap;
+    float shut = abs(e.y + .1 * uBlink) - gap * (1. - uBlink);
     if (e.z > -.12) shut = 1.;
     float lid = smoothstep(-.03, .03, shut);
     col = mix(col, lin(uSkin) * vec3(.95, .82, .78), lid);
     col = mix(col, vec3(.02, .013, .01), smoothstep(.13, .03, abs(shut - (e.y > 0. ? .02 : .0))) * (e.y > 0. ? .95 : .35));
     rough = mix(rough, .5, lid); skin = lid; spec = .04;
+  }
+  if (uCrowd > 0) {
+    // Street clothes: trousers, dark shoes, some in long sleeves; none of the kit's stripes.
+    if (vMat == ${MAT.leg} || vMat == ${MAT.shorts}) { col = lin(uShorts); cloth = 1.; skin = 0.; rough = .9; }
+    else if (vMat == ${MAT.shoe}) { col = mix(vec3(.03, .024, .02), vec3(.16), smoothstep(-.036, -.04, l.y)); rough = .6; }
+    else if (vMat == ${MAT.shirt}) { col = lin(uShirt) * .8; }
+    else if ((vMat == ${MAT.skin} || vMat == ${MAT.racquetArm}) && length(l) > .05) {
+      if (uCrowd == 2 && l.y > -.55 && l.y < -.05) { col = lin(uShirt) * .8; cloth = 1.; skin = 0.; rough = .9; }
+      else if (vMat == ${MAT.racquetArm}) { col = lin(uSkin); skin = 1.; cloth = 0.; rough = .5; }
+    }
   }
   // Weave and creases, faded out with distance so they never shimmer.
   if (cloth > .5) {
@@ -269,7 +289,8 @@ void main() {
   vec3 shine = vec3(1.5) * D * F * .25 * max(nl, 0.) * sh / mix(nv, 1., .5) + amb * fres * open;
   if (vMat == ${MAT.hair} || vMat == ${MAT.tail}) shine *= .55;
   if (cloth > .5) shine += col * pow(1. - nv, 3.) * .35 * open;
-  vec3 c = col * light * .92 + shine;
+  vec3 c = col * light * .8 + shine;
+  if (uCrowd > 0) c *= vec3(.66, .61, .58);
   // Film-like shoulder, so white kit keeps its folds.
   c = c * (1. + c * .12) / (1. + c * .42);
   frag = vec4(pow(c * 1.17, vec3(1. / 2.2)) * alpha, alpha);
@@ -316,4 +337,97 @@ void main() {
   // The panel is wide: a broad, faint pool of shade under the whole body.
   dark = 1. - (1. - dark) * (1. - .16 * smoothstep(.45, .0, length(vAt)));
   frag = vec4(vec3(.1, .055, .02) * dark, dark);
+}`;
+
+export const COURT_VS = `#version 300 es
+precision highp float;
+layout(location=0) in vec2 aAt;
+uniform mat4 uView;
+uniform vec3 uFrom, uAlongX, uAlongY;
+out vec3 vWorld;
+void main() {
+  vWorld = uFrom + uAlongX * (aAt.x * .5 + .5) + uAlongY * (aAt.y * .5 + .5);
+  gl_Position = uView * vec4(vWorld, 1.);
+}`;
+
+/** The floor and front wall under six ceiling panels. The floor is varnished, so the wall and lamps show in it. */
+export const COURT_FS = `#version 300 es
+precision highp float;
+in vec3 vWorld;
+uniform vec3 uCam, uSize;
+uniform int uWall;
+out vec4 frag;
+${NOISE}
+const float LAMP_Y = 5.9;
+vec3 lin(vec3 c) { return pow(c, vec3(2.2)); }
+vec3 lampAt(int i) { return vec3(i % 2 == 0 ? 1.65 : 4.75, LAMP_Y, 1.4 + float(i / 2) * 3.1); }
+/** Light from the panels on a surface facing n. */
+float panels(vec3 p, vec3 n) {
+  float s = 0.;
+  for (int i = 0; i < 6; i++) {
+    vec3 d = lampAt(i) - p;
+    float r2 = dot(d, d);
+    d /= sqrt(r2);
+    s += max(dot(n, d), 0.) * max(d.y, 0.) / (r2 + 1.);
+  }
+  return s;
+}
+/** Darker where surfaces meet. */
+float corner(float d, float r) { return 1. - .42 * exp(-d / r); }
+void main() {
+  vec3 p = vWorld, V = normalize(uCam - p), col;
+  if (uWall == 1) {
+    float l = panels(p + vec3(0., 0., .05), vec3(0., 0., 1.)) * 9.5;
+    col = lin(vec3(.955, .945, .92)) * (.5 + .5 * clamp(l, 0., 1.25));
+    col *= corner(p.x, .3) * corner(uSize.x - p.x, .3) * corner(p.y, .22);
+    // Plaster is never quite flat, and the floor warms the bottom of it.
+    col *= .985 + .03 * noise(vec3(p.xy * 2.2, 1.)) ;
+    col += vec3(.05, .028, .01) * exp(-p.y / .7);
+    // Years of ball marks, thickest at drive height.
+    float scuff = smoothstep(.63, .85, noise(vec3(p.xy * vec2(8., 9.), 4.))) * exp(-pow((p.y - 1.25) / .75, 2.)) * .05;
+    col *= 1. - scuff;
+  } else {
+    // Beech strips, 68 mm wide, end to end down the court in random lengths.
+    float strip = floor(p.x / .068);
+    float jog = hash(vec3(strip, 3., 7.)) * 5.;
+    float len = .75 + .5 * hash(vec3(strip, 9., 1.));
+    float board = floor((p.z + jog) / len);
+    float tone = hash(vec3(strip, board, 2.));
+    vec3 a = vec3(.79, .60, .40), b = vec3(.88, .71, .505);
+    col = lin(mix(a, b, tone * .42 + .28));
+    float g = noise(vec3(p.x * 160. + tone * 40., p.z * 3.5, tone * 9.)) * .6 + noise(vec3(p.x * 420., p.z * 9., 3.)) * .4;
+    col *= .9 + .2 * g;
+    vec2 px = fwidth(p.xz);
+    float gapX = abs(fract(p.x / .068 + .5) - .5) * .068;
+    float gapZ = abs(fract((p.z + jog) / len + .5) - .5) * len;
+    float seam = (1. - smoothstep(.0006, .0012 + px.x, gapX)) * clamp(.0018 / px.x, 0., 1.) * .5 + (1. - smoothstep(.0006, .0012 + px.y, gapZ)) * clamp(.0018 / px.y, 0., 1.) * .4;
+    col *= 1. - .55 * seam;
+    // Worn dull and a shade darker where everyone stands.
+    float worn = exp(-dot((p.xz - vec2(uSize.x * .5, 5.75)) * vec2(.75, .55), (p.xz - vec2(uSize.x * .5, 5.75)) * vec2(.75, .55)));
+    col *= 1. - .07 * worn;
+    float l = panels(p, vec3(0., 1., 0.)) * 5.2;
+    col *= .5 + .62 * clamp(l, 0., 1.3);
+    col *= corner(p.x, .28) * corner(uSize.x - p.x, .28) * corner(p.z, .3);
+    // What the varnish shows: the white wall, its tin, and the lamps.
+    vec3 R = reflect(-V, normalize(vec3((noise(p * 5.) - .5) * .012, 1., (noise(p * 5. + 9.) - .5) * .02)));
+    float F = .035 + .965 * pow(1. - max(V.y, 0.), 5.);
+    float gloss = mix(1., .55, worn);
+    vec3 seen = vec3(.1, .11, .13);
+    float t = p.z / max(-R.z, 1e-3), y = R.y * t, x = p.x + R.x * t, soft = .1 + .05 * t;
+    if (R.z < 0.) {
+      vec3 wall = mix(vec3(.13, .05, .12), vec3(.85, .84, .8), smoothstep(.48 - soft, .48 + soft, y));
+      wall = mix(wall, vec3(.55, .05, .08), .5 * exp(-pow((y - 1.78) / (.05 + soft), 2.)) * .08 / (soft + .05));
+      seen = mix(seen, wall, smoothstep(5.64 + soft * 2., 5.64 - soft * 2., y));
+    }
+    float up = (LAMP_Y - p.y) / max(R.y, 1e-3);
+    vec3 c = p + R * up;
+    float lamps = 0., sf = .05 + .045 * up;
+    if (c.z > -.4) for (int i = 0; i < 6; i++) {
+      vec2 q = abs(c.xz - lampAt(i).xz) - vec2(.62, .2);
+      lamps += smoothstep(sf, -sf, max(q.x, q.y));
+    }
+    col += (seen * .85 + lamps * vec3(7., 6.8, 6.3)) * F * gloss;
+  }
+  col = col * (1. + col * .12) / (1. + col * .42);
+  frag = vec4(pow(col * 1.2, vec3(1. / 2.2)), 1.);
 }`;

@@ -264,6 +264,10 @@ export interface RigInput {
   dive?: number | null;
   /** Left-handed: everything mirrored, racket in the left hand. */
   lefty?: boolean;
+  /** What they're watching (world): the head follows it. */
+  lookAt?: V3 | null;
+  /** Who this is and when (s), so a realistic body can breathe, trail its shirt and so on. */
+  life?: { key: object; time: number; seed: number };
   /** Draw this pose as is (pose review tools), instead of working it out from the rest. */
   pose?: Pose;
   /** Preparing: seconds until the racket should meet the ball (predicted), so the swing starts on time. */
@@ -687,6 +691,8 @@ export interface RigColors {
   shoes?: string;
   look?: Look;
   racquet?: Racquet;
+  /** Realistic bodies: draw the shadow with it (off where it's drawn separately, under everyone). */
+  shadow?: boolean;
 }
 
 /** Limb thickness (radius, m) from the near joint to the far one. */
@@ -714,7 +720,13 @@ export function skeletonFor(inp: RigInput): Skeleton {
   return mirrorSkeleton(buildSkeleton(evalPose(mirrorInput(withLocals(inp)))));
 }
 
+/** Draws people some other way (`figure/`), if it can: false means it's not ready, and the flat figure's needed. */
+type Painter = (ctx: CanvasRenderingContext2D, cam: Camera, inp: RigInput, colors: RigColors) => boolean;
+let painter: Painter | null = null;
+export const setPainter = (p: Painter | null): void => void (painter = p);
+
 export function drawRig(ctx: CanvasRenderingContext2D, cam: Camera, inp: RigInput, colors: RigColors): void {
+  if (painter?.(ctx, cam, inp, colors)) return;
   const sk = skeletonFor(inp);
   const cosF = Math.cos(inp.facing);
   const sinF = Math.sin(inp.facing);

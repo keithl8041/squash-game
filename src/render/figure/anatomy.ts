@@ -1,6 +1,6 @@
 import type { HairStyle } from '../looks';
 import { halfWidthAt, HALF } from '../racquet';
-import { along, cone, ellipsoid, frame, loft, mesh, noise, smax, smin, smoothstep, union, type Field, type Mesh, type V3 } from './field';
+import { along, cone, ellipsoid, frame, loft, mesh as meshAt, noise, smax, smin, smoothstep, union, type Field, type Mesh, type V3 } from './field';
 
 /**
  * The player's body, kit and racquet, modelled in code as smooth solids and
@@ -72,6 +72,10 @@ export const REST: Bone[] = (() => {
   r[BONE.held] = [...UP, [0, 0, 0]];
   return r;
 })();
+
+/** Triangle size: 1 for players, more for the crowd in the distance. */
+let coarse = 1;
+const mesh = (f: Field, lo: V3, hi: V3, h: number) => meshAt(f, lo, hi, h * coarse);
 
 type Weights = [bone: number, weight: number][];
 type Rigging = (p: V3, l: V3) => Weights;
@@ -350,7 +354,8 @@ const stringBed: Mesh = (() => {
 })();
 
 /** Every piece. Slow (a few hundred ms in all), so it's asked for one at a time. */
-export function buildPiece(piece: Piece): Part[] {
+export function buildPiece(piece: Piece, size = 1): Part[] {
+  coarse = size;
   const hair = (f: Field, h = 0.0082, lo: V3 = [-0.12, -0.12, -0.13], hi: V3 = [0.12, 0.16, 0.17]): Part => ({ mesh: headMesh(f, lo, hi, h), mat: MAT.hair, rig: toHead, local: headLocal, field: inHead(f) });
   switch (piece) {
     case 'base': {

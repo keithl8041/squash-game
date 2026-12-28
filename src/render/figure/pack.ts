@@ -1,4 +1,4 @@
-import { BONES, REST, buildPiece, mirrored, type Bone, type Part, type Piece } from './anatomy';
+import { BONES, PIECES, REST, buildPiece, mirrored, type Bone, type Part, type Piece } from './anatomy';
 import { smoothstep, type V3 } from './field';
 
 /** Bytes a vertex: position 3f, local 4h, normal 4b, bones 4B, weights 4B, material/shade/loose 4B. */
@@ -7,6 +7,8 @@ export const STRIDE = 36;
 /** A piece ready for the graphics card. */
 export interface Packed {
   piece: Piece;
+  /** The rough version, for the crowd. */
+  far: boolean;
   vertices: ArrayBuffer;
   index: Uint16Array<ArrayBuffer> | Uint32Array<ArrayBuffer>;
 }
@@ -25,8 +27,14 @@ function openness(p: Part, v: V3, n: V3): number {
   return smoothstep(0, 1, 0.12 + 0.88 * (sum / of));
 }
 
-export function pack(piece: Piece): Packed {
-  const parts = buildPiece(piece).flatMap((p) => (p.mirror ? [p, mirrored(p)] : [p]));
+/** How much rougher the crowd's bodies are. */
+const FAR = 1.65;
+/** What the crowd never has on: they've no racquets, and no Father Christmas among them. */
+const PLAYERS_ONLY: readonly Piece[] = ['skirt', 'headband', 'santa', 'racquet', 'strings', 'bottle', 'towel', 'afro', 'ponytail', 'bun'];
+export const JOBS: readonly [Piece, boolean][] = [...PIECES.map((p) => [p, false] as [Piece, boolean]), ...PIECES.filter((p) => !PLAYERS_ONLY.includes(p)).map((p) => [p, true] as [Piece, boolean])];
+
+export function pack(piece: Piece, far = false): Packed {
+  const parts = buildPiece(piece, far ? FAR : 1).flatMap((p) => (p.mirror ? [p, mirrored(p)] : [p]));
   const count = parts.reduce((n, p) => n + p.mesh.pos.length / 3, 0);
   const vertices = new ArrayBuffer(count * STRIDE);
   const d = new DataView(vertices);
@@ -59,7 +67,7 @@ export function pack(piece: Piece): Packed {
       at++;
     }
   }
-  return { piece, vertices, index: count > 65535 ? new Uint32Array(index) : new Uint16Array(index) };
+  return { piece, far, vertices, index: count > 65535 ? new Uint32Array(index) : new Uint16Array(index) };
 }
 
 /** Rest-pose bones undone: what each skinning matrix starts with. */

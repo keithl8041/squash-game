@@ -36,6 +36,8 @@ export interface Place {
   facing: number;
   hop: number;
   lefty: boolean;
+  /** Overall size: juniors are smaller. */
+  size?: number;
 }
 
 /** What's in the free hand, held which way up. */
@@ -51,6 +53,7 @@ export function boneMatrices(sk0: Skeleton, at: Place, build: Build, held: Held 
   // Left-handers are worked out right-handed, and the whole figure mirrored.
   const sk = at.lefty ? mirrorSkeleton(sk0) : sk0;
   const flip = at.lefty ? -1 : 1;
+  const big = at.size ?? 1;
   const [c, s] = [Math.cos(at.facing), Math.sin(at.facing)];
   const set = (b: number, m: Axes, o: V3, sx = 1, sz = sx) => {
     const r = REST[b];
@@ -63,10 +66,11 @@ export function boneMatrices(sk0: Skeleton, at: Place, build: Build, held: Held 
     });
     const p = b * 12;
     for (let j = 0; j < 4; j++) {
-      const lx = l[0][j] * flip;
-      out[p + j] = c * lx - s * l[2][j] + (j === 3 ? at.x : 0);
-      out[p + 4 + j] = l[1][j] + (j === 3 ? at.hop : 0);
-      out[p + 8 + j] = s * lx + c * l[2][j] + (j === 3 ? at.z : 0);
+      const lx = l[0][j] * flip * big;
+      const lz = l[2][j] * big;
+      out[p + j] = c * lx - s * lz + (j === 3 ? at.x : 0);
+      out[p + 4 + j] = l[1][j] * big + (j === 3 ? at.hop : 0);
+      out[p + 8 + j] = s * lx + c * lz + (j === 3 ? at.z : 0);
     }
   };
 
