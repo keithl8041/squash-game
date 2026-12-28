@@ -2,7 +2,7 @@ import { SoundEngine } from './audio/engine';
 import { Input } from './engine/input';
 import { startLoop } from './engine/loop';
 import { VIEW_H, VIEW_W } from './engine/view';
-import { setRealistic } from './render/figure';
+import { keepPace, setRealistic } from './render/figure';
 import type { App, Scene } from './scenes/scene';
 import { drawTouchControls, drawTurnPhone } from './render/touchOverlay';
 import { followLastUsed } from './game/controls';
@@ -80,6 +80,7 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
 }
 
+let lastFrame = performance.now();
 startLoop(
   (dt) => {
     input.pollPads();
@@ -92,6 +93,9 @@ startLoop(
     input.endStep();
   },
   (alpha) => {
+    const now = performance.now();
+    keepPace((now - lastFrame) / 1000);
+    lastFrame = now;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#0b0f1a';
     ctx.fillRect(0, 0, canvas.width, canvas.height);

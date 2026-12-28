@@ -86,7 +86,7 @@ flat in int vMat;
 uniform vec3 uSkin, uHair, uShirt, uTrim, uShorts, uShoe, uBand, uFrame, uAccent, uStrings, uGripA, uGripB;
 uniform vec3 uToLight, uEye;
 uniform float uBrows, uStubble, uPixel, uCurl, uSkirt, uMouth, uBlink;
-uniform int uCrowd;
+uniform int uCrowd, uUpper;
 uniform sampler2D uDepth;
 out vec4 frag;
 ${NOISE}
@@ -172,7 +172,7 @@ void main() {
     // Short ones, under a skirt.
     if (uSkirt > .5 && dot(vec3(abs(r.x), r.yz) - vec3(.1, .95, 0.), vec3(.1593, -.9872, 0.)) > .215) discard;
     col = lin(uShorts); cloth = 1.;
-    float s = band(abs(atan(r.x, -r.z) / 3.14159 ), .47, .53, .008) * step(r.y, .98);
+    float s = band(abs(atan(r.x, -r.z) / 3.14159 ), .47, .53, .008) * step(r.y, .98) * step(.12, abs(r.x));
     col = mix(col, lin(uTrim), s * .8);
     col *= 1. - .35 * band(r.y, 1.0, 1.004, w) * fine;
   } else if (vMat == ${MAT.skirt}) {
@@ -242,6 +242,7 @@ void main() {
     rough = mix(rough, .5, lid); skin = lid; spec = .04;
   }
   if (uCrowd > 0) {
+    if (uUpper == 1 && (vMat == ${MAT.leg} || vMat == ${MAT.shorts} || vMat == ${MAT.shoe})) discard;
     // Street clothes: trousers, dark shoes, some in long sleeves; none of the kit's stripes.
     if (vMat == ${MAT.leg} || vMat == ${MAT.shorts}) { col = lin(uShorts); cloth = 1.; skin = 0.; rough = .9; }
     else if (vMat == ${MAT.shoe}) { col = mix(vec3(.03, .024, .02), vec3(.16), smoothstep(-.036, -.04, l.y)); rough = .6; }

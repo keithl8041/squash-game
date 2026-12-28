@@ -1,7 +1,7 @@
 import type { Camera } from '../../engine/camera';
 import type { Look } from '../looks';
 import type { Racquet } from '../racquet';
-import { BONES, PIECES, type Piece } from './anatomy';
+import { BONES, type Piece } from './anatomy';
 import type { V3 } from './field';
 import { JOBS, STRIDE, type Packed } from './pack';
 import { BODY_FS, BODY_VS, COURT_FS, COURT_VS, DEPTH_FS, DEPTH_VS, FLOOR_FS, FLOOR_VS } from './shaders';
@@ -25,7 +25,7 @@ export interface Figure {
   mouth: number;
   blink: number;
   /** In the crowd: a rough body in street clothes (`shorts` is the trousers), no racquet, no shadows, and dimmer light. */
-  crowd?: { sleeves: boolean };
+  crowd?: { sleeves: boolean; upper: boolean };
 }
 
 /** A piece of the hidden canvas (device px), and the box of the picture it goes in. */
@@ -76,6 +76,8 @@ export class FigureRenderer {
   private nearer = 0;
   /** Counts each time the canvas is drawn afresh. */
   private drawn = 0;
+  /** Full sharpness, and reflections. */
+  fine = true;
   lost = false;
 
   constructor() {
@@ -146,10 +148,7 @@ export class FigureRenderer {
   }
 
   get ready(): boolean {
-    return !this.lost && this.pieces.size >= PIECES.length;
-  }
-  get complete(): boolean {
-    return this.pieces.size === JOBS.length;
+    return !this.lost && this.pieces.size === JOBS.length;
   }
 
   private wearing(f: Figure): Piece[] {
@@ -197,7 +196,7 @@ export class FigureRenderer {
     gl.uniformMatrix4fv(this.depth.u.uView, false, this.light);
     gl.uniform4fv(this.depth.u.uBones, f.bones);
     gl.uniform3fv(this.depth.u.uSway, f.sway);
-    this.drawPieces(this.wearing(f));
+    this.drawPieces(this.wearing(f), true);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
 
@@ -289,9 +288,9 @@ export class FigureRenderer {
       const c: [number, number] = [f.x - TO_LIGHT[0] * 0.7, f.z - TO_LIGHT[2] * 0.7];
       return {
         of: 0,
-        body: this.frame(ctx, cam, f.reach, MARGIN),
+        body: this.frame(ctx, cam, f.reach, MARGIN, this.fine ? 1 : 0.7),
         shadow: ground ? this.frame(ctx, cam, [[c[0] - R, 0, c[1] - R], [c[0] + R, 0, c[1] - R], [c[0] - R, 0, c[1] + R], [c[0] + R, 0, c[1] + R]], 0, 0.5) : null,
-        reflection: ground ? this.frame(ctx, cam, f.reach.map(([x, y, z]) => [x, -y, z]), MARGIN, 0.22) : null,
+        reflection: ground && this.fine ? this.frame(ctx, cam, f.reach.map(([x, y, z]) => [x, -y, z]), MARGIN, 0.22) : null,
       };
     });
     // Shelves: tallest first, a couple of pixels apart.
@@ -372,9 +371,10 @@ export class FigureRenderer {
     for (const [k, v] of [['uSkin', look.skin], ['uHair', bald && !look.beard ? '#4a3a30' : look.hair], ['uShirt', f.shirt], ['uTrim', f.shirt], ['uShorts', f.shorts], ['uShoe', f.shoes], ['uBand', look.headband ?? '#ffffff'], ['uFrame', racquet.frame], ['uAccent', racquet.accent], ['uStrings', racquet.strings], ['uGripA', racquet.grip[0]], ['uGripB', racquet.grip[1]]] as const) gl.uniform3fv(u[k], rgb(v));
     gl.uniform1f(u.uMouth, f.mouth);
     gl.uniform1f(u.uBlink, f.blink);
+    gl.uniform1i(u.uUpper, f.crowd?.upper ? 1 : 0);
     gl.uniform1i(u.uCrowd, f.crowd ? (f.crowd.sleeves ? 2 : 1) : 0);
-    this.drawPieces(this.wearing(f), !!f.crowd);
-    if (f.crowd) return void gl.bindVertexArray(null);
+    this.drawPieces(this.wearing(f), !!f.crowd || mirrored);
+    if (f.crowd || mirrored) return void gl.bindVertexArray(null);
     // Strings last: they're see-through.
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);

@@ -2,7 +2,7 @@
 // /spike/match.html?t=20&n=1&ball=2  (old=1 for the flat figures, bench=1 for frame times, crop=x,y,w,h, step=s between frames)
 import { DemoMatch } from '../src/scenes/demo';
 import { Camera } from '../src/engine/camera';
-import { figuresReady, setRealistic } from '../src/render/figure';
+import { figuresReady, setLevel, setRealistic } from '../src/render/figure';
 import type { MatchSim } from '../src/game/sim';
 
 const q = new URLSearchParams(location.search);
@@ -16,6 +16,7 @@ async function main(): Promise<void> {
   Math.random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   setRealistic(!q.get('old'));
   while (!q.get('old') && !figuresReady()) await new Promise((r) => setTimeout(r, 20));
+  setLevel(num('level', 0));
   const cam = new Camera();
   cam.fit(1280, 720, { top: 78, bottom: 14, side: 40 });
   const demo = new (DemoMatch as unknown as new (...a: unknown[]) => { update(dt: number): void; render(c: CanvasRenderingContext2D, a: number): void; sim: MatchSim })(cam, num('seed', 7));
@@ -42,8 +43,9 @@ async function main(): Promise<void> {
     ctx.setTransform(k, 0, 0, k, 0, 0);
     const busy: number[] = [];
     const frame: number[] = [];
+    const full: number[] = [];
     let was = performance.now();
-    for (let i = 0; i < 400; i++) {
+    for (let i = 0; i < num('frames', 400); i++) {
       await new Promise(requestAnimationFrame);
       const a = performance.now();
       frame.push(a - was);
@@ -53,11 +55,13 @@ async function main(): Promise<void> {
       const b = performance.now();
       demo.render(ctx, 1);
       busy.push(performance.now() - b);
+      // Nothing's finished until something is read back.
+      if (q.get('sync')) { ctx.getImageData(0, 0, 1, 1); full.push(performance.now() - b); }
     }
-    const stat = (v: number[]) => { const o = v.slice(60).sort((x, y) => x - y); return [0.5, 0.95, 0.99].map((f) => +o[Math.floor(o.length * f)].toFixed(2)); };
+    const stat = (v: number[]) => { const o = v.slice(v.length >> 3).sort((x, y) => x - y); return [0.5, 0.95, 0.99].map((f) => +o[Math.floor(o.length * f)].toFixed(2)); };
     const g = document.createElement('canvas').getContext('webgl2')!;
     const e = g.getExtension('WEBGL_debug_renderer_info');
-    w.info = { busy: stat(busy), frame: stat(frame), gpu: e && g.getParameter(e.UNMASKED_RENDERER_WEBGL) };
+    w.info = { full: full.length ? stat(full) : null, busy: stat(busy), frame: stat(frame), gpu: e && g.getParameter(e.UNMASKED_RENDERER_WEBGL) };
     w.done = true;
     return;
   }

@@ -27,11 +27,10 @@ function openness(p: Part, v: V3, n: V3): number {
   return smoothstep(0, 1, 0.12 + 0.88 * (sum / of));
 }
 
-/** How much rougher the crowd's bodies are. */
-const FAR = 1.65;
-/** What the crowd never has on: they've no racquets, and no Father Christmas among them. */
-const PLAYERS_ONLY: readonly Piece[] = ['skirt', 'headband', 'santa', 'racquet', 'strings', 'bottle', 'towel', 'afro', 'ponytail', 'bun'];
-export const JOBS: readonly [Piece, boolean][] = [...PIECES.map((p) => [p, false] as [Piece, boolean]), ...PIECES.filter((p) => !PLAYERS_ONLY.includes(p)).map((p) => [p, true] as [Piece, boolean])];
+/** How much rougher that is. */
+const FAR = 2;
+/** Every piece, and a rough version of it for the crowd, for shadows and for reflections. */
+export const JOBS: readonly [Piece, boolean][] = [false, true].flatMap((far) => PIECES.map((p): [Piece, boolean] => [p, far]));
 
 export function pack(piece: Piece, far = false): Packed {
   const parts = buildPiece(piece, far ? FAR : 1).flatMap((p) => (p.mirror ? [p, mirrored(p)] : [p]));
