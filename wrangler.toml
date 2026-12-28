@@ -3,6 +3,13 @@
 name = "back-to-the-t"
 main = "worker/index.ts"
 compatibility_date = "2026-12-01"
+# The old workers.dev link carries on working beside the domain.
+workers_dev = true
+
+# Cloudflare makes the DNS record and certificate itself.
+[[routes]]
+pattern = "squash.psyclone.co.za"
+custom_domain = true
 
 [assets]
 directory = "./dist"

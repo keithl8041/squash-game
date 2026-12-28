@@ -20,7 +20,7 @@ npx wrangler login       # once: opens Cloudflare in the browser
 npm run deploy           # builds, then deploys the "back-to-the-t" Worker
 ```
 
-The first deploy creates the Worker and prints its link, `https://back-to-the-t.<your-subdomain>.workers.dev`. No domain needed: Cloudflare gives every account a free `workers.dev` subdomain, and a custom domain can be added later in the dashboard. Durable Objects (SQLite-backed) work on the free plan. Or deploy on every push to `main` with the GitHub Action in `.github/workflows/deploy.yml`: add repository secrets `CLOUDFLARE_API_TOKEN` (a token with *Workers Scripts: Edit*) and `CLOUDFLARE_ACCOUNT_ID`.
+The first deploy creates the Worker and prints its link, `https://back-to-the-t.<your-subdomain>.workers.dev`. No domain needed: Cloudflare gives every account a free `workers.dev` subdomain, and a custom domain goes under `routes` in `wrangler.toml` (this one's at https://squash.psyclone.co.za; change or remove that to deploy your own). Durable Objects (SQLite-backed) work on the free plan. Or deploy on every push to `main` with the GitHub Action in `.github/workflows/deploy.yml`: add repository secrets `CLOUDFLARE_API_TOKEN` (a token with *Workers Scripts: Edit*, and *Workers Routes: Edit* on the domain's zone) and `CLOUDFLARE_ACCOUNT_ID`.
 
 **Trying online play locally:** `npm run dev:worker` builds the game and runs the Worker, rooms and lobby with Cloudflare's own runtime at http://localhost:8787. Open it in two browser windows. Or keep `npm run dev:worker` running and use `npm run dev` as usual: the Vite dev server forwards `/api` to it.
 

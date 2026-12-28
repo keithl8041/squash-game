@@ -538,7 +538,7 @@ Full plan: [ANIMATION_PLAN.md](ANIMATION_PLAN.md). Realistic shapes, slightly ex
 ## Epic: Release
 
 ### REL-001 — Cloudflare deploy `done`
-Live at https://back-to-the-t.keith-lawrence.workers.dev (first deploy 2026-12-21). The live tests pass against it: private room, quick match with counts, about 17 ms ping from home.
+Live at https://squash.psyclone.co.za (`routes` in `wrangler.toml`) and still at https://back-to-the-t.keith-lawrence.workers.dev (first deploy 2026-12-21). The live tests pass against it: private room, quick match with counts, about 17 ms ping from home.
 
 Now a Worker with static assets and the rooms' Durable Object (was Pages): `wrangler.toml`, and `npm run deploy` (`wrangler deploy`). A GitHub Action runs tests, builds and deploys on pushes to `main`. `public/` adds an SVG favicon, a web manifest (installable, landscape, fullscreen), an offline service worker (network-first page, cache-first hashed assets) and `_headers` (immutable assets, `sw.js` uncached). The tin carries Burbage Squash Club branding in every build.
 **Needs from Keith:** `npx wrangler login`, then the first `npm run deploy`. For the Action, the two repository secrets.
