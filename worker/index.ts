@@ -98,6 +98,9 @@ export class GameRoom {
       server.close(1000, 'refused');
       return new Response(null, { status: 101, webSocket: client });
     }
+    // For an idea of how many play online. (Not the code: anyone with that could walk in.)
+    const kind = court ? 'king' : room instanceof KingRoom ? 'king with friends' : 'match';
+    console.log({ event: 'join', kind, court: this.court, country: (request as { cf?: { country?: string } }).cf?.country });
     server.addEventListener('message', (e) => room.message(conn, typeof e.data === 'string' ? e.data : ''));
     const gone = () => {
       room.leave(conn);
