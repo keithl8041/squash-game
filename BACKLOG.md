@@ -324,6 +324,21 @@ Asked for by Keith: less pub-table drinking, more pool. Feasible: the bar's peop
 
 **To check first:** a 7-foot table would be about 170 to 210 pixels long on screen, with balls 4 or 5 pixels across: small, but readable. It takes more floor than a drinking table, so it may need the space of both. Try a still picture before building the movement. Bending over a cue needs a new pose, and the dog's bed and the paths to the bar have to stay clear.
 
+### BOX-001 — Box league `built, needs a playtest`
+**Requirements**
+- Twelve people in three boxes of four: you, the ladder's eight and three new members (Junior, Veteran, Left-Hander) with their own looks, habits and style. You start in the bottom box.
+- Each round you play the other three once, in the order you like. When you play one, the other two play each other, so everyone's always played the same number.
+- 3 points for a win. 1 for losing if you took a game or got 7 or more in the last. Level on points: average points difference, then whoever started the round higher.
+- After your third match the box winner goes up and the bottom player goes down, in every box, and the next round starts.
+- The box sets the ball: blue, red, double yellow. Everyone in it plays at that ball's level, with their own style on top.
+- The members' own results are made up from how good they are: the better one usually wins.
+- The table, who's left and how last round went are on the setup screen; the results screen says how the match leaves you and who's next.
+- Counts for the honours board. Warm-up, lights and the marker work as in any match. Quitting a match loses nothing: it's still to play. Saved in the browser.
+
+**Built:** `src/game/boxLeague.ts`, `boxCard` on the setup screen. Tests: `tests/boxLeague.test.ts`.
+**To judge:** is red to double yellow too big a step up to the top box?
+**Later:** real people in a shared league needs accounts.
+
 ### TRN-001 — Coaching drills `done`
 A fourth setup mode with three drills (`src/game/drills.ts`): Length & Recover, Drop & Recover and Ghosting. Drills run on a `MatchSim` in practice mode, where player 2 is an unseen feeder and `feed()` plays any shot spec. The ball drills score the shot (bounce zone) and the recovery (on the T within 2 s); ghosting is timed. Floor guides show the target zone or spot. Bests are saved in `localStorage`.
 
@@ -523,5 +538,4 @@ Chose server-authoritative with client prediction and rewind (see MP-002) over l
 
 - **MOB-001** Touch controls for mobile `done` (see above)
 - **SET-001** Key rebinding UI `later`
-- Box leagues `later`
 - Choosing your own look `later`

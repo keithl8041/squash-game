@@ -4,13 +4,15 @@ import type { InputDevice } from '../game/controls';
 import type { Options } from '../game/options';
 
 /** 'tutorial' isn't on the setup screen: the title starts it. */
-export type GameMode = '1p' | 'ladder' | '2p' | 'online' | 'drills' | 'tutorial';
+export type GameMode = '1p' | 'ladder' | 'box' | '2p' | 'online' | 'drills' | 'tutorial';
 
 export interface Settings {
   mode: GameMode;
   ballIndex: number;
   /** Club ladder opponent (index into LADDER). */
   rung: number;
+  /** Box league opponent (a member's short name); whoever's next if there's none, or you've played them. */
+  box?: string;
   /** Coaching drill (index into DRILLS). */
   drill: number;
   /** One-off match: the club member who took you up on a challenge (a place on the ladder), if any. */

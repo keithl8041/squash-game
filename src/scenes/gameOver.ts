@@ -3,6 +3,7 @@ import { roundRect, text } from '../engine/draw';
 import { VIEW_H, VIEW_W } from '../engine/view';
 import type { BallType } from '../game/ballTypes';
 import { HONOURS, type HonourId } from '../game/honours';
+import { loadLeague, memberCalled, opponentIn } from '../game/boxLeague';
 import { LADDER } from '../game/ladder';
 import type { Match } from '../game/match';
 import type { Player } from '../game/player';
@@ -20,7 +21,7 @@ const REMATCH = 'rematch';
 
 export class GameOverScene implements Scene {
   private time = 0;
-  /** Club ladder result line, if this was a ladder match. */
+  /** Club ladder or box league result line, if this was one of those. */
   private ladderNote: { text: string; color: string } | null = null;
   private enterLabel = REMATCH;
 
@@ -34,9 +35,16 @@ export class GameOverScene implements Scene {
     ladderUnlocked = false,
     /** What you've put on the honours board. */
     private honours: readonly HonourId[] = [],
+    /** How a box league match leaves you. */
+    boxNews: string | null = null,
   ) {
     const s = app.settings;
     if (s.mode === 'online') this.enterLabel = "back to the King's court";
+    if (s.mode === 'box') {
+      if (boxNews) this.ladderNote = { text: boxNews, color: match.winner === 0 ? '#5be49b' : '#b8c0d6' };
+      s.box = opponentIn(loadLeague());
+      this.enterLabel = `play ${memberCalled(s.box)!.name}`;
+    }
     if (s.mode !== 'ladder') return;
     const rung = LADDER[s.rung];
     if (match.winner !== 0) {

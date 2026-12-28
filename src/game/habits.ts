@@ -28,6 +28,9 @@ const CAST: Readonly<Record<string, Habits>> = {
   'SHOT-MAKER': { bounces: 1, serving: ['check', 'loosen'], receiving: ['twirl', 'tug'] },
   GRINDER: { bounces: 3, serving: ['tapShoe', 'check'], receiving: ['brow', 'tug'] },
   CAPTAIN: { bounces: 2, serving: ['glance', 'check'], receiving: ['tug', 'twirl'] },
+  JUNIOR: { bounces: 3, serving: ['tapShoe', 'loosen'], receiving: ['toes', 'twirl'] },
+  VETERAN: { bounces: 1, serving: ['loosen', 'check'], receiving: ['brow', 'tug'] },
+  LEFTY: { bounces: 2, serving: ['check', 'glance'], receiving: ['twirl', 'toes'] },
   CHAMPION: { bounces: 2, serving: ['glance', 'loosen'], receiving: ['toes', 'twirl'] },
 };
 

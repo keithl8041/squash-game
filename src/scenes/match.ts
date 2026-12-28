@@ -11,6 +11,7 @@ import { distToT } from '../game/court';
 import { DRILLS, DrillRunner } from '../game/drills';
 import { kingName } from '../game/king';
 import { TutorialRunner } from '../game/tutorial';
+import { BOX_BALL, boxSkill, loadLeague, memberCalled, opponentIn, yourBox } from '../game/boxLeague';
 import { LADDER, rungSkill } from '../game/ladder';
 import { Match } from '../game/match';
 import { ReplayPlayer, type Clip } from '../game/replay';
@@ -73,11 +74,14 @@ function human(app: App, player: 0 | 1, label: string, twoPlayer: boolean): Huma
 
 function setUp(app: App, rng: SeededRng): Setup {
   const s = app.settings;
-  const rung = s.mode === 'ladder' ? LADDER[s.rung] : null;
+  const league = s.mode === 'box' ? loadLeague() : null;
+  if (league) s.box = opponentIn(league, s.box);
+  const box = league ? yourBox(league) : 0;
+  const rung = league ? memberCalled(s.box!)! : s.mode === 'ladder' ? LADDER[s.rung] : null;
   // Taken up a challenge from the King's court: that member, on the ball you've chosen.
   const member = s.member === undefined ? null : LADDER[s.member];
-  const ballType = BALL_TYPES[rung ? rung.ballIndex : s.ballIndex];
-  const skill = rung ? rungSkill(rung) : ballType.cpu;
+  const ballType = BALL_TYPES[league ? BOX_BALL[box] : rung ? rung.ballIndex : s.ballIndex];
+  const skill = league ? boxSkill(rung!, box) : rung ? rungSkill(rung) : ballType.cpu;
   const solo = s.mode === 'drills' || s.mode === 'tutorial';
   const names: [string, string] = ['PLAYER 1', solo ? 'FEEDER' : s.mode === '2p' ? 'PLAYER 2' : (rung ?? member)?.short ?? 'CPU'];
   newOpponents();
@@ -109,8 +113,8 @@ function setUp(app: App, rng: SeededRng): Setup {
   // `?demo`: the CPU plays player 1 too (for watching on a phone).
   const demo = typeof location !== 'undefined' && new URLSearchParams(location.search).has('demo');
   const p1 = demo ? new CpuControl(sim, 0, BALL_TYPES[3].cpu, rng, undefined, 'P1') : human(app, 0, 'P1', false);
-  // About one CPU in eight plays left-handed.
-  sim.players[1].lefty = rng() < 0.125;
+  // About one CPU in eight plays left-handed, and one member always does.
+  sim.players[1].lefty = rng() < 0.125 || rung?.short === 'LEFTY';
   return { sim, controllers: humansOff([p1, new CpuControl(sim, 1, skill, rng, (rung ?? member)?.style)]), versus: true };
 }
 

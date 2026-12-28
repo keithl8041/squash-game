@@ -47,6 +47,9 @@ const CAST: Readonly<Record<string, Look>> = {
   GRINDER: { skin: '#efc3a2', hair: '#7a3b20', style: 'bald', build: SOLID, beard: true },
   CAPTAIN: { skin: '#c68c5e', hair: '#8f8b88', style: 'short', build: LEAN, beard: true, glasses: true },
   CHAMPION: { skin: '#6f4630', hair: '#140f0e', style: 'bun', build: STRONG, skirt: true },
+  JUNIOR: { skin: '#e8b892', hair: '#5a3420', style: 'curly', build: SLIGHT, headband: '#5be49b' },
+  VETERAN: { skin: '#ecc3a4', hair: '#dedbd6', style: 'bald', build: LEAN, headband: '#ffffff' },
+  LEFTY: { skin: '#9a6544', hair: '#1b1412', style: 'bob', build: STRONG },
   FEEDER: { skin: '#a86b45', hair: '#5d5957', style: 'crop', build: SOLID, glasses: true },
 };
 

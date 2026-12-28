@@ -4,6 +4,7 @@ import { VIEW_H, VIEW_W } from '../engine/view';
 import { BALL_TYPES } from '../game/ballTypes';
 import { DEVICE_LABEL, bindingsOf, diveLabel, keyLabel, keysLabel, nextDevice, padSlots } from '../game/controls';
 import { DRILLS, DRILL_CONFIG, formatScore, loadBests } from '../game/drills';
+import { BOX_BALL, BOX_SIZE, YOU, loadLeague, memberCalled, opponentIn, roundNews, table, toPlay, yourBox } from '../game/boxLeague';
 import { LADDER, isUnlocked, loadProgress, type LadderProgress } from '../game/ladder';
 import { drawBackdrop } from '../render/courtRenderer';
 import { drawBallBadge } from '../render/hud';
@@ -15,10 +16,11 @@ import { TitleScene } from './title';
 
 /** `input1` / `input2`: what player 1 / 2 plays with (shown in their controls card). */
 type Row = 'mode' | 'ball' | 'drill' | 'input1' | 'input2';
-const MODES: readonly GameMode[] = ['1p', 'ladder', '2p', 'online', 'drills'];
+const MODES: readonly GameMode[] = ['1p', 'ladder', 'box', '2p', 'online', 'drills'];
 const MODE_LABEL: Record<GameMode, string> = {
   '1p': '1 PLAYER vs CPU',
   ladder: 'CLUB LADDER',
+  box: 'BOX LEAGUE',
   '2p': '2 PLAYERS (same computer)',
   online: 'PLAY ONLINE',
   drills: 'COACHING DRILLS',
@@ -30,6 +32,7 @@ export class SetupScene implements Scene {
   private row = 0;
   private bests = loadBests();
   private progress: LadderProgress = loadProgress();
+  private league = loadLeague();
 
   constructor(private app: App) {
     const s = app.settings;
@@ -62,6 +65,9 @@ export class SetupScene implements Scene {
         // Only unlocked rungs can be picked.
         const open = Math.min(this.progress.beaten, LADDER.length - 1) + 1;
         s.rung = (s.rung + dir + open) % open;
+      } else if (s.mode === 'box') {
+        const left = toPlay(this.league);
+        s.box = left[(left.indexOf(opponentIn(this.league, s.box)) + dir + left.length) % left.length];
       } else s.ballIndex = (s.ballIndex + dir + BALL_TYPES.length) % BALL_TYPES.length;
     }
     // H: left- or right-handed, for the player whose card is selected.
@@ -124,9 +130,9 @@ export class SetupScene implements Scene {
       this.drillRows(ctx);
       return;
     }
-    if (s.mode === 'ladder') {
-      const rung = LADDER[s.rung];
-      const ball = BALL_TYPES[rung.ballIndex];
+    if (s.mode === 'ladder' || s.mode === 'box') {
+      const rung = s.mode === 'box' ? memberCalled(opponentIn(this.league, s.box))! : LADDER[s.rung];
+      const ball = BALL_TYPES[s.mode === 'box' ? BOX_BALL[yourBox(this.league)] : rung.ballIndex];
       text(ctx, 'OPPONENT', 280, rowY[1], { size: 16, align: 'left', color: '#9aa4bf' });
       drawBallBadge(ctx, ball, 440, rowY[1] - 6, 16);
       text(ctx, `◀  ${rung.name.toUpperCase()}  ▶`, 700, rowY[1] - 10, { size: 24 });
@@ -160,6 +166,8 @@ export class SetupScene implements Scene {
       ].forEach((line, i) => text(ctx, line, 845, 374 + i * 28, { size: 16, color: '#dfe4f2', weight: '500' }));
     } else if (s.mode === 'ladder') {
       this.ladderCard(ctx, 650, 300);
+    } else if (s.mode === 'box') {
+      this.boxCard(ctx, 650, 300);
     } else {
       roundRect(ctx, 650, 300, 390, 250, 12, 'rgba(255,255,255,0.05)');
       text(ctx, 'CPU', 845, 380, { size: 28, color: PLAYER_COLORS[1] });
@@ -252,6 +260,31 @@ export class SetupScene implements Scene {
       const mark = beaten ? '✓ beaten' : open ? 'next up' : 'locked';
       text(ctx, mark, x + 364, ry, { size: 12, align: 'right', color: beaten ? '#5be49b' : open ? '#ffd23a' : 'rgba(255,255,255,0.3)', weight: '600' });
     }
+  }
+
+  /** Your box: the table so far, who goes up and who goes down. */
+  private boxCard(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+    const l = this.league;
+    const box = yourBox(l);
+    const left = toPlay(l);
+    const next = opponentIn(l, this.app.settings.box);
+    roundRect(ctx, x, y, 390, 250, 12, 'rgba(255,255,255,0.05)');
+    text(ctx, `BOX ${box + 1}`, x + 24, y + 28, { size: 20, align: 'left', color: '#ffd23a' });
+    text(ctx, `round ${l.round}`, x + 100, y + 29, { size: 13, align: 'left', color: '#9aa4bf', weight: '600' });
+    ['won', '+/−', 'points'].forEach((h, i) => text(ctx, h, x + 238 + i * 58, y + 29, { size: 12, color: '#9aa4bf', weight: '600' }));
+    table(l.boxes[box], l.results).forEach((r, i) => {
+      const ry = y + 64 + i * 36;
+      const you = r.id === YOU;
+      if (r.id === next) roundRect(ctx, x + 10, ry - 16, 370, 32, 6, 'rgba(91,228,155,0.18)');
+      const color = you ? '#ffd23a' : '#dfe4f2';
+      text(ctx, you ? 'You' : memberCalled(r.id)!.name, x + 24, ry, { size: 16, align: 'left', color, weight: you ? '800' : '600' });
+      text(ctx, `${r.won}/${r.played}`, x + 238, ry, { size: 15, color, weight: '600' });
+      text(ctx, r.difference > 0 ? `+${r.difference}` : String(r.difference).replace('-', '−'), x + 296, ry, { size: 15, color, weight: '600' });
+      text(ctx, String(r.points), x + 354, ry, { size: 17, color, weight: '800' });
+    });
+    const fresh = left.length === BOX_SIZE - 1 && l.last;
+    text(ctx, fresh ? `Last round: ${roundNews(l.last!)}` : `${left.length} to play, once each  ·  3 for a win, 1 for losing with 7 or more`, x + 195, y + 210, { size: 12.5, color: fresh ? '#5be49b' : '#dfe4f2', weight: '600' });
+    text(ctx, box === 0 ? 'Top box. Bottom of it goes down.' : box === 1 ? 'First goes up a box, last goes down.' : 'First goes up a box.', x + 195, y + 232, { size: 13, color: '#9aa4bf', weight: '500' });
   }
 
   /** A player's input (←→ to change it when the card is selected) and what each control is. */

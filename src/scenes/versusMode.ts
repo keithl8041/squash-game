@@ -15,6 +15,7 @@ import type { SimEvent } from '../game/sim';
 import { MatchStats } from '../game/stats';
 import { drawServeBox, drawServeMeter, drawServeTarget, serveVerdict } from '../render/serveGuide';
 import { drawBanner, drawHud, type Banner } from '../render/hud';
+import { saveBoxMatch } from '../game/boxLeague';
 import { saveWin } from '../game/ladder';
 import { HONOURS, HonoursWatch, type HonourId } from '../game/honours';
 import { GameOverScene } from './gameOver';
@@ -70,6 +71,8 @@ export class VersusMode implements MatchMode {
   private bestShown = false;
   /** A nick just happened: replay it once its frame is recorded. */
   private ladderUnlocked = false;
+  /** A box league match: how it leaves you. */
+  private boxNews: string | null = null;
   /** Your matches count for the honours board (not two at one keyboard, nor a computer playing for you). */
   protected honours: HonoursWatch | null = null;
   private nickReplay = false;
@@ -169,7 +172,9 @@ export class VersusMode implements MatchMode {
         break;
       case 'rallyEnd': {
         // Saved on the winning point, so closing the game during the replay can't lose it.
-        const { mode, rung } = this.host.app.settings;
+        const { mode, rung, box } = this.host.app.settings;
+        // (Not if a computer's playing for you.)
+        if (ev.outcome.matchWon && mode === 'box' && this.honours) this.boxNews = saveBoxMatch(box!, ev.result.winner === 0, sim.match.gameScores);
         if (ev.outcome.matchWon && mode === 'ladder' && ev.result.winner === 0) this.ladderUnlocked = saveWin(rung);
         const winner = sim.players[ev.result.winner];
         const reign = sim.king?.records[sim.king.seats[ev.result.winner]].reign;
@@ -226,7 +231,7 @@ export class VersusMode implements MatchMode {
   /** The screen after the match. */
   protected results(): Scene {
     const { app, sim } = this.host;
-    return new GameOverScene(app, sim.players, sim.match, sim.ballType, this.stats, this.ladderUnlocked, this.honours ? [...this.honours.fresh] : []);
+    return new GameOverScene(app, sim.players, sim.match, sim.ballType, this.stats, this.ladderUnlocked, this.honours ? [...this.honours.fresh] : [], this.boxNews);
   }
 
   protected drawScores(ctx: CanvasRenderingContext2D): void {
