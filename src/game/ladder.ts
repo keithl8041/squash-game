@@ -71,6 +71,11 @@ export const LADDER: readonly Rung[] = [
   },
 ];
 
+/** People from the club you can ask for by name in a one-off match. As good as the ball you pick. */
+export const GUESTS: readonly Rung[] = [
+  { name: 'Alex', short: 'ALEX', blurb: 'Floats the serve in high, then straight to the T.', ballIndex: 0, style: { serves: { lobServe: 4 } } },
+];
+
 /** The CPU skill for a rung: its ball level's skill with the rung's tweaks. */
 export function rungSkill(r: Rung): CpuSkill {
   const base: CpuSkill = { ...BALL_TYPES[r.ballIndex].cpu };

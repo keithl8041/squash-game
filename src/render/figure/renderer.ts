@@ -17,6 +17,8 @@ export interface Figure {
   z: number;
   look: Look;
   shirt: string;
+  /** Stripes, cuffs and sock bands, if not the shirt's own colour. */
+  trim?: string;
   shorts: string;
   shoes: string;
   racquet: Racquet;
@@ -409,6 +411,7 @@ export class FigureRenderer {
     const { look, racquet } = f;
     const bald = look.style === 'bald';
     gl.uniform1f(u.uSkirt, look.skirt ? 1 : 0);
+    gl.uniform1f(u.uKit, f.trim ? 1 : 0);
     const face = faceOf(look);
     this.setFace(u, face);
     gl.uniform1f(u.uBrows, face.brow);
@@ -419,7 +422,7 @@ export class FigureRenderer {
     gl.uniform1f(u.uBeard, look.beard ? 0.85 : 0);
     gl.uniform1f(u.uCurl, look.style === 'curly' || look.style === 'afro' ? 1 : 0);
     gl.uniform1f(u.uStubble, look.beard ? 0 : bald || look.style === 'short' || look.style === 'crop' || look.style === 'curly' ? 0.5 : 0);
-    for (const [k, v] of [['uSkin', look.skin], ['uHair', bald && !look.beard ? '#4a3a30' : look.hair], ['uEyes', eyesOf(look)], ['uShirt', f.shirt], ['uTrim', f.shirt], ['uShorts', f.shorts], ['uShoe', f.shoes], ['uBand', look.headband ?? '#ffffff'], ['uFrame', racquet.frame], ['uAccent', racquet.accent], ['uStrings', racquet.strings], ['uGripA', racquet.grip[0]], ['uGripB', racquet.grip[1]]] as const) gl.uniform3fv(u[k], rgb(v));
+    for (const [k, v] of [['uSkin', look.skin], ['uHair', bald && !look.beard ? '#4a3a30' : look.hair], ['uEyes', eyesOf(look)], ['uShirt', f.shirt], ['uTrim', f.trim ?? f.shirt], ['uShorts', f.shorts], ['uShoe', f.shoes], ['uBand', look.headband ?? '#ffffff'], ['uFrame', racquet.frame], ['uAccent', racquet.accent], ['uStrings', racquet.strings], ['uGripA', racquet.grip[0]], ['uGripB', racquet.grip[1]]] as const) gl.uniform3fv(u[k], rgb(v));
     gl.uniform1f(u.uMouth, f.mouth);
     gl.uniform1f(u.uBlink, f.blink);
     gl.uniform1i(u.uUpper, f.crowd?.upper ? 1 : 0);

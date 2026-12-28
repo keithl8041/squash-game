@@ -145,7 +145,7 @@ in float vOpen;
 flat in int vMat;
 uniform vec3 uSkin, uHair, uShirt, uTrim, uShorts, uShoe, uBand, uFrame, uAccent, uStrings, uGripA, uGripB;
 uniform vec3 uToLight, uEye;
-uniform float uBrows, uStubble, uPixel, uCurl, uSkirt, uMouth, uBlink;
+uniform float uBrows, uStubble, uPixel, uCurl, uSkirt, uKit, uMouth, uBlink;
 uniform vec4 uFaceA, uFaceB;
 uniform vec3 uEyes;
 /** Nape, side and temples (as in HAIRLINE), and how much hair there is. */
@@ -260,7 +260,7 @@ void main() {
   } else if (vMat == ${MAT.shirt}) {
     // Dyed cloth is never as bright as a screen colour.
     col = lin(uShirt) * .8 + .012; cloth = 1.;
-    vec3 dark = col * .42;
+    vec3 dark = mix(col * .42, lin(uTrim) * .8, uKit);
     // Side panels, a collar and cuffs in a darker shade, and a stripe across the shoulders.
     float ang = abs(atan(r.x, -r.z + .004) / 3.14159);
     vec3 a = vec3(abs(r.x), r.yz);
@@ -272,7 +272,7 @@ void main() {
     float neck = smoothstep(1.505 - w, 1.505 + w, r.y);
     float yoke = band(r.y + .12 * abs(r.x), 1.405, 1.417, w) * step(0., r.z) * smoothstep(.2, .18, abs(r.x));
     col = mix(col, dark, max(side * .85, max(cuff, neck)));
-    col = mix(col, vec3(.9), yoke * .85);
+    col = mix(col, mix(vec3(.9), lin(uTrim) * .8, uKit), yoke * .85);
     float seam = max(band(r.y, .851, .853, w), band(down, .158, .16, w) * sleeve) * fine;
     col *= 1. - .3 * seam;
   } else if (vMat == ${MAT.shorts}) {

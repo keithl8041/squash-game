@@ -167,7 +167,9 @@ function person(v: PlayerView, alpha: number, time: number): Person {
     const b = ballPos(v.watch, alpha);
     inp.lookAt = [b.x, b.y, b.z];
   }
-  return { inp, colors: { shadow: false, shirt: p.color, racquet: racquetFor(p.name, p.who, p.outfit?.racquet ?? p.racquet), look: p.outfit ? lookOf(p.outfit, festive(p.who)) : lookFor(p.name, p.who) } };
+  const look = p.outfit ? lookOf(p.outfit, festive(p.who)) : lookFor(p.name, p.who);
+  const kit = look.kit ? { ...look.kit, trim: p.color } : { shirt: p.color };
+  return { inp, colors: { shadow: false, ...kit, racquet: racquetFor(p.name, p.who, p.outfit?.racquet ?? p.racquet), look } };
 }
 
 /** Realistic players are all drawn together, before anything that uses them: call it first in a frame, with everyone in it. */

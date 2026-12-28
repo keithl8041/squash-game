@@ -66,7 +66,7 @@ export const BODIES = {
 export type Shape = keyof typeof BODIES;
 export const tallness = (s?: Shape): number => BODIES[s ?? 'average'].tall;
 
-export interface Dress { shirt: string; legs: string; hair: string; skin: string; cut?: 'long' | 'parted' | 'receding'; phase: number }
+export interface Dress { shirt: string; legs: string; hair: string; skin: string; cut?: 'long' | 'parted' | 'receding'; phase: number; look?: Look }
 
 const add = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 
@@ -147,7 +147,7 @@ const looks = new Map<number, Look>();
 
 /** Ready to draw. `upper`: only from the waist up, for putting back on top of a table. */
 export function crowdFigure(p: Pose, d: Dress, upper = false): Figure {
-  let look = looks.get(d.phase);
+  let look = d.look ?? looks.get(d.phase);
   if (!look) looks.set(d.phase, (look = lookFor(d, p.shape ?? 'average')));
   const sk = crowdSkeleton(p);
   const at = { x: p.x, z: p.z, facing: p.facing, hop: p.y, lefty: false, size: p.size, skull: faceOf(look).wide };

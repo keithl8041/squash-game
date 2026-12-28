@@ -687,6 +687,8 @@ export function mirrorSkeleton(k: Skeleton): Skeleton {
 
 export interface RigColors {
   shirt: string;
+  /** Stripes and sock bands; the shirt's colour if left out. */
+  trim?: string;
   shorts?: string;
   shoes?: string;
   look?: Look;
@@ -774,7 +776,7 @@ export function drawRig(ctx: CanvasRenderingContext2D, cam: Camera, inp: RigInpu
     part(hip, knee, SHORTS, shorts, 0, look.skirt ? 0.45 : 0.62, 0.002);
     part(knee, foot, CALF, skin);
     part(knee, foot, SOCK, '#f6f6f3', 0.7, 0.94, 0.002);
-    band(knee, foot, 0.68, 0.76, 0.045 * build.limbs, colors.shirt);
+    band(knee, foot, 0.68, 0.76, 0.045 * build.limbs, colors.trim ?? colors.shirt);
     if (toe[1] < 0.06) {
       // A foot on the floor gets a contact shadow under it.
       const ps = P([(toe[0] + heel[0]) / 2, 0, (toe[2] + heel[2]) / 2]);
@@ -858,6 +860,7 @@ export function drawRig(ctx: CanvasRenderingContext2D, cam: Camera, inp: RigInpu
   for (const [sh, elbow, hand] of [[sk.shR, sk.elbowR, sk.handR], [sk.shL, sk.elbowL, sk.handL]]) {
     part(sh, elbow, UPPER_ARM, skin);
     part(sh, elbow, SLEEVE, colors.shirt, 0, 0.5, 0.002);
+    if (colors.trim) band(sh, elbow, 0.38, 0.5, 0.061 * build.limbs, colors.trim);
     part(elbow, hand, FOREARM, skin);
   }
   band(sk.elbowR, sk.handR, 0.66, 0.84, 0.036, racquet.grip[0]);

@@ -6,7 +6,7 @@ import { VIEW_H, VIEW_W } from '../engine/view';
 import { COURT } from '../game/court';
 import { board } from '../game/honours';
 import { BarLife, COFFEE, PUMP, WINE, type Drink, type Facing, type Seat } from './barLife';
-import { MEMBERS } from './looks';
+import { MEMBERS, lookFor, type Look } from './looks';
 import { BENCH_X, NextBooking } from './nextBooking';
 import { BALL_R, LEDGE, POCKETS, POOL, PoolGame } from './pool';
 import { RACQUETS } from './racquet';
@@ -104,6 +104,8 @@ interface Person {
   phase: number;
   /** What sort of build, if realistic. */
   shape?: Shape;
+  /** Someone in particular, whose look this is. */
+  look?: Look;
 }
 
 /** What someone at the bar is up to, beyond standing about. */
@@ -160,6 +162,8 @@ const GALLERY: Person[] = [
   { x: 11.6, z: 1.9, face: 'front', shirt: '#8b8468', hair: '#8c6a3c', cut: 'long', skin: SKIN[0], size: 0.85, fan: 1, phase: 3.3, shape: 'petite' },
   { x: 13.2, z: 1.9, face: 'front', shirt: '#6a4a7c', hair: '#241b18', skin: SKIN[3], phase: 4.4, shape: 'slim' },
 ];
+/** Up in the gallery, unless they're on court. */
+const ALEX: Person = { x: 10.1, z: 1.9, face: 'front', shirt: '#c3c8cd', legs: '#17181d', hair: '#2b1d16', skin: '#c49a7c', fan: 0, phase: 7.3, shape: 'sporty', look: lookFor('ALEX', 1) };
 /** Next on court, waiting on the bench (`nextBooking.ts` moves them). */
 const BENCH: Person[] = [
   { x: BENCH_X, z: 5.2, face: -1, sit: true, shirt: '#94803c', hair: '#2a1d18', skin: SKIN[3], fan: 0, phase: 2.9, shape: 'stout' },
@@ -182,6 +186,8 @@ function hash(n: number): number {
 export class Clubhouse {
   private layer: Layer | null | undefined;
   private painted = false;
+  /** Names of whoever's playing: they can't be watching too. */
+  onCourt: readonly string[] = [];
   private time = 0;
   /** Minutes past midnight when we walked in. */
   private readonly opened = new Date().getHours() * 60 + new Date().getMinutes();
@@ -247,6 +253,7 @@ export class Clubhouse {
     this.clock(ctx);
     this.courtTwo(ctx);
     for (const p of GALLERY) this.person(ctx, p);
+    if (!this.onCourt.includes('ALEX')) this.person(ctx, ALEX);
     this.galleryRail(ctx);
     const { barman } = this.bar;
     const behindBar = barman.z < 3.3;
@@ -570,7 +577,7 @@ export class Clubhouse {
   }
 
   private dress(p: Person) {
-    return { shirt: p.shirt, legs: p.legs ?? '#1c2130', hair: p.hair ?? '#2a1d18', skin: p.skin ?? SKIN[0], cut: p.cut, phase: p.phase };
+    return { shirt: p.shirt, legs: p.legs ?? '#1c2130', hair: p.hair ?? '#2a1d18', skin: p.skin ?? SKIN[0], cut: p.cut, phase: p.phase, look: p.look };
   }
 
   /** `person`, as a real body. */
@@ -1359,6 +1366,7 @@ export class Clubhouse {
       : p.cut === 'parted' ? [[-0.76, 0.32], [-0.5, 0.42], [0.05, 0.5], [0.42, 0.74], [0.66, 0.56], [0.78, 0.3]]
       : [[-0.76, 0.32], [-0.6, 0.56], [-0.22, 0.6], [0.24, 0.55], [0.6, 0.56], [0.76, 0.32]];
     poly(ctx, [...round(-0.12, Math.PI + 0.12), on(-0.84, -0.2), ...hairline.map(([x, y]) => on(x, y)), on(0.84, -0.2)], color);
+    if (p.look?.headband) poly(ctx, [on(-1, 0.34), on(-0.88, 0.62), on(0, 0.72), on(0.88, 0.62), on(1, 0.34), on(0, 0.44)], '#d5d8da');
   }
 
   /** What hangs behind the head, drawn before it. */

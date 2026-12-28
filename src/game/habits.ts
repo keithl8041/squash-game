@@ -31,6 +31,7 @@ const CAST: Readonly<Record<string, Habits>> = {
   JUNIOR: { bounces: 3, serving: ['tapShoe', 'loosen'], receiving: ['toes', 'twirl'] },
   VETERAN: { bounces: 1, serving: ['loosen', 'check'], receiving: ['brow', 'tug'] },
   LEFTY: { bounces: 2, serving: ['check', 'glance'], receiving: ['twirl', 'toes'] },
+  ALEX: { bounces: 3, serving: ['glance', 'check'], receiving: ['toes', 'twirl'] },
   CHAMPION: { bounces: 2, serving: ['glance', 'loosen'], receiving: ['toes', 'twirl'] },
 };
 

@@ -23,7 +23,6 @@ Make the club around the court feel like the one in Keith's photos and videos of
 | Long wooden honours boards high on the wall | One small board | Add two high up, with lines of gold too small to read. The working one stays put |
 | White-framed viewing window, with a small court number above | Court 2 in a grey frame | White frame with uprights and a small number plate |
 | Painted brick, grey carpet with a blue strip by the glass | Plain wall and carpet | Faint brickwork, and a blue strip beside the court |
-| Tinsel, garland and a tree | Santa hats in December | Garland on the bar, tinsel on Court 2's frame and a tree, in December only |
 | Pool table by the windows, wall clock | Pool table already there | Add a clock that shows the real time |
 
 **On court:** paler maple in narrow strips and slightly deeper red lines. The real side walls are solid white; keep ours glass, or the club disappears.
@@ -59,7 +58,6 @@ That's close to the game's lob serve (`src/render/clips.ts`). Use it to improve 
 | 4 | **Court:** maple floor and line colour, in both the 3D and flat versions | Small | `courtRenderer.ts`, `figure/` |
 | 5 | **Alex:** kit, wristband, one-off opponent, seat in the bar | Medium | `looks.ts`, `outfit.ts`, `figure/` |
 | 6 | **Lob serve** from the footage | Medium | `clips.ts` |
-| 7 | **Christmas:** garland, tinsel, tree | Small | `clubhouse.ts` |
 
 Functions named above are in `src/render/clubhouse.ts` unless it says otherwise.
 
@@ -72,4 +70,5 @@ Functions named above are in `src/render/clubhouse.ts` unless it says otherwise.
 
 ## Progress
 - **Steps 1 and 2: built, 2026-12-28.** Two changes from the plan: the roof is out of view in a match, so the timber went on the front of the gallery and a post and brace by the window; and the bar has three lamps, two teal and one mustard. Costs about 0.05 ms more a frame (0.97 to 1.01 ms, headless Chrome, classic people). Not yet checked on a phone.
-- Steps 3 to 7: to do.
+- **Steps 5 and 6: built, 2026-12-28.** Alex is picked on the opponent card in 1 Player setup (`GUESTS` in `ladder.ts`), and is as good as the ball chosen. The kit is fixed, with the scoreboard colour as trim. When not playing, Alex watches from the gallery instead of the bar, where they're easier to spot. The new lob serve is for everyone; its timing is unchanged. Not yet checked on a phone.
+- Steps 3 and 4: to do. Christmas decorations were dropped (Keith, 2026-12-28).

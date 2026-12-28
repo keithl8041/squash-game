@@ -44,6 +44,8 @@ export const FACES = {
 export type FaceName = keyof typeof FACES;
 export const FACE_NAMES = Object.keys(FACES) as FaceName[];
 
+export interface Kit { shirt: string; shorts: string; shoes: string }
+
 export interface Look {
   /** Whose face; picked from the rest of the look if left out, so it's always the same one. */
   face?: FaceName;
@@ -59,6 +61,8 @@ export interface Look {
   santa?: boolean;
   /** A white skirt over the shorts. */
   skirt?: boolean;
+  /** Always plays in this, with their side's colour as the trim. Everyone else wears a shirt in that colour. */
+  kit?: Kit;
 }
 
 const LEAN: Build = { shoulders: 0.97, waist: 0.95, hips: 0.97, limbs: 0.94 };
@@ -88,6 +92,7 @@ const CAST: Readonly<Record<string, Look>> = {
   JUNIOR: { skin: '#e8b892', hair: '#5a3420', style: 'curly', build: SLIGHT, headband: '#5be49b', face: 'round' },
   VETERAN: { skin: '#ecc3a4', hair: '#dedbd6', style: 'bald', build: LEAN, headband: '#ffffff', face: 'weathered' },
   LEFTY: { skin: '#9a6544', hair: '#1b1412', style: 'bob', build: STRONG },
+  ALEX: { skin: '#e2ab7c', hair: '#2b1d16', style: 'crop', build: STRONG, headband: '#ffffff', face: 'square', kit: { shirt: '#f1f3f5', shorts: '#17181d', shoes: '#2f8fe0' } },
   FEEDER: { skin: '#a86b45', hair: '#5d5957', style: 'crop', build: SOLID, glasses: true },
 };
 

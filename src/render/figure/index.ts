@@ -259,6 +259,7 @@ export function figureFor(inp: RigInput, colors: RigColors, sway: V3 = [0, 0, 0]
     reach: reachOf(sk, W),
     x: inp.x, z: inp.z, look, racquet, held, sway, mouth: 0, blink: 0,
     shirt: colors.shirt,
+    trim: colors.trim,
     shorts: colors.shorts ?? '#23262f',
     shoes: colors.shoes ?? (racquet.accent === '#ffffff' ? racquet.frame : racquet.accent),
   };

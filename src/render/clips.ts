@@ -334,15 +334,21 @@ function lobClip(across: boolean): Clip {
   };
 }
 
-/** Lob serve: upright and open, racket low with an open face, swung low to high, finishing high. */
+/** Wider than the other serves, side-on, with the weight on the front foot. */
+const LOB_FEET = { footL: [-0.16, 0, -0.42] as V3, footR: [0.4, 0, 0.24] as V3, toeL: 0.3, toeR: 1.1, heelR: 0.04 };
+/**
+ * Lob serve, after footage of Alex: racket up in front, dropped back and low
+ * as the other arm reaches out with the ball, then swung low to high with the
+ * ball met well out to the side, wrapping round over the far shoulder.
+ */
 const lobServe: Clip = {
   top: -0.2,
   keys: [
-    { t: -0.45, pose: P({ ...SERVE_FEET, crouch: 0.1, lean: 0.15, torsoYaw: 0.5, hipYaw: 0.3, hand: [0.4, 1.0, -0.05], dir: [0.4, 0.2, 0.9], face: [0, 0.6, -0.8], free: [0.2, 1.05, -0.35], look: [0.3, 1.0, -0.6] }) },
-    { t: -0.2, ease: 'out', pose: P({ ...SERVE_FEET, crouch: 0.12, lean: 0.15, torsoYaw: 0.9, hipYaw: 0.5, hand: [0.4, 0.72, 0.2], elbow: 0.1, dir: [0.5, -0.65, 0.55], face: [0, 0.8, -0.6], free: [0.25, 1.0, -0.35], look: [0.5, 0.8, -0.3] }) },
-    { t: 0, ease: 'in', pose: P({ ...SERVE_FEET, crouch: 0.12, lean: 0.15, torsoYaw: 0.4, hipYaw: 0.25, hand: [0.48, 0.85, -0.32], elbow: 0.05, dir: [0.85, -0.1, -0.5], face: [0, 0.65, -0.75], free: [-0.3, 1.0, 0.0], look: [0.6, 0.85, -0.5] }) },
-    { t: 0.1, ease: 'linear', pose: P({ ...SERVE_FEET, crouch: 0.1, lean: 0.12, torsoYaw: 0.15, hipYaw: 0.1, hand: [0.4, 1.3, -0.55], elbow: 0.05, dir: [0.35, 0.75, -0.55], face: [0, 0.5, -0.85], free: [-0.32, 1.0, 0.05] }) },
-    { t: 0.3, ease: 'out', pose: P({ ...SERVE_FEET, crouch: 0.08, lean: 0.1, torsoYaw: -0.05, hipYaw: 0.0, hand: [0.25, 1.68, -0.45], elbow: 0.1, dir: [0.0, 1, -0.25], face: [0, 0.4, -0.9], free: [-0.3, 1.0, 0.1] }) },
+    { t: -0.45, pose: P({ ...LOB_FEET, crouch: 0.1, lean: 0.18, torsoYaw: 0.6, hipYaw: 0.35, hand: [0.42, 1.12, -0.2], dir: [0.3, 0.9, 0.05], face: [0.2, 0.3, -0.9], free: [0.2, 1.1, -0.4], look: [0.4, 1.0, -0.6] }) },
+    { t: -0.2, ease: 'out', pose: P({ ...LOB_FEET, crouch: 0.16, lean: 0.24, torsoYaw: 1.0, hipYaw: 0.55, side: 0.04, hand: [0.42, 0.72, 0.2], elbow: 0.1, dir: [0.6, -0.5, 0.6], face: [0, 0.8, -0.6], free: [0.3, 1.25, -0.5], look: [0.6, 1.0, -0.4] }) },
+    { t: 0, ease: 'in', pose: P({ ...LOB_FEET, crouch: 0.13, lean: 0.2, torsoYaw: 0.35, hipYaw: 0.2, side: 0.08, hand: [0.56, 0.88, -0.32], elbow: 0.05, dir: [0.9, 0.05, -0.42], face: [0, 0.65, -0.75], free: [-0.32, 1.0, 0.0], look: [0.8, 0.9, -0.5] }) },
+    { t: 0.1, ease: 'linear', pose: P({ ...LOB_FEET, crouch: 0.1, lean: 0.14, torsoYaw: 0.05, hipYaw: 0.05, hand: [0.42, 1.36, -0.52], elbow: 0.05, dir: [0.3, 0.85, -0.45], face: [-0.1, 0.5, -0.85], free: [-0.34, 1.0, 0.05] }) },
+    { t: 0.3, ease: 'out', pose: P({ ...LOB_FEET, crouch: 0.08, lean: 0.1, torsoYaw: -0.25, hipYaw: -0.1, hand: [0.06, 1.55, -0.44], elbow: 0.3, dir: [-0.6, 0.75, 0.05], face: [-0.5, 0.4, -0.75], free: [-0.32, 1.0, 0.1] }) },
   ],
 };
 

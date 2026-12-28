@@ -22,8 +22,14 @@ export const RACQUETS: readonly Racquet[] = [
   { frame: '#f4c400', accent: '#1c1f2b', strings: '#1c1f2b', grip: ['#e8202f', '#1f5bff'] },
 ];
 
+/** A racquet nobody else can have. */
+const OWN: Readonly<Record<string, Racquet>> = {
+  ALEX: { frame: '#16171c', accent: '#f2d21b', strings: '#e9ecef', grip: ['#1b1c22', '#f2d21b'] },
+};
+
 /** Everyone keeps the same racquet for life, and two players on court never share one. */
 export function racquetFor(name: string, id: number, dealt?: number): Racquet {
+  if (Object.hasOwn(OWN, name)) return OWN[name];
   return RACQUETS[(dealt ?? usual(name, id)) % RACQUETS.length];
 }
 

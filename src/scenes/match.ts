@@ -12,7 +12,7 @@ import { DRILLS, DrillRunner } from '../game/drills';
 import { kingName } from '../game/king';
 import { TutorialRunner } from '../game/tutorial';
 import { BOX_BALL, boxSkill, loadLeague, memberCalled, opponentIn, yourBox } from '../game/boxLeague';
-import { LADDER, rungSkill } from '../game/ladder';
+import { GUESTS, LADDER, rungSkill } from '../game/ladder';
 import { Match } from '../game/match';
 import { ReplayPlayer, type Clip } from '../game/replay';
 import type { Ball } from '../game/ball';
@@ -87,7 +87,7 @@ function setUp(app: App, rng: SeededRng): Setup {
   const box = league ? yourBox(league) : 0;
   const rung = league ? memberCalled(s.box!)! : s.mode === 'ladder' ? LADDER[s.rung] : null;
   // Taken up a challenge from the King's court: that member, on the ball you've chosen.
-  const member = s.member === undefined ? null : LADDER[s.member];
+  const member = s.member !== undefined ? LADDER[s.member] : s.mode === '1p' ? GUESTS.find((g) => g.short === s.guest) ?? null : null;
   const ballType = BALL_TYPES[league ? BOX_BALL[box] : rung ? rung.ballIndex : s.ballIndex];
   const skill = league ? boxSkill(rung!, box) : rung ? rungSkill(rung) : ballType.cpu;
   const solo = s.mode === 'drills' || s.mode === 'tutorial';
@@ -124,8 +124,8 @@ function setUp(app: App, rng: SeededRng): Setup {
   const demo = typeof location !== 'undefined' && new URLSearchParams(location.search).has('demo');
   const p1 = demo ? new CpuControl(sim, 0, BALL_TYPES[3].cpu, rng, undefined, 'P1') : human(app, 0, 'P1', false);
   // About one CPU in eight plays left-handed, and one member always does.
-  sim.players[1].lefty = rng() < 0.125 || rung?.short === 'LEFTY';
-  return { sim, controllers: humansOff([p1, new CpuControl(sim, 1, skill, rng, (rung ?? member)?.style)]), versus: true };
+  sim.players[1].lefty = (rng() < 0.125 && !GUESTS.some((g) => g.short === names[1])) || rung?.short === 'LEFTY';
+  return { sim, controllers: humansOff([p1, new CpuControl(sim, 1, skill, rng, (rung ?? member)?.style, GUESTS.some((g) => g.short === names[1]) ? names[1] : undefined)]), versus: true };
 }
 
 /** Gets to most things and hits it back tidily, whatever the ball. */
@@ -264,6 +264,7 @@ export class MatchScene implements Scene, ModeHost {
     }
     this.audio = new MatchAudio(app.sound, sim.ballType, app.options.marker !== 'off');
     if (versus && app.options.lights === 'meter') this.lights = new CourtLights(app, sim, this.effects);
+    this.club.onCourt = sim.players.map((p) => p.name);
     if (versus) this.nextOn = new NextOn(app, sim, this.club, this.effects, rematch);
     if (versus && rematch) sim.warmUp();
     const warmUp = versus && !rematch && app.options.warmUp;
