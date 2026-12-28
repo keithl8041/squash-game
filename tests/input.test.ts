@@ -119,4 +119,63 @@ describe('gamepads', () => {
     // Nothing pressed: no change.
     expect(followLastUsed(d, input)).toBe(d);
   });
+
+  describe('two players who have not picked', () => {
+    const start = (devices: Parameters<typeof followLastUsed>[0]) => {
+      const keys: Record<string, (e: unknown) => void> = {};
+      const input = new Input({ addEventListener: (t: string, cb: (e: unknown) => void) => (keys[t] = cb) } as unknown as Pick<Window, 'addEventListener'>);
+      let d = devices;
+      const step = () => {
+        d = followLastUsed(d, input, true);
+        input.endStep();
+        return d;
+      };
+      return {
+        key: (code: string) => {
+          keys.keydown({ code, repeat: false, preventDefault() {} });
+          const got = step();
+          keys.keyup({ code });
+          return got;
+        },
+        pads: (...pressed: number[][]) => {
+          input.pollPads(pressed.map((p) => pad(p)));
+          const got = step();
+          input.pollPads(pressed.map(() => pad()));
+          return got;
+        },
+      };
+    };
+
+    it('keyboard first, then a pad: the pad is player 2, and it stays that way', () => {
+      const p = start(['arrows', 'wasd']);
+      p.key('ArrowDown');
+      expect(p.pads([0])).toEqual(['arrows', 'pad']);
+      expect(p.key('ArrowUp')).toEqual(['arrows', 'pad']);
+      expect(p.pads([2])).toEqual(['arrows', 'pad']);
+      // Player 1 would rather have the other keys.
+      expect(p.key('KeyW')).toEqual(['wasd', 'pad']);
+    });
+
+    it('pad first, then the keyboard: player 2 gets whichever keys they press', () => {
+      const p = start(['pad', 'wasd']);
+      expect(p.key('ArrowUp')).toEqual(['pad', 'arrows']);
+      expect(p.pads([0])).toEqual(['pad', 'arrows']);
+      expect(p.key('KeyF')).toEqual(['pad', 'wasd']);
+    });
+
+    it('two pads: one each, and a stray key changes nothing until one is unplugged', () => {
+      const p = start(['arrows', 'wasd']);
+      p.pads([0], []);
+      expect(p.pads([], [0])).toEqual(['pad', 'pad']);
+      expect(p.key('ArrowUp')).toEqual(['pad', 'pad']);
+      p.pads([]);
+      expect(p.key('ArrowUp')).toEqual(['pad', 'arrows']);
+    });
+
+    it('two on the keyboard: nothing changes', () => {
+      const p = start(['arrows', 'wasd']);
+      p.key('KeyW');
+      expect(p.key('ArrowUp')).toEqual(['arrows', 'wasd']);
+    });
+  });
 });

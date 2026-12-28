@@ -737,14 +737,14 @@ export class MatchScene implements Scene, ModeHost {
       text(ctx, 'PAUSED', VIEW_W / 2, 182, { size: 46, weight: '900' });
       text(ctx, 'Serve: one tap throws the ball up, the next hits it', VIEW_W / 2, 232, { size: 19, color: '#dfe4f2', weight: '600' });
       button(ctx, inp, VIEW_W / 2 - 200, 268, 400, 76, 'CARRY ON', 'KeyP', { primary: true, size: 28 });
-      button(ctx, inp, VIEW_W / 2 - 200, 362, 400, 64, this.app.sound.muted ? 'SOUND IS OFF' : 'SOUND IS ON', 'KeyM');
+      button(ctx, inp, VIEW_W / 2 - 200, 362, 400, 64, this.app.sound.muted ? 'SOUND IS OFF' : 'SOUND IS ON', 'Digit0');
       button(ctx, inp, VIEW_W / 2 - 200, 444, 400, 64, 'QUIT', 'KeyQ');
       if (this.link) text(ctx, 'The match carries on while this is open', VIEW_W / 2, 548, { size: 19, color: '#ffd23a', weight: '600' });
       return;
     }
     roundRect(ctx, VIEW_W / 2 - 220, VIEW_H / 2 - 90, 440, 180, 16, 'rgba(18,24,42,0.95)', '#5be49b');
     text(ctx, 'PAUSED', VIEW_W / 2, VIEW_H / 2 - 35, { size: 42, weight: '900' });
-    text(ctx, `ESC / Start resume  ·  Q / Back quit  ·  M sound ${this.app.sound.muted ? 'off' : 'on'}`, VIEW_W / 2, VIEW_H / 2 + 30, { size: 18, color: '#b8c0d6', weight: '600' });
+    text(ctx, `ESC / Start resume  ·  Q / Back quit  ·  0 sound ${this.app.sound.muted ? 'off' : 'on'}`, VIEW_W / 2, VIEW_H / 2 + 30, { size: 18, color: '#b8c0d6', weight: '600' });
     // Harder balls don't prompt you to serve, so it's written down here.
     text(ctx, 'Serve: one tap throws the ball up, the next hits it', VIEW_W / 2, VIEW_H / 2 + 5, { size: 14, color: '#dfe4f2', weight: '600' });
     if (this.link) text(ctx, 'Online: the match carries on while this is open.', VIEW_W / 2, VIEW_H / 2 + 62, { size: 14, color: '#ffd23a', weight: '600' });

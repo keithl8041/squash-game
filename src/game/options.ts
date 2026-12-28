@@ -35,7 +35,7 @@ export interface OptionRow<K extends keyof Options = keyof Options> {
 const VOLUMES = Array.from({ length: 11 }, (_, v) => ({ value: v, label: v === 0 ? 'off' : `${v * 10}%` }));
 
 export const OPTION_ROWS: readonly OptionRow[] = [
-  { key: 'volume', label: 'Volume', values: VOLUMES, help: 'M mutes and unmutes at any time.' },
+  { key: 'volume', label: 'Volume', values: VOLUMES, help: '0 (zero) mutes and unmutes at any time.' },
   {
     key: 'landing',
     label: 'Landing ring',

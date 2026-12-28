@@ -104,8 +104,9 @@ startLoop(
   (dt) => {
     input.pollPads();
     const byTouch = input.touch || app.settings.devices[0] === 'touch';
-    if (byTouch || !app.settings.devicesChosen) app.settings.devices = followLastUsed(app.settings.devices, input);
-    if (input.wasPressed('KeyM')) sound.toggleMute();
+    if (byTouch || !app.settings.devicesChosen) app.settings.devices = followLastUsed(app.settings.devices, input, app.settings.mode === '2p');
+    // Well away from everyone's shot keys: M is next to the comma.
+    if (input.wasPressed('Digit0')) sound.toggleMute();
     input.setPlaying(scene.touchPlay === true);
     // Nothing to see until it's turned round, so wait (an online match can't).
     if (!upright() || app.settings.mode === 'online') scene.update(dt);

@@ -65,16 +65,39 @@ export function bindingsOf(device: InputDevice, padSlot = 0): Bindings {
 /**
  * Until a player picks an input on the setup screen, player 1 follows what
  * they last used: a pad button means the gamepad, one of their keys means
- * the keyboard. Returns the devices to use (unchanged if nothing applies).
+ * the keyboard. With two players, whatever's picked up second goes to the
+ * other player instead (see `shareOut`). Returns the devices to use
+ * (unchanged if nothing applies).
  */
-export function followLastUsed(devices: [InputDevice, InputDevice], input: Input): [InputDevice, InputDevice] {
+export function followLastUsed(devices: [InputDevice, InputDevice], input: Input, twoPlayer = false): [InputDevice, InputDevice] {
   if (input.touch) return devices[0] === 'touch' ? devices : ['touch', devices[1]];
+  if (twoPlayer && devices[0] !== 'touch') return shareOut(devices, input);
   const padUsed = input.pressedAny((c) => c.startsWith('Pad') && c !== 'PadBack');
   if (padUsed && devices[0] !== 'pad') return ['pad', devices[1] === 'pad' ? 'wasd' : devices[1]];
   const arrows = BINDINGS[0];
   const keysUsed = input.pressedAny((c) => [arrows.up, arrows.down, arrows.left, arrows.right, ...arrows.hard, ...arrows.soft].includes(c));
   if ((keysUsed && devices[0] === 'pad') || devices[0] === 'touch') return ['arrows', devices[1] === 'arrows' ? 'wasd' : devices[1]];
   return devices;
+}
+
+const usesKey = (b: Bindings, c: string) => [b.up, b.down, b.left, b.right, ...b.hard, ...b.soft].includes(c);
+
+/**
+ * Two players: one each. Nobody loses what they're holding because the other
+ * one pressed something. A pad joins as player 2 if player 1 is on the
+ * keyboard, and whoever's left on the keyboard gets the keys they reach for.
+ */
+function shareOut(devices: [InputDevice, InputDevice], input: Input): [InputDevice, InputDevice] {
+  const pads = devices.filter((d) => d === 'pad').length;
+  if (pads === 0) return input.pressedAny((c) => c.startsWith('Pad') && c !== 'PadBack') ? [devices[0], 'pad'] : devices;
+  // A second pad takes over from the keyboard.
+  if (pads === 1 && input.pressedAny((c) => c.startsWith('Pad1') && c !== 'Pad1Back')) return ['pad', 'pad'];
+  // Two pads being used: leave them be, unless one's been unplugged.
+  if (pads === 2 && input.padCount() > 1) return devices;
+  const keys = input.pressedAny((c) => usesKey(BINDINGS[0], c)) ? 'arrows' : input.pressedAny((c) => usesKey(BINDINGS[1], c)) ? 'wasd' : null;
+  const who = devices[0] === 'pad' ? 1 : 0;
+  if (!keys || devices[who] === keys) return devices;
+  return who === 0 ? [keys, devices[1]] : [devices[0], keys];
 }
 
 /** Gamepads go to the players who chose one, in order: the first pad to the first such player. */

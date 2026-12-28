@@ -100,4 +100,4 @@ OGG, MP3, WAV, M4A and WebM all work. Prefer OGG or MP3 to keep the download sma
 - **One shared reverb** so everything sounds like the same room.
 - **Ball level:** the double yellow plays deader (quieter, lower) than the blue.
 - **Triggers:** racket on every strike; wall/floor/tin on every ball contact; squeaks on hard stops and changes of direction; a split-step sound on the burst off the T; whiffs; dive thuds; a referee call when a rally ends; applause after rallies of 10+ shots.
-- `M` toggles sound on and off.
+- `0` (zero) toggles sound on and off.
