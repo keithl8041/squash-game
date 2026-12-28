@@ -20,7 +20,7 @@ export const BONE = {
 export const LEFT = LIMB;
 export const BONES = 7 + 2 * LIMB;
 
-export const MAT = { skin: 0, shirt: 1, shorts: 2, leg: 3, shoe: 4, face: 5, hair: 6, band: 7, skirt: 8, frame: 9, grip: 10, strings: 11, glasses: 12, felt: 13, fur: 14, bottle: 15, towel: 16, eye: 17, racquetArm: 18, tail: 19 } as const;
+export const MAT = { skin: 0, shirt: 1, shorts: 2, leg: 3, shoe: 4, face: 5, hair: 6, band: 7, skirt: 8, frame: 9, grip: 10, strings: 11, glasses: 12, felt: 13, fur: 14, bottle: 15, towel: 16, eye: 17, racquetArm: 18, tail: 19, beard: 20 } as const;
 
 // Rest pose.
 export const ARM_OUT = 0.5;
@@ -235,40 +235,45 @@ const face: Field = (() => {
 const neck = loft([[-0.225, 0.075, 0.064, 0, 0.036], [-0.18, 0.06, 0.06, 0, 0.033], [-0.13, 0.055, 0.058, 0, 0.026], [-0.06, 0.053, 0.056, 0, 0.022]], 0.02);
 const headAndNeck: Field = (x, y, z) => smin(face(x, y, z), neck(x, y, z), 0.022);
 
+/** Where each style of hair stops: down the nape, down the side, and how far back the temples go (0..1). The shader softens the same lines. */
+export const HAIRLINE: Record<HairStyle, [nape: number, side: number, temples: number]> = {
+  crop: [-0.062, -0.012, 0.62], short: [-0.066, -0.02, 0.55], curly: [-0.07, -0.018, 0.2], afro: [-0.07, -0.03, 0], bob: [-0.105, -0.095, 0], ponytail: [-0.068, -0.004, 0], bun: [-0.068, -0.004, 0], bald: [-0.062, -0.012, 1],
+};
 /** Where hair grows: above the hairline in front, down past the ears, to `nape` behind. */
-const scalp = (nape: number, side = -0.012): Field => (x, y, z) => {
-  const front = -smin(ellipsoid([0, -0.052, -0.094], [0.079, 0.112, 0.081])(x, y, z), ellipsoid([0, -0.03, -0.066], [0.12, 0.06, 0.05])(x, y, z), 0.03);
+const scalp = ([nape, side, temples]: readonly [number, number, number]): Field => (x, y, z) => {
+  const brow = smin(ellipsoid([0, -0.052, -0.094], [0.079, 0.112, 0.081])(x, y, z), ellipsoid([0, -0.03, -0.066], [0.12, 0.06, 0.05])(x, y, z), 0.03);
+  const front = -smin(brow, ellipsoid([0.043, 0.056, -0.072], [0.024, 0.026, 0.034])(Math.abs(x), y, z) + 0.03 * (1 - temples), 0.02);
   const low = side + (nape - side) * smoothstep(0.012, 0.06, z) - y;
   const ear = -m(ellipsoid([0.082, -0.004, 0.014], [0.02, 0.036, 0.024]))(x, y, z);
   return smax(smax(front, low, 0.008), ear, 0.006);
 };
-const grown = (t: number, nape: number, side?: number, bump: Field = () => 0): Field => {
-  const s = scalp(nape, side);
+const grown = (t: number, style: HairStyle, bump: Field = () => 0): Field => {
+  const s = scalp(HAIRLINE[style]);
   return (x, y, z) => smax(skull(x, y, z) - t * (0.55 + 0.45 * smoothstep(-0.02, 0.06, y)) - bump(x, y, z), s(x, y, z), 0.007);
 };
 const strands = (k: number): Field => (x, y, z) => k * noise(x * 90, y * 22, z * 40);
 const curls = (k: number, f: number): Field => (x, y, z) => k * (noise(x * f, y * f, z * f) + 0.5 * noise(x * f * 2.1 + 5, y * f * 2.1, z * f * 2.1));
 const HAIR: Partial<Record<HairStyle, Field>> = {
-  crop: grown(0.0045, -0.062),
+  crop: grown(0.0045, 'crop'),
   short: (() => {
-    const base = grown(0.0095, -0.066, -0.02, strands(0.0022));
+    const base = grown(0.0095, 'short', strands(0.0022));
     // Combed up and over at the front.
     const quiff = ellipsoid([0.01, 0.092, -0.03], [0.055, 0.027, 0.052]);
     return (x, y, z) => smin(base(x, y, z), quiff(x, y, z) - strands(0.004)(x, y, z), 0.02);
   })(),
-  curly: grown(0.024, -0.07, -0.018, curls(0.0085, 62)),
+  curly: grown(0.024, 'curly', curls(0.0085, 62)),
   afro: (() => {
     const ball = ellipsoid([0, 0.056, 0.022], [0.128, 0.122, 0.13]);
-    const s = scalp(-0.07, -0.03);
+    const s = scalp(HAIRLINE.afro);
     return (x, y, z) => smax(ball(x, y, z) - curls(0.007, 70)(x, y, z), s(x, y, z) - 0.004, 0.012);
   })(),
   bob: (() => {
-    const cap = grown(0.017, -0.105, -0.095, strands(0.0025));
+    const cap = grown(0.017, 'bob', strands(0.0025));
     const fall = ellipsoid([0, -0.012, 0.024], [0.097, 0.1, 0.092]);
     return (x, y, z) => smin(cap(x, y, z), smax(smax(fall(x, y, z) - strands(0.003)(x, y, z), -0.094 - y, 0.012), -ellipsoid([0, -0.06, -0.082], [0.084, 0.12, 0.084])(x, y, z), 0.01), 0.012);
   })(),
-  ponytail: smoothUnion(grown(0.0085, -0.068, -0.004, strands(0.0018)), ellipsoid([0, 0.045, 0.118], [0.02, 0.019, 0.016])),
-  bun: smoothUnion(grown(0.0085, -0.068, -0.004, strands(0.0018)), (x, y, z) => ellipsoid([0, 0.066, 0.122], [0.042, 0.04, 0.036])(x, y, z) - strands(0.003)(x, y, z)),
+  ponytail: smoothUnion(grown(0.0085, 'ponytail', strands(0.0018)), ellipsoid([0, 0.045, 0.118], [0.02, 0.019, 0.016])),
+  bun: smoothUnion(grown(0.0085, 'bun', strands(0.0018)), (x, y, z) => ellipsoid([0, 0.066, 0.122], [0.042, 0.04, 0.036])(x, y, z) - strands(0.003)(x, y, z)),
 };
 function smoothUnion(a: Field, b: Field): Field {
   return (x, y, z) => smin(a(x, y, z), b(x, y, z), 0.008);
@@ -395,7 +400,7 @@ export function buildPiece(piece: Piece, size = 1): Part[] {
     case 'bald':
       return [];
     case 'beard':
-      return [hair(beard, 0.0068, [-0.09, -0.14, -0.12], [0.09, 0.0, 0.03])];
+      return [{ ...hair(beard, 0.0068, [-0.09, -0.14, -0.12], [0.09, 0.0, 0.03]), mat: MAT.beard }];
     case 'headband':
       return [{ ...hair(headband, 0.0078), mat: MAT.band }];
     case 'glasses': {

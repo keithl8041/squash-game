@@ -159,6 +159,7 @@ export interface Outfit {
   band: number;
   skirt: number;
   racquet: number;
+  face: number;
 }
 
 export class Player {

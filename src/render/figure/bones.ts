@@ -41,6 +41,8 @@ export interface Place {
   lefty: boolean;
   /** Overall size: juniors are smaller. */
   size?: number;
+  /** How wide the head is (1 = usual). */
+  skull?: number;
 }
 
 /** What's in the free hand, held which way up. */
@@ -107,7 +109,7 @@ export function boneMatrices(sk0: Skeleton, at: Place, build: Build, held: Held 
   const base = add(sk.chest, of(chest, sub(NECK_BASE, REST[BONE.chest][3])));
   const top = add(base, of(neck, sub(NECK_TOP, NECK_BASE)));
   set(BONE.neck, neck, base, Math.min(0.5 + 0.5 * build.limbs, Math.max(0.82, 0.98 * build.shoulders)));
-  set(BONE.head, head, add(top, of(head, sub(REST[BONE.head][3], NECK_TOP))));
+  set(BONE.head, head, add(top, of(head, sub(REST[BONE.head][3], NECK_TOP))), at.skull ?? 1, 0.5 + 0.5 * (at.skull ?? 1));
 
   const g = build.limbs;
   const ga = build.arms ?? g;

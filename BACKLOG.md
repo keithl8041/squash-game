@@ -381,7 +381,7 @@ Both shot buttons together, or the second within 0.1 s of the first, dive in the
 ART-011 recommends real 3D drawn by the game's own renderer, with no libraries or downloaded models. It's built on the `player-graphics` branch.
 
 ### ART-007 — A better head and body `proposed`
-Replaces the Blender and Mixamo plan. Everyone shares one modelled face, and close up the hair looks like a cap. Either model more (two or three face shapes, hair with a parting and loose ends), or start from a freely licensed realistic body such as MakeHuman's. That needs its licence checked and Keith's go-ahead to download it, and would add to the download. Only worth it if replays or the changing room get closer to people.
+Replaces the Blender and Mixamo plan. There are now eight faces shaped from one model, and softer hairlines. Still missing: expressions, loose strands, and long hair that isn't a smooth helmet. Either model more, or start from a freely licensed realistic body such as MakeHuman's. That needs its licence checked and Keith's go-ahead to download it, and would add to the download. Only worth it if replays or the changing room get closer to people.
 
 ### ART-008 — Movement from real players `proposed`
 Replaces the glTF clip plan. Poses are still set by hand; ART-011 adds breathing, weight shift, lag and follow-through on top. The next step up is copying positions from video of real strokes (our own, filmed at the club, so there's no licence to worry about) into `SHOT_POSES`. No squash motion capture with a clear licence turned up.
@@ -417,7 +417,7 @@ Replaces the glTF clip plan. Poses are still set by hand; ART-011 adds breathing
 
 **Costs:** about 35 kB more to download, compressed. On a desktop with a fast graphics card, 1.4 ms of the page's time a frame against 1.2 for Classic. Drawn without a graphics card it's about 7 times the work of Classic, so weak phones are the risk. **Not yet tried on a real phone, or in Safari.**
 **Pictures:** `spike/routes.html`, `spike/players.html`, `spike/match.html` and `spike/play.html`, with `npm run dev`. Tests: `tests/figure.test.ts`.
-**After Keith's first look:** the neck is now a joint of fixed length (it used to stretch when someone leaned in or looked down), heads follow a close ball more calmly, and the club members have ten different builds (`BODIES` in `figure/crowd.ts`).
+**After Keith's first look:** the neck is now a joint of fixed length (it used to stretch when someone leaned in or looked down), heads follow a close ball more calmly, and the club members have ten different builds (`BODIES` in `figure/crowd.ts`). There are eight faces (`FACES` in `looks.ts`; pick yours in the changing room), and hair thins out into the skin instead of ending in a hard edge.
 
 **Known limits:** see ART-007 and ART-008. Glasses, cues, furniture and the dog are still drawn flat.
 

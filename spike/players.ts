@@ -3,7 +3,7 @@
 import { Camera } from '../src/engine/camera';
 import { figureRenderer, figuresReady, pose, setRealistic } from '../src/render/figure';
 import { BODIES, crowdFigure, tallness, type Shape } from '../src/render/figure/crowd';
-import { MEMBERS, type Look } from '../src/render/looks';
+import { FACE_NAMES, MEMBERS, type Look } from '../src/render/looks';
 import { RACQUETS } from '../src/render/racquet';
 import { drawRig, type RigInput } from '../src/render/rig';
 import { drawCourt } from '../src/render/courtRenderer';
@@ -44,7 +44,8 @@ async function main(): Promise<void> {
   if (view === 'turn') {
     for (let i = 0; i < 6; i++) one(still({ facing: (i * Math.PI) / 3 }), MEMBERS[(5 + i * Number(q.get('mix') ?? 0)) % 8], closeCam(150 + i * 260, 470, 380), i % 2 ? '#ff9a3d' : '#3d8bff', i);
   } else if (view === 'faces') {
-    MEMBERS.forEach((l, i) => one(still({ pose: STAND, facing: Math.PI + [0.5, -0.5, 0.15, 1.2][i % 4] }), l, closeCam(200 + (i % 4) * 400, 1030 + Math.floor(i / 4) * 450, 1000, 0.1), '#3d8bff', i));
+    // same=1: one person with each of the faces.
+    MEMBERS.map((m, i): Look => (q.get('same') ? { ...look, face: FACE_NAMES[i], glasses: false } : m)).forEach((l, i) => one(still({ pose: STAND, facing: Math.PI + [0.5, -0.5, 0.15, 1.2][i % 4] }), l, closeCam(200 + (i % 4) * 400, 1030 + Math.floor(i / 4) * 450, 1000, 0.1), '#3d8bff', i));
   } else if (view === 'strokes') {
     const kinds = ['drive', 'drop', 'lob', 'boast', 'kill'] as const;
     [[-1, 0.3], [0, 0.0], [1, 0.12]].forEach(([k, t], row) => kinds.forEach((kind, i) => {

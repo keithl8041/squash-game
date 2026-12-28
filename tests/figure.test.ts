@@ -6,7 +6,7 @@ import { BODIES, crowdSkeleton, type Pose } from '../src/render/figure/crowd';
 import { ellipsoid, mesh, type V3 } from '../src/render/figure/field';
 import { blinkAt, enliven } from '../src/render/figure/motion';
 import { STRIDE, pack } from '../src/render/figure/pack';
-import { BUILDS } from '../src/render/looks';
+import { BUILDS, FACES, MEMBERS, eyesOf, faceOf } from '../src/render/looks';
 import { skeletonFor, type RigInput, type Skeleton } from '../src/render/rig';
 
 const rig = (o: Partial<RigInput> = {}): RigInput => ({ x: 2, z: 5, facing: 0.4, speed: 0, runPhase: 0, anim: null, ...o });
@@ -138,6 +138,18 @@ describe('movement on top of the pose', () => {
     for (let t = 0; t < 60; t += 0.01) if (blinkAt(t, 0.4) > 0.5) shut++;
     expect(shut / 6000).toBeGreaterThan(0.005);
     expect(shut / 6000).toBeLessThan(0.05);
+  });
+});
+
+describe('faces', () => {
+  it('are always the same for the same person, and not all alike', () => {
+    for (const m of MEMBERS) {
+      expect(faceOf({ ...m })).toBe(faceOf(m));
+      expect(eyesOf({ ...m })).toBe(eyesOf(m));
+      // Without one picked, there's still a face.
+      expect(Object.values(FACES)).toContain(faceOf({ ...m, face: undefined }));
+    }
+    expect(new Set(MEMBERS.map(faceOf)).size).toBe(MEMBERS.length);
   });
 });
 

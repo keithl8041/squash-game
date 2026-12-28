@@ -6,12 +6,16 @@ import { button } from '../render/button';
 import { drawBackdrop } from '../render/courtRenderer';
 import { OUTFIT_ROWS, USUAL, change, loadOutfit, lookOf, saveOutfit, surprise } from '../render/outfit';
 import { RACQUETS } from '../render/racquet';
-import { drawRig } from '../render/rig';
+import { drawRig, skeletonFor } from '../render/rig';
 import { BACK_KEYS, CONFIRM_KEYS, DOWN_KEYS, LEFT_KEYS, PLAYER_COLORS, RIGHT_KEYS, UP_KEYS, type App, type Scene } from './scene';
 
-const [X, W, TOP, ROW_H, BOX] = [90, 680, 128, 51, 45];
+const [X, W, TOP, ROW_H, BOX] = [90, 680, 124, 47, 42];
 /** The figure, turning on the spot: its feet, and its size (px/m). */
 const [FX, FY, PPM] = [1010, 590, 250];
+/** The portrait: its middle, radius and size (px/m). */
+const [PX, PY, PR, PPP] = [1175, 170, 78, 430];
+/** Looking straight at this point. */
+const portrait = (cx: number, cy: number) => ({ project: (x: number, y: number, z: number) => ({ x: PX + (x - cx) * PPP, y: PY - (y - cy) * PPP + z * PPP * 0.08, scale: PPP, depth: 100 - z }) }) as unknown as Camera;
 const PREVIEW = { project: (x: number, y: number, z: number) => ({ x: FX + x * PPM, y: FY - y * PPM + z * PPM * 0.12, scale: PPM, depth: 100 - z }) } as unknown as Camera;
 
 /** The changing room: what players 1 and 2 look like. Saved as you go. */
@@ -113,11 +117,23 @@ export class DressingScene implements Scene {
 
     ellipse(ctx, FX, FY, 150, 26, 'rgba(255,255,255,0.06)');
     ellipse(ctx, FX, FY, 62, 11, 'rgba(0,0,0,0.35)');
-    drawRig(ctx, PREVIEW, { x: 0, z: 0, facing: Math.PI + 0.35 + this.time * 0.7, speed: 0, runPhase: 0, anim: null, lefty: this.app.settings.lefty[this.player] }, {
+    const kit = {
       shirt: PLAYER_COLORS[this.player],
       racquet: RACQUETS[this.outfit.racquet],
       look: lookOf(this.outfit),
-    });
+    };
+    const still = { x: 0, z: 0, speed: 0, runPhase: 0, anim: null, lefty: this.app.settings.lefty[this.player] };
+    drawRig(ctx, PREVIEW, { ...still, facing: Math.PI + 0.35 + this.time * 0.7 }, kit);
+    ellipse(ctx, PX, PY, PR, PR, '#39435e', '#9aa4bf', 2);
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(PX, PY, PR - 1, 0, Math.PI * 2);
+    ctx.clip();
+    const facing = Math.PI + 0.5 * Math.sin(this.time * 0.6);
+    const [hx, hy, hz] = skeletonFor({ ...still, facing }).head;
+    const [c, s] = [Math.cos(facing), Math.sin(facing)];
+    drawRig(ctx, portrait(c * hx - s * hz, hy - 0.08 * (s * hx + c * hz)), { ...still, facing }, { ...kit, shadow: false });
+    ctx.restore();
 
     if (inp.touch) {
       button(ctx, inp, X, 646, 200, 58, 'SURPRISE ME', 'KeyR', { size: 20 });

@@ -1,14 +1,14 @@
 import type { Camera } from '../../engine/camera';
-import type { Look } from '../looks';
+import { eyesOf, faceOf, type Face, type Look } from '../looks';
 import type { Racquet } from '../racquet';
-import { BONES, type Piece } from './anatomy';
+import { BONES, HAIRLINE, type Piece } from './anatomy';
 import type { V3 } from './field';
 import { JOBS, STRIDE, type Packed } from './pack';
 import { BODY_FS, BODY_VS, COURT_FS, COURT_VS, DEPTH_FS, DEPTH_VS, FLOOR_FS, FLOOR_VS } from './shaders';
 
-/** Who to draw, already posed. */
 const shapeOf = ({ look: { build: b }, crowd }: Figure): [number, number, number, number] => [b.belly ?? 0, b.bust ?? 0, b.jowl ?? 0, crowd ? 1 : 0];
 
+/** Who to draw, already posed. */
 export interface Figure {
   bones: Float32Array;
   /** World points it reaches, to frame it. */
@@ -168,6 +168,11 @@ export class FigureRenderer {
     return on;
   }
 
+  private setFace(u: Record<string, WebGLUniformLocation | null>, f: Face): void {
+    this.gl.uniform4f(u.uFaceA, f.jaw, f.chin, f.nose, f.nostrils);
+    this.gl.uniform4f(u.uFaceB, f.lips, f.cheeks, f.brow, f.age);
+  }
+
   private drawPieces(names: Piece[], far = false): void {
     const gl = this.gl;
     for (const n of names) {
@@ -199,6 +204,7 @@ export class FigureRenderer {
     gl.uniform4fv(this.depth.u.uBones, f.bones);
     gl.uniform3fv(this.depth.u.uSway, f.sway);
     gl.uniform4fv(this.depth.u.uShape, shapeOf(f));
+    this.setFace(this.depth.u, faceOf(f.look));
     this.drawPieces(this.wearing(f), true);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
@@ -369,10 +375,17 @@ export class FigureRenderer {
     const { look, racquet } = f;
     const bald = look.style === 'bald';
     gl.uniform1f(u.uSkirt, look.skirt ? 1 : 0);
-    gl.uniform1f(u.uBrows, 1);
+    const face = faceOf(look);
+    this.setFace(u, face);
+    gl.uniform1f(u.uBrows, face.brow);
+    const [nape, side, temples] = HAIRLINE[look.style];
+    // A shaved head still shows where it would grow.
+    gl.uniform4f(u.uLine, nape, side, temples, bald ? 0.22 : 0.9);
+    gl.uniform1f(u.uFade, look.style === 'crop' ? 1 : 0);
+    gl.uniform1f(u.uBeard, look.beard ? 0.85 : 0);
     gl.uniform1f(u.uCurl, look.style === 'curly' || look.style === 'afro' ? 1 : 0);
     gl.uniform1f(u.uStubble, look.beard ? 0 : bald || look.style === 'short' || look.style === 'crop' || look.style === 'curly' ? 0.5 : 0);
-    for (const [k, v] of [['uSkin', look.skin], ['uHair', bald && !look.beard ? '#4a3a30' : look.hair], ['uShirt', f.shirt], ['uTrim', f.shirt], ['uShorts', f.shorts], ['uShoe', f.shoes], ['uBand', look.headband ?? '#ffffff'], ['uFrame', racquet.frame], ['uAccent', racquet.accent], ['uStrings', racquet.strings], ['uGripA', racquet.grip[0]], ['uGripB', racquet.grip[1]]] as const) gl.uniform3fv(u[k], rgb(v));
+    for (const [k, v] of [['uSkin', look.skin], ['uHair', bald && !look.beard ? '#4a3a30' : look.hair], ['uEyes', eyesOf(look)], ['uShirt', f.shirt], ['uTrim', f.shirt], ['uShorts', f.shorts], ['uShoe', f.shoes], ['uBand', look.headband ?? '#ffffff'], ['uFrame', racquet.frame], ['uAccent', racquet.accent], ['uStrings', racquet.strings], ['uGripA', racquet.grip[0]], ['uGripB', racquet.grip[1]]] as const) gl.uniform3fv(u[k], rgb(v));
     gl.uniform1f(u.uMouth, f.mouth);
     gl.uniform1f(u.uBlink, f.blink);
     gl.uniform1i(u.uUpper, f.crowd?.upper ? 1 : 0);

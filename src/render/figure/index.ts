@@ -1,6 +1,6 @@
 import type { Camera } from '../../engine/camera';
 import { clamp, lerp } from '../../engine/math';
-import { MEMBERS } from '../looks';
+import { MEMBERS, faceOf } from '../looks';
 import { RACQUETS } from '../racquet';
 import { setPainter, skeletonFor, type RigColors, type RigInput, type Skeleton } from '../rig';
 import { boneMatrices } from './bones';
@@ -225,7 +225,7 @@ export function figureFor(inp: RigInput, colors: RigColors, sway: V3 = [0, 0, 0]
   const tip = clamp((sk.handL[1] - 1.1) / 0.4, 0, 1);
   const up: V3 = held === 'bottle' ? [0, lerp(1, -0.45, tip), lerp(0, 0.9, tip)] : [0, 1, 0];
   return {
-    bones: boneMatrices(sk, { x: inp.x, z: inp.z, facing: inp.facing, hop, lefty: !!inp.lefty }, look.build, held ? { up } : null),
+    bones: boneMatrices(sk, { x: inp.x, z: inp.z, facing: inp.facing, hop, lefty: !!inp.lefty, skull: faceOf(look).wide }, look.build, held ? { up } : null),
     reach: reachOf(sk, W),
     x: inp.x, z: inp.z, look, racquet, held, sway, mouth: 0, blink: 0,
     shirt: colors.shirt,

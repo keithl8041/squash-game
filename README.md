@@ -98,7 +98,7 @@ Take your time: until you tap, your player bounces the ball on the floor with th
 
 **The court lights** are on a coin meter. The last booking left you two minutes. When it runs out the lights drop with a clunk: finish the rally in the gloom, and whoever loses it pays to bring them back. A coin buys four minutes, and `L` puts one in early. It's only for matches here, not online. **Settings → Court lights** keeps them always on.
 
-**Your look:** press `L` on the setup screen to choose how players 1 and 2 look: skin, hair, build, beard, glasses, headband, shorts or skirt, and racquet. `R` picks one at random and `U` goes back to how they usually look. Shirts stay blue and orange so you can tell who's who. Saved in your browser. Online, only you see it for now.
+**Your look:** press `L` on the setup screen to choose how players 1 and 2 look: skin, face (with realistic graphics), hair, build, beard, glasses, headband, shorts or skirt, and racquet. `R` picks one at random and `U` goes back to how they usually look. Shirts stay blue and orange so you can tell who's who. Saved in your browser. Online, only you see it for now.
 
 **Box league:** pick *Box League* on the setup screen. The club is split into three boxes of four, and you start in the bottom one. Play everyone in your box once, in any order: 3 points for a win, and 1 for losing if you took a game or got to 7 in the last one. The others play each other as you go. Then whoever won each box goes up and whoever came last goes down. The bottom box plays with the blue ball, the middle one red and the top one double yellow. Three members only turn up here: the Junior, the Veteran and the Left-Hander. Saved in your browser.
 

@@ -19,6 +19,8 @@ uniform vec3 uSway;
 uniform float uUp;
 /** Belly, bust, jowls, and 1 in trousers. */
 uniform vec4 uShape;
+/** Jaw, chin, nose, nostrils; and lips, cheekbones, brows, age. */
+uniform vec4 uFaceA, uFaceB;
 /** What this body adds to the standard one, before it's posed. */
 vec3 shaped(vec3 v, int mat) {
   if (mat == ${MAT.shirt} || mat == ${MAT.shorts} || mat == ${MAT.skirt}) {
@@ -28,8 +30,24 @@ vec3 shaped(vec3 v, int mat) {
     vec2 c = vec2(ax - .072, v.y - 1.27) / vec2(.058, .068);
     v.z -= b * .1 * front * (1. - .6 * smoothstep(.06, .2, ax)) + uShape.y * .05 * exp(-dot(c, c)) * front;
     v.x *= 1. + .13 * b;
-  } else if (mat == ${MAT.face} || mat == ${MAT.hair}) {
-    float y = v.y - 1.67;
+  } else if (mat == ${MAT.face} || mat == ${MAT.hair} || mat == ${MAT.beard}) {
+    float y = v.y - 1.67, z = v.z + .03, ax = abs(v.x);
+    float front = smoothstep(-.02, -.065, z);
+    float jaw = smoothstep(-.02, -.062, y) * smoothstep(-.14, -.112, y) * smoothstep(.03, -.0, z);
+    v.x *= 1. + .1 * uFaceA.x * jaw;
+    v.y -= .014 * uFaceA.y * smoothstep(-.055, -.1, y) * front;
+    v.z -= .005 * uFaceA.y * smoothstep(-.075, -.1, y) * front;
+    // The nose: how far it comes out and down, then how wide it is.
+    float tip = smoothstep(-.086, -.1, z);
+    float n = tip * exp(-ax * ax / .0003 - (y + .016) * (y + .016) / .0006);
+    v.z -= .0085 * uFaceA.z * n;
+    v.y -= .004 * uFaceA.z * n;
+    v.x *= 1. + .32 * uFaceA.w * tip * smoothstep(.028, .018, ax) * exp(-(y + .027) * (y + .027) / .00018);
+    v.z -= .0035 * uFaceB.x * front * exp(-ax * ax / .0004 - (y + .0585) * (y + .0585) / .00009);
+    vec3 c = (vec3(ax, y, z) - vec3(.05, -.016, -.058)) / .021;
+    float ch = uFaceB.y * exp(-dot(c, c));
+    v.x += sign(v.x) * .0055 * ch;
+    v.z -= .003 * ch;
     float j = uShape.z * smoothstep(0., -.065, y) * smoothstep(-.2, -.13, y);
     v.x *= 1. + .17 * j;
   }
@@ -112,11 +130,28 @@ flat in int vMat;
 uniform vec3 uSkin, uHair, uShirt, uTrim, uShorts, uShoe, uBand, uFrame, uAccent, uStrings, uGripA, uGripB;
 uniform vec3 uToLight, uEye;
 uniform float uBrows, uStubble, uPixel, uCurl, uSkirt, uMouth, uBlink;
+uniform vec4 uFaceA, uFaceB;
+uniform vec3 uEyes;
+/** Nape, side and temples (as in HAIRLINE), and how much hair there is. */
+uniform vec4 uLine;
+uniform float uFade, uBeard;
 uniform int uCrowd, uUpper;
 uniform sampler2D uDepth;
 out vec4 frag;
 ${NOISE}
 vec3 lin(vec3 c) { return pow(c, vec3(2.2)); }
+float ell(vec3 p, vec3 c, vec3 r) { p = (p - c) / r; float k = length(p); return k * (k - 1.) / max(length(p / r), 1e-4); }
+float smin2(float a, float b, float k) { float h = max(k - abs(a - b), 0.) / k; return min(a, b) - h * h * k * .25; }
+/** Distance (m) outside the line hair grows to: below 0 where there is hair. edge leaves out hair that hangs clear of the skin. */
+float hairline(vec3 l, bool edge) {
+  vec3 a = vec3(abs(l.x), l.yz);
+  float brow = smin2(ell(l, vec3(0., -.052, -.094), vec3(.079, .112, .081)), ell(l, vec3(0., -.03, -.066), vec3(.12, .06, .05)), .03);
+  float front = -smin2(brow, ell(a, vec3(.043, .056, -.072), vec3(.024, .026, .034)) + .03 * (1. - uLine.z), .02);
+  if (edge && uLine.x < -.09) return front;
+  return max(front, uLine.y + (uLine.x - uLine.y) * smoothstep(.012, .06, l.z) - l.y);
+}
+/** Strands crossing an edge, 0..1. */
+float wisps(vec3 l) { return .65 * noise(vec3(atan(l.x, -l.z) * 62., l.y * 210., 3.)) + .35 * noise(l * 520.); }
 float shadow() {
   if (uCrowd > 0) return .75;
   float a = grain(gl_FragCoord.xy) * 6.283, s = 0.;
@@ -159,7 +194,7 @@ void main() {
       col = mix(col, flush, .75 * smoothstep(.02, .004, distance(c, vec3(0., -.027, -.114))));
       col = mix(col, flush, .6 * smoothstep(.03, .01, distance(c, vec3(.084, 0., .016))));
       // Lips, with a darker line between them.
-      float lip = smoothstep(1.12, .8, length(vec2(l.x / .0215, (l.y + .0585 + l.x * l.x * 6.) / .0098))) * step(l.z, -.07);
+      float lip = smoothstep(1.12, .8, length(vec2(l.x / .0215, (l.y + .0585 + l.x * l.x * 6.) / (.0098 * (1. + .28 * uFaceB.x))))) * step(l.z, -.07);
       col = mix(col, col * vec3(.92, .55, .53), lip * .8);
       col *= 1. - .6 * lip * smoothstep(.0022, .0004, abs(l.y + .0585 + l.x * l.x * 7.));
       rough = mix(rough, .38, lip);
@@ -170,11 +205,29 @@ void main() {
       skin *= 1. - gape;
       // Brows.
       float by = l.y - (.0305 + .004 * smoothstep(.012, .034, ax) - .009 * smoothstep(.034, .054, ax));
-      float brow = band(ax, .0125, .05, .003) * smoothstep(.0052, .0018, abs(by) + .0022 * smoothstep(.03, .052, ax)) * step(l.z, -.045);
-      col = mix(col, lin(uHair) * .8, brow * uBrows * (.7 + .3 * noise(l * vec3(900., 300., 300.))));
+      float brow = band(ax, .0125, .05, .003) * smoothstep(.0052 * uBrows, .0018 * uBrows, abs(by) + .0022 * smoothstep(.03, .052, ax)) * step(l.z, -.045);
+      col = mix(col, lin(uHair) * .8, brow * min(uBrows, 1.) * (.7 + .3 * noise(l * vec3(900., 300., 300.))));
       // A shaved chin and head still show where the hair would be.
       float jaw = smoothstep(-.03, -.05, l.y) * smoothstep(-.12, -.1, l.y) * smoothstep(.02, -.02, l.z) * (1. - lip) * smoothstep(-.015, .005, .02 - abs(l.y + .062) + .02 * step(.03, ax));
       col = mix(col, col * vec3(.74, .76, .8), jaw * uStubble);
+      // Years: folds from nose to mouth, lines across the forehead, bags under the eyes.
+      vec2 s0 = vec2(ax, l.y) - vec2(.0165, -.031), s1 = vec2(.0125, -.031);
+      float fold = length(s0 - s1 * clamp(dot(s0, s1) / dot(s1, s1), 0., 1.));
+      float age = uFaceB.w, ahead = step(l.z, -.05);
+      col *= 1. - (.1 + .3 * age) * smoothstep(.0045, .0005, fold) * ahead;
+      float wave = l.y + .0025 * sin(l.x * 90.) + 12. * l.x * l.x * .08;
+      float lines = smoothstep(.0016, .0003, abs(mod(wave - .0465, .0095) - .0047)) * band(wave, .047, .073, .003) * smoothstep(.042, .02, ax);
+      col *= 1. - .24 * age * lines * ahead;
+      col *= 1. - (.05 + .2 * age) * smoothstep(.004, .0008, abs(length(vec2(ax - .0315, (l.y - .008) * 1.1)) - .0215)) * step(l.y, -.004) * ahead;
+      // Hair thins out over the last centimetre before it stops, instead of ending in a hard edge.
+      float strand = wisps(l);
+      float root = smoothstep(.0065, -.0025, hairline(l, false) + (strand - .5) * .009);
+      root = max(root, .42 * smoothstep(.015, .0, hairline(l, false)));
+      root *= smoothstep(-.002, .005, ell(vec3(ax, l.yz), vec3(.082, -.002, .014), vec3(.013, .036, .024))) * uLine.w;
+      col = mix(col, lin(uHair) * (.6 + .5 * strand), root); rough = mix(rough, .8, root); skin *= 1. - .8 * root;
+      // The same round a beard.
+      float grows = smoothstep(-.004, -.012, l.y + .024 - .034 * smoothstep(.043, .066, ax) + (strand - .5) * .014) * smoothstep(-.135, -.115, l.y) * smoothstep(.03, .01, l.z) * smoothstep(.95, 1.25, length(vec2(l.x / .0235, (l.y + .0585) / .0095)));
+      col = mix(col, lin(uHair) * (.6 + .5 * strand), grows * uBeard);
     }
   } else if (vMat == ${MAT.shirt}) {
     // Dyed cloth is never as bright as a screen colour.
@@ -221,14 +274,22 @@ void main() {
     float sole = smoothstep(-.036 + w, -.036 - w, l.y);
     col = mix(col, mix(lin(vec3(.95)), lin(vec3(.62, .4, .22)), smoothstep(-.053, -.056, l.y)), sole);
     rough = mix(.75, .55, sole); cloth = .3 * (1. - sole);
-  } else if (vMat == ${MAT.hair} || vMat == ${MAT.tail}) {
+  } else if (vMat == ${MAT.hair} || vMat == ${MAT.tail} || vMat == ${MAT.beard}) {
+    if (uPixel < .012) {
+      float strand = wisps(l);
+      if (vMat == ${MAT.hair}) {
+        if (hairline(l, true) > -.0055 * strand) discard;
+        // Clippered shorter down the sides: more and more skin shows through.
+        if (uFade > 0. && strand > .25 + 1.1 * smoothstep(-.05, .035, l.y)) discard;
+      } else if (vMat == ${MAT.beard} && l.y + .028 - .03 * smoothstep(.045, .066, abs(l.x)) > -.006 * strand) discard;
+    }
     vec3 h = lin(uHair);
     vec3 q = vMat == ${MAT.tail} ? l * vec3(260., 26., 260.) : vec3(atan(l.x, l.z) * 34., l.y * 34., length(l) * 130.);
     float st = noise(q) * .6 + noise(q * 2.3) * .4;
     col = h * (.55 + .8 * mix(.5, st, .4 + .6 * fine));
     // Curls are dark between the coils.
     float coil = noise(l * 62.) + .5 * noise(l * 130. + 5.);
-    col *= mix(1., smoothstep(.35, 1.05, coil) * 1.1 + .22, uCurl);
+    col *= mix(1., smoothstep(.35, 1.05, coil) * 1.1 + .22, vMat == ${MAT.beard} ? .35 : uCurl);
     rough = .5; spec = .025 + .03 * st;
     N = normalize(N + (st - .5) * .5 * vec3(N.z, .3, -N.x));
   } else if (vMat == ${MAT.band}) { col = lin(uBand) * (.8 + .2 * noise(r * 260.)); cloth = 1.; }
@@ -256,7 +317,7 @@ void main() {
   else if (vMat == ${MAT.eye}) {
     vec3 e = normalize(l);
     float a = length(vec2(e.x * .97, e.y));
-    col = mix(vec3(.74, .7, .67), mix(vec3(.13, .07, .035), vec3(.008), smoothstep(.27, .23, a)), smoothstep(.52, .47, a));
+    col = mix(vec3(.74, .7, .67), mix(lin(uEyes), vec3(.008), smoothstep(.27, .23, a)), smoothstep(.52, .47, a));
     col *= mix(.4, 1., smoothstep(.5, .1, e.y)); rough = .1; spec = .05;
     // Lids: skin over the ball, but for an almond opening, with lashes along the top.
     float gap = (e.y > 0. ? .4 : .34) - .62 * e.x * e.x - (e.y > 0. ? .05 * e.x : 0.);
@@ -314,7 +375,7 @@ void main() {
   float F = spec + (1. - spec) * pow(1. - max(dot(H, V), 0.), 5.);
   float fres = spec + (1. - spec) * pow(1. - nv, 5.) * (1. - rough) * .9;
   vec3 shine = vec3(1.5) * D * F * .25 * max(nl, 0.) * sh / mix(nv, 1., .5) + amb * fres * open;
-  if (vMat == ${MAT.hair} || vMat == ${MAT.tail}) shine *= .55;
+  if (vMat == ${MAT.hair} || vMat == ${MAT.tail} || vMat == ${MAT.beard}) shine *= .55;
   if (cloth > .5) shine += col * pow(1. - nv, 3.) * .35 * open;
   vec3 c = col * light * .8 + shine;
   if (uCrowd > 0) c *= vec3(.66, .61, .58);

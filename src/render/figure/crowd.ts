@@ -1,6 +1,6 @@
 import type { Camera } from '../../engine/camera';
 import { clamp, lerp } from '../../engine/math';
-import { BUILDS, type Build, type HairStyle, type Look } from '../looks';
+import { BUILDS, FACE_NAMES, faceOf, type Build, type HairStyle, type Look } from '../looks';
 import { RACQUETS } from '../racquet';
 import { ik, type Skeleton } from '../rig';
 import { boneMatrices } from './bones';
@@ -75,7 +75,7 @@ export function crowdSkeleton(p: Pose): Skeleton {
   const { half, stoop, build } = BODIES[p.shape ?? 'average'];
   const walk = p.stride !== null;
   const s = p.stride ?? 0;
-  const hip = (p.sit ? 0.513 / p.size : walk ? 0.96 : 0.985) + p.up * (p.sit ? 0.5 : 1) + (walk ? 0.012 * Math.cos(2 * s) : 0);
+  const hip = (p.sit ? 0.513 / p.size : walk ? 0.965 : 0.996) + p.up * (p.sit ? 0.5 : 1) + (walk ? 0.012 * Math.cos(2 * s) : 0);
   const over = k * 1.12 + p.sink * 0.22 + (p.sit ? -0.06 : 0) + (walk ? 0.05 : 0) + 0.13 * stoop * (1 - k);
   const back = k * 0.14;
   const pelvis: V3 = [p.sway, hip - 0.06 * k, back];
@@ -135,19 +135,22 @@ export function crowdSkeleton(p: Pose): Skeleton {
   };
 }
 
-function lookFor(d: Dress, build: Build): Look {
+function lookFor(d: Dress, shape: Shape): Look {
+  const { build } = BODIES[shape];
+  // One each of the others, before anyone's face comes round again.
+  const face = shape === 'older' ? 'weathered' : shape === 'child' ? 'round' : shape === 'petite' ? 'soft' : FACE_NAMES[looks.size % (FACE_NAMES.length - 1)];
   const n = Math.floor(d.phase * 10);
   const style: HairStyle = d.cut === 'long' ? 'bob' : d.cut === 'receding' ? 'crop' : n % 3 === 1 ? 'curly' : 'short';
-  return { skin: d.skin, hair: d.hair, style, build, beard: d.cut !== 'long' && n % 4 === 1, glasses: n % 5 === 2 };
+  return { face, skin: d.skin, hair: d.hair, style, build, beard: d.cut !== 'long' && n % 4 === 1, glasses: n % 5 === 2 };
 }
 const looks = new Map<number, Look>();
 
 /** Ready to draw. `upper`: only from the waist up, for putting back on top of a table. */
 export function crowdFigure(p: Pose, d: Dress, upper = false): Figure {
   let look = looks.get(d.phase);
-  if (!look) looks.set(d.phase, (look = lookFor(d, BODIES[p.shape ?? 'average'].build)));
+  if (!look) looks.set(d.phase, (look = lookFor(d, p.shape ?? 'average')));
   const sk = crowdSkeleton(p);
-  const at = { x: p.x, z: p.z, facing: p.facing, hop: p.y, lefty: false, size: p.size };
+  const at = { x: p.x, z: p.z, facing: p.facing, hop: p.y, lefty: false, size: p.size, skull: faceOf(look).wide };
   return {
     bones: boneMatrices(sk, at, look.build, null),
     reach: reachOf(sk, world(p)),
