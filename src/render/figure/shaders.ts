@@ -1,0 +1,319 @@
+import { ARM_OUT, BONES, MAT, SOCK_TOP } from './anatomy';
+
+const ROWS = BONES * 3;
+const f = (n: number) => n.toFixed(4);
+
+/** Skinning, shared by the picture and the shadow map. */
+const SKIN = `#version 300 es
+precision highp float;
+layout(location=0) in vec3 aPos;
+layout(location=1) in vec4 aLocal;
+layout(location=2) in vec3 aNormal;
+layout(location=3) in uvec4 aBone;
+layout(location=4) in vec4 aWeight;
+layout(location=5) in uvec4 aMat;
+uniform vec4 uBones[${ROWS}];
+uniform mat4 uView;
+uniform vec3 uSway;
+void place(out vec3 p, out vec3 n) {
+  vec4 a = vec4(0.), b = vec4(0.), c = vec4(0.);
+  for (int i = 0; i < 4; i++) {
+    int k = int(aBone[i]) * 3;
+    a += uBones[k] * aWeight[i];
+    b += uBones[k + 1] * aWeight[i];
+    c += uBones[k + 2] * aWeight[i];
+  }
+  vec4 v = vec4(aPos, 1.);
+  p = vec3(dot(a, v), dot(b, v), dot(c, v)) + uSway * (float(aMat.z) / 85.);
+  n = normalize(vec3(dot(a.xyz, aNormal), dot(b.xyz, aNormal), dot(c.xyz, aNormal)));
+}
+`;
+
+export const BODY_VS = `${SKIN}
+uniform mat4 uLight;
+uniform float uNearer;
+out vec3 vWorld, vNormal, vLocal, vRest, vLight;
+out float vOpen;
+flat out int vMat;
+void main() {
+  vec3 p, n;
+  place(p, n);
+  vWorld = p; vNormal = n; vRest = aPos;
+  vLocal = aLocal.xyz * 32767. / 16383.;
+  vOpen = float(aMat.y) / 255.;
+  vMat = int(aMat.x);
+  vLight = (uLight * vec4(p + n * .012, 1.)).xyz * .5 + .5;
+  gl_Position = uView * vec4(p, 1.);
+  // A shirt hangs outside the shorts, and a skirt over them, however the hips bend.
+  float over = vMat == ${MAT.shirt} ? smoothstep(1.12, .98, aPos.y) * .055 : vMat == ${MAT.skirt} ? .035 : 0.;
+  gl_Position.z -= over * uNearer * gl_Position.w;
+}`;
+
+export const DEPTH_VS = `${SKIN}
+void main() {
+  vec3 p, n;
+  place(p, n);
+  gl_Position = uView * vec4(p, 1.);
+}`;
+export const DEPTH_FS = `#version 300 es
+precision mediump float;
+void main() {}`;
+
+const NOISE = `
+float hash(vec3 p) { p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float noise(vec3 x) {
+  vec3 i = floor(x), f = fract(x);
+  f = f * f * (3. - 2. * f);
+  return mix(mix(mix(hash(i), hash(i + vec3(1,0,0)), f.x), mix(hash(i + vec3(0,1,0)), hash(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(hash(i + vec3(0,0,1)), hash(i + vec3(1,0,1)), f.x), mix(hash(i + vec3(0,1,1)), hash(i + vec3(1,1,1)), f.x), f.y), f.z);
+}
+float grain(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }
+vec2 spiral(int i, int n, float a) { float r = sqrt((float(i) + .5) / float(n)); float t = float(i) * 2.39996 + a; return r * vec2(cos(t), sin(t)); }
+`;
+
+/**
+ * Lit like a court: a bright panel overhead and a little behind us, white
+ * walls all round, and warm light coming back up off the wooden floor.
+ */
+export const BODY_FS = `#version 300 es
+precision highp float;
+precision highp sampler2D;
+in vec3 vWorld, vNormal, vLocal, vRest, vLight;
+in float vOpen;
+flat in int vMat;
+uniform vec3 uSkin, uHair, uShirt, uTrim, uShorts, uShoe, uBand, uFrame, uAccent, uStrings, uGripA, uGripB;
+uniform vec3 uToLight, uEye;
+uniform float uBrows, uStubble, uPixel, uCurl, uSkirt;
+uniform sampler2D uDepth;
+out vec4 frag;
+${NOISE}
+vec3 lin(vec3 c) { return pow(c, vec3(2.2)); }
+float shadow() {
+  float a = grain(gl_FragCoord.xy) * 6.283, s = 0.;
+  for (int i = 0; i < 12; i++) s += step(vLight.z - .003, texture(uDepth, vLight.xy + spiral(i, 12, a) * .0065).r);
+  return s / 12.;
+}
+/** Soft-edged stripe: 1 inside. */
+float band(float v, float lo, float hi, float w) { return smoothstep(lo - w, lo + w, v) * (1. - smoothstep(hi - w, hi + w, v)); }
+void main() {
+  vec3 N = normalize(vNormal);
+  vec3 V = normalize(uEye);
+  if (dot(N, V) < -.2 && vMat != ${MAT.strings}) N = -N;
+  vec3 col = vec3(.5);
+  float rough = .8, spec = .04, skin = 0., cloth = 0., open = vOpen, alpha = 1.;
+  vec3 l = vLocal, r = vRest;
+  float w = max(.0008, uPixel * .6);
+  float fine = smoothstep(.006, .002, uPixel);
+  if (vMat == ${MAT.skin} || vMat == ${MAT.racquetArm} || vMat == ${MAT.leg} || vMat == ${MAT.face}) {
+    col = lin(uSkin); skin = 1.; rough = .5;
+    // Blood near the surface: knuckles, knees, elbows, cheeks, nose and ears.
+    float mott = noise(r * 26.) * .6 + noise(r * 70.) * .4;
+    col *= .93 + .14 * mott;
+    vec3 flush = col * vec3(1.16, .84, .8);
+    if (vMat == ${MAT.leg}) {
+      col = mix(col, flush, .6 * smoothstep(.07, .0, distance(l, vec3(0., -.47, -.05))));
+      float sock = smoothstep(${f(SOCK_TOP)} + w, ${f(SOCK_TOP)} - w, l.y);
+      float rib = .5 + .5 * sin(atan(l.z, l.x) * 46.);
+      vec3 white = lin(vec3(.93)) * (.9 + .1 * mix(.7, rib, fine));
+      white = mix(white, lin(uTrim), band(l.y, ${f(SOCK_TOP)} - .044, ${f(SOCK_TOP)} - .026, w));
+      col = mix(col, white, sock); skin = 1. - sock; cloth = sock; rough = mix(rough, .95, sock);
+    } else if (vMat == ${MAT.racquetArm}) {
+      float sb = band(l.y, -.545, -.487, w);
+      col = mix(col, lin(uGripA) * (.8 + .2 * noise(r * 300.)), sb); skin = 1. - sb; cloth = sb; rough = mix(rough, 1., sb);
+    }
+    if (vMat == ${MAT.skin} || vMat == ${MAT.racquetArm}) col = mix(col, flush, .5 * smoothstep(.05, .0, distance(l, vec3(0., -.3, .03))) * skin);
+    if (vMat == ${MAT.face}) {
+      float ax = abs(l.x);
+      vec3 c = vec3(ax, l.yz);
+      col = mix(col, flush, .32 * smoothstep(.04, .004, distance(c, vec3(.043, -.026, -.075))));
+      col = mix(col, flush, .75 * smoothstep(.02, .004, distance(c, vec3(0., -.027, -.114))));
+      col = mix(col, flush, .6 * smoothstep(.03, .01, distance(c, vec3(.084, 0., .016))));
+      // Lips, with a darker line between them.
+      float lip = smoothstep(1.12, .8, length(vec2(l.x / .0215, (l.y + .0585 + l.x * l.x * 6.) / .0098))) * step(l.z, -.07);
+      col = mix(col, col * vec3(.92, .55, .53), lip * .8);
+      col *= 1. - .6 * lip * smoothstep(.0022, .0004, abs(l.y + .0585 + l.x * l.x * 7.));
+      rough = mix(rough, .38, lip);
+      // Brows.
+      float by = l.y - (.0305 + .004 * smoothstep(.012, .034, ax) - .009 * smoothstep(.034, .054, ax));
+      float brow = band(ax, .0125, .05, .003) * smoothstep(.0052, .0018, abs(by) + .0022 * smoothstep(.03, .052, ax)) * step(l.z, -.045);
+      col = mix(col, lin(uHair) * .8, brow * uBrows * (.7 + .3 * noise(l * vec3(900., 300., 300.))));
+      // A shaved chin and head still show where the hair would be.
+      float jaw = smoothstep(-.03, -.05, l.y) * smoothstep(-.12, -.1, l.y) * smoothstep(.02, -.02, l.z) * (1. - lip) * smoothstep(-.015, .005, .02 - abs(l.y + .062) + .02 * step(.03, ax));
+      col = mix(col, col * vec3(.74, .76, .8), jaw * uStubble);
+    }
+  } else if (vMat == ${MAT.shirt}) {
+    col = lin(uShirt); cloth = 1.;
+    vec3 dark = col * .42;
+    // Side panels, a collar and cuffs in a darker shade, and a stripe across the shoulders.
+    float ang = abs(atan(r.x, -r.z + .004) / 3.14159);
+    vec3 a = vec3(abs(r.x), r.yz);
+    float down = dot(a - vec3(.19, 1.42, 0.), vec3(${f(Math.sin(ARM_OUT))}, ${f(-Math.cos(ARM_OUT))}, 0.));
+    float out_ = length(a - vec3(.19, 1.42, 0.) - down * vec3(${f(Math.sin(ARM_OUT))}, ${f(-Math.cos(ARM_OUT))}, 0.));
+    float sleeve = smoothstep(.105, .095, out_) * step(.2, abs(r.x));
+    float cuff = smoothstep(.168 - w, .168 + w, down) * sleeve;
+    float side = band(ang, .44, .56, .006) * smoothstep(1.3, 1.28, r.y) * (1. - sleeve);
+    float neck = smoothstep(1.505 - w, 1.505 + w, r.y);
+    float yoke = band(r.y + .12 * abs(r.x), 1.405, 1.417, w) * step(0., r.z) * smoothstep(.2, .18, abs(r.x));
+    col = mix(col, dark, max(side * .85, max(cuff, neck)));
+    col = mix(col, vec3(.9), yoke * .85);
+    float seam = max(band(r.y, .851, .853, w), band(down, .158, .16, w) * sleeve) * fine;
+    col *= 1. - .3 * seam;
+  } else if (vMat == ${MAT.shorts}) {
+    // Short ones, under a skirt.
+    if (uSkirt > .5 && dot(vec3(abs(r.x), r.yz) - vec3(.1, .95, 0.), vec3(.1593, -.9872, 0.)) > .215) discard;
+    col = lin(uShorts); cloth = 1.;
+    float s = band(abs(atan(r.x, -r.z) / 3.14159 ), .47, .53, .008) * step(r.y, .98);
+    col = mix(col, lin(uTrim), s * .8);
+    col *= 1. - .35 * band(r.y, 1.0, 1.004, w) * fine;
+  } else if (vMat == ${MAT.skirt}) {
+    col = lin(vec3(.93)); cloth = 1.;
+    col *= .82 + .18 * smoothstep(-.8, .6, sin(atan(r.z, r.x) * 22.));
+    col = mix(col, lin(uTrim), band(r.y, .735, .747, w));
+  } else if (vMat == ${MAT.shoe}) {
+    vec3 up = lin(uShoe);
+    float knit = noise(l * vec3(420., 420., 300.));
+    col = up * (.82 + .3 * knit * fine);
+    float toe = smoothstep(-.125, -.15, l.z + .3 * l.y);
+    col = mix(col, up * .5, toe * smoothstep(-.012, -.03, l.y));
+    float heel = smoothstep(.045, .06, l.z);
+    col = mix(col, vec3(.85), heel * .8);
+    // Laces up the front, and a swoosh of white down the side.
+    float lace = band(abs(l.x), -.1, .017, .002) * band(l.z, -.098, -.025, .004) * smoothstep(-.02, -.005, l.y + .18 * -l.z);
+    col = mix(col, mix(vec3(.85), up * .35, smoothstep(.2, .5, abs(fract(l.z * 72.) - .5))), lace);
+    float dash = band(l.y + .55 * l.z + .02 * sin(l.z * 30.), -.052, -.036, .002) * step(.024, abs(l.x)) * band(l.z, -.07, .03, .003);
+    col = mix(col, vec3(.88), dash);
+    float sole = smoothstep(-.036 + w, -.036 - w, l.y);
+    col = mix(col, mix(lin(vec3(.95)), lin(vec3(.62, .4, .22)), smoothstep(-.053, -.056, l.y)), sole);
+    rough = mix(.75, .55, sole); cloth = .3 * (1. - sole);
+  } else if (vMat == ${MAT.hair} || vMat == ${MAT.tail}) {
+    vec3 h = lin(uHair);
+    vec3 q = vMat == ${MAT.tail} ? l * vec3(260., 26., 260.) : vec3(atan(l.x, l.z) * 34., l.y * 34., length(l) * 130.);
+    float st = noise(q) * .6 + noise(q * 2.3) * .4;
+    col = h * (.55 + .8 * mix(.5, st, .4 + .6 * fine));
+    // Curls are dark between the coils.
+    float coil = noise(l * 62.) + .5 * noise(l * 130. + 5.);
+    col *= mix(1., smoothstep(.35, 1.05, coil) * 1.1 + .22, uCurl);
+    rough = .5; spec = .025 + .03 * st;
+    N = normalize(N + (st - .5) * .5 * vec3(N.z, .3, -N.x));
+  } else if (vMat == ${MAT.band}) { col = lin(uBand) * (.8 + .2 * noise(r * 260.)); cloth = 1.; }
+  else if (vMat == ${MAT.frame}) {
+    col = lin(uFrame);
+    float tip = max(smoothstep(.572 - w, .572 + w, r.y), band(r.y, .255, .33, w));
+    col = mix(col, lin(uAccent), tip);
+    rough = .28; spec = .06;
+  } else if (vMat == ${MAT.grip}) {
+    float t = fract(r.y * 36. + atan(r.x, r.z) / 6.2832);
+    col = mix(lin(uGripA), lin(uGripB), band(t, .06, .42, .05)); rough = .9;
+    col *= .75 + .25 * smoothstep(.0, .06, abs(t - .5));
+  } else if (vMat == ${MAT.strings}) {
+    // Gaps of 9 mm: drawn as strings close up, as a haze from further off.
+    vec2 g = abs(fract(r.xy / .0115 + .5) - .5) * .0115;
+    float t = .0008 + uPixel * .35;
+    float s = max(1. - smoothstep(t * .5, t * 1.4, g.x), 1. - smoothstep(t * .5, t * 1.4, g.y));
+    alpha = mix(.3, s * clamp(.0021 / t, .3, .95), smoothstep(.009, .004, uPixel));
+    col = lin(uStrings); rough = .4;
+  } else if (vMat == ${MAT.glasses}) { col = vec3(.02); rough = .25; spec = .06; }
+  else if (vMat == ${MAT.felt}) { col = lin(vec3(.78, .1, .13)); cloth = 1.; }
+  else if (vMat == ${MAT.fur}) { col = vec3(.88) * (.8 + .25 * noise(r * 240.)); cloth = 1.; }
+  else if (vMat == ${MAT.bottle}) { col = mix(lin(vec3(.28, .72, .98)), vec3(.88), step(.085, r.y)); rough = .22; spec = .06; }
+  else if (vMat == ${MAT.towel}) { col = vec3(.84) * (.8 + .2 * noise(r * 320.)); col = mix(col, lin(uShirt), band(r.y, -.29, -.25, w)); cloth = 1.; }
+  else if (vMat == ${MAT.eye}) {
+    vec3 e = normalize(l);
+    float a = length(vec2(e.x * .97, e.y));
+    col = mix(vec3(.74, .7, .67), mix(vec3(.13, .07, .035), vec3(.008), smoothstep(.27, .23, a)), smoothstep(.52, .47, a));
+    col *= mix(.4, 1., smoothstep(.5, .1, e.y)); rough = .1; spec = .05;
+    // Lids: skin over the ball, but for an almond opening, with lashes along the top.
+    float gap = (e.y > 0. ? .4 : .34) - .62 * e.x * e.x - (e.y > 0. ? .05 * e.x : 0.);
+    float shut = abs(e.y) - gap;
+    if (e.z > -.12) shut = 1.;
+    float lid = smoothstep(-.03, .03, shut);
+    col = mix(col, lin(uSkin) * vec3(.95, .82, .78), lid);
+    col = mix(col, vec3(.02, .013, .01), smoothstep(.13, .03, abs(shut - (e.y > 0. ? .02 : .0))) * (e.y > 0. ? .95 : .35));
+    rough = mix(rough, .5, lid); skin = lid; spec = .04;
+  }
+  // Weave and creases, faded out with distance so they never shimmer.
+  if (cloth > .5) {
+    // Creases run down from the shoulders and pull round the waist; ridged, so they read as folds and not stains.
+    float turn_ = atan(r.x, r.z);
+    vec3 q = vec3(turn_ * 5.5 + r.y * 3.5 * sign(r.x), r.y * 4.5, 1.7);
+    float e = .045;
+    vec2 at0 = q.xy;
+    float h0 = 1. - abs(2. * noise(vec3(at0, 1.7)) - 1.);
+    float hx = 1. - abs(2. * noise(vec3(at0 + vec2(e * 3., 0.), 1.7)) - 1.);
+    float hy = 1. - abs(2. * noise(vec3(at0 + vec2(0., e * 3.), 1.7)) - 1.);
+    vec3 T = normalize(cross(vec3(0., 1., 0.), N) + vec3(1e-4));
+    float deep = (.35 + .65 * smoothstep(1.4, 1.05, r.y)) * cloth;
+    N = normalize(N - (T * (hx - h0) * 1.1 + vec3(0., 1., 0.) * (hy - h0) * .5) * deep);
+    col *= 1. - .1 * deep * smoothstep(.5, .1, h0);
+    col *= mix(1., .9 + .2 * hash(floor(r * 900.)), fine * .5);
+    spec = .03;
+  }
+
+  vec3 L = uToLight;
+  float nl = dot(N, L);
+  float sh = shadow();
+  // Skin lets light through: the edge of the shade is soft and red.
+  vec3 wrap = mix(vec3(.06 + .14 * cloth), vec3(.42, .2, .14), skin);
+  vec3 lit = clamp((vec3(nl) + wrap) / (1. + wrap), 0., 1.) * mix(vec3(sh), pow(vec3(sh), vec3(.62, 1.05, 1.15)), skin);
+  open *= mix(1., .72 + .28 * smoothstep(0., .55, vWorld.y), 1.);
+  vec3 sky = vec3(.8, .86, .95), walls = vec3(.62, .62, .62), wood = vec3(.56, .38, .22);
+  vec3 amb = mix(walls, N.y > 0. ? sky : wood, abs(N.y)) * (.35 + .65 * open);
+  vec3 warm = mix(vec3(1.), mix(col / max(max(col.r, col.g), .02), vec3(1.), .55), 1. - open);
+  vec3 light = vec3(1.82, 1.75, 1.62) * lit + amb * .58 * warm;
+  vec3 H = normalize(L + V);
+  float nh = max(dot(N, H), 0.), nv = max(dot(N, V), .02);
+  float a2 = rough * rough * rough * rough;
+  float D = a2 / (3.1416 * pow(nh * nh * (a2 - 1.) + 1., 2.));
+  float F = spec + (1. - spec) * pow(1. - max(dot(H, V), 0.), 5.);
+  float fres = spec + (1. - spec) * pow(1. - nv, 5.) * (1. - rough) * .9;
+  vec3 shine = vec3(1.5) * D * F * .25 * max(nl, 0.) * sh / mix(nv, 1., .5) + amb * fres * open;
+  if (vMat == ${MAT.hair} || vMat == ${MAT.tail}) shine *= .55;
+  if (cloth > .5) shine += col * pow(1. - nv, 3.) * .35 * open;
+  vec3 c = col * light * .92 + shine;
+  // Film-like shoulder, so white kit keeps its folds.
+  c = c * (1. + c * .12) / (1. + c * .42);
+  frag = vec4(pow(c * 1.17, vec3(1. / 2.2)) * alpha, alpha);
+}`;
+
+export const FLOOR_VS = `#version 300 es
+precision highp float;
+layout(location=0) in vec2 aAt;
+uniform mat4 uView, uLight;
+uniform vec4 uArea;
+out vec3 vLight;
+out vec2 vAt;
+void main() {
+  vec3 p = vec3(uArea.x + aAt.x * uArea.z, 0., uArea.y + aAt.y * uArea.z);
+  vAt = aAt;
+  vLight = (uLight * vec4(p, 1.)).xyz * .5 + .5;
+  gl_Position = uView * vec4(p, 1.);
+}`;
+
+/** The shadow on the floor: sharp where a foot stands, softer the higher the thing casting it. */
+export const FLOOR_FS = `#version 300 es
+precision highp float;
+precision highp sampler2D;
+in vec3 vLight;
+in vec2 vAt;
+uniform sampler2D uDepth;
+uniform float uDeep;
+out vec4 frag;
+${NOISE}
+void main() {
+  float a = grain(gl_FragCoord.xy) * 6.283, near = 0., n = 0.;
+  for (int i = 0; i < 16; i++) {
+    float d = texture(uDepth, vLight.xy + spiral(i, 16, a) * .075).r;
+    if (d < vLight.z - .002) { near += vLight.z - d; n += 1.; }
+  }
+  float dark = 0.;
+  if (n > 0.) {
+    float high = near / n * uDeep;
+    float r = .004 + .034 * high;
+    for (int i = 0; i < 28; i++) dark += step(texture(uDepth, vLight.xy + spiral(i, 28, a) * r).r, vLight.z - .002);
+    dark /= 28.;
+    dark *= mix(.62, .3, smoothstep(0., 1.5, high));
+  }
+  // The panel is wide: a broad, faint pool of shade under the whole body.
+  dark = 1. - (1. - dark) * (1. - .16 * smoothstep(.45, .0, length(vAt)));
+  frag = vec4(vec3(.1, .055, .02) * dark, dark);
+}`;

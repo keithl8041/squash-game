@@ -523,7 +523,7 @@ function turnPose(p: Pose, a: number): Pose {
 
 
 /** Two-bone IK: returns [joint, end] given root, target, bone lengths and a pole point. */
-function ik(root: V3, target: V3, l1: number, l2: number, pole: V3): [V3, V3] {
+export function ik(root: V3, target: V3, l1: number, l2: number, pole: V3): [V3, V3] {
   const toT = sub(target, root);
   const d = clamp(len3(toT), 0.05, (l1 + l2) * 0.999);
   const dir = norm(toT);
@@ -543,6 +543,9 @@ export interface Skeleton {
   head: V3;
   /** Unit forward of the head (for hair / face). */
   headFwd: V3;
+  /** Nod (rad, + up) and tilt of the head, on top of that. */
+  headPitch?: number;
+  headRoll?: number;
   hipL: V3; hipR: V3;
   kneeL: V3; kneeR: V3;
   footL: V3; footR: V3;
@@ -667,7 +670,7 @@ export function buildSkeleton(p: Pose): Skeleton {
 export function mirrorSkeleton(k: Skeleton): Skeleton {
   const f = (v: V3): V3 => [-v[0], v[1], v[2]];
   return {
-    pelvis: f(k.pelvis), waist: f(k.waist), chest: f(k.chest), head: f(k.head), headFwd: f(k.headFwd),
+    pelvis: f(k.pelvis), waist: f(k.waist), chest: f(k.chest), head: f(k.head), headFwd: f(k.headFwd), headPitch: k.headPitch, headRoll: k.headRoll && -k.headRoll,
     hipL: f(k.hipR), hipR: f(k.hipL), kneeL: f(k.kneeR), kneeR: f(k.kneeL), footL: f(k.footR), footR: f(k.footL),
     toeL: f(k.toeR), toeR: f(k.toeL), heelL: f(k.heelR), heelR: f(k.heelL),
     // The racket arm stays "R" (it's the racket arm, now on the left).

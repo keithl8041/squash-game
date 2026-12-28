@@ -44,7 +44,7 @@ function usual(name: string, id: number): number {
  * tip to throat. The sides run straight down into the shaft with no bridge,
  * so the strings fill the throat. About 69 cm from butt to tip.
  */
-const HALF: [number, number][] = [
+export const HALF: [number, number][] = [
   [0.612, 0], [0.606, 0.035], [0.59, 0.063], [0.56, 0.086], [0.52, 0.099], [0.475, 0.101],
   [0.43, 0.092], [0.385, 0.075], [0.34, 0.056], [0.295, 0.036], [0.255, 0.018], [0.225, 0.008],
 ];
