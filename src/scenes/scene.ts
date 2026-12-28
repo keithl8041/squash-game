@@ -17,6 +17,8 @@ export interface Settings {
   drill: number;
   /** One-off match: the club member who took you up on a challenge (a place on the ladder), if any. */
   member?: number;
+  /** One-off match: who you've asked to play (a short name in GUESTS); whoever's about if left out. */
+  guest?: string;
   /** What each player plays with. Single-player modes and online use player 1's. */
   devices: [InputDevice, InputDevice];
   /** Picked on the setup screen; until then player 1 follows the last input used (`followLastUsed`). */

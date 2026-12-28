@@ -2,6 +2,7 @@ import { button } from '../render/button';
 import { roundRect, text } from '../engine/draw';
 import { VIEW_H, VIEW_W } from '../engine/view';
 import { OPTION_ROWS, cycle, saveOptions, type Options } from '../game/options';
+import { setRealistic } from '../render/figure';
 import { drawBackdrop } from '../render/courtRenderer';
 import { BACK_KEYS, CONFIRM_KEYS, DOWN_KEYS, LEFT_KEYS, RIGHT_KEYS, UP_KEYS, type App, type Scene } from './scene';
 
@@ -31,6 +32,7 @@ export class SettingsScene implements Scene {
     if (dir !== 0) {
       this.app.options = cycle(this.app.options, OPTION_ROWS[this.row], dir as 1 | -1);
       this.app.sound.volume = this.app.options.volume / 10;
+      setRealistic(this.app.options.graphics === 'real');
       saveOptions(this.app.options);
       this.app.sound.play('ui_move');
     }

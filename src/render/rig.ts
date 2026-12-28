@@ -264,6 +264,10 @@ export interface RigInput {
   dive?: number | null;
   /** Left-handed: everything mirrored, racket in the left hand. */
   lefty?: boolean;
+  /** What they're watching (world): the head follows it. */
+  lookAt?: V3 | null;
+  /** Who this is and when (s), so a realistic body can breathe, trail its shirt and so on. */
+  life?: { key: object; time: number; seed: number };
   /** Draw this pose as is (pose review tools), instead of working it out from the rest. */
   pose?: Pose;
   /** Preparing: seconds until the racket should meet the ball (predicted), so the swing starts on time. */
@@ -523,7 +527,7 @@ function turnPose(p: Pose, a: number): Pose {
 
 
 /** Two-bone IK: returns [joint, end] given root, target, bone lengths and a pole point. */
-function ik(root: V3, target: V3, l1: number, l2: number, pole: V3): [V3, V3] {
+export function ik(root: V3, target: V3, l1: number, l2: number, pole: V3): [V3, V3] {
   const toT = sub(target, root);
   const d = clamp(len3(toT), 0.05, (l1 + l2) * 0.999);
   const dir = norm(toT);
@@ -543,6 +547,9 @@ export interface Skeleton {
   head: V3;
   /** Unit forward of the head (for hair / face). */
   headFwd: V3;
+  /** Nod (rad, + up) and tilt of the head, on top of that. */
+  headPitch?: number;
+  headRoll?: number;
   hipL: V3; hipR: V3;
   kneeL: V3; kneeR: V3;
   footL: V3; footR: V3;
@@ -667,7 +674,7 @@ export function buildSkeleton(p: Pose): Skeleton {
 export function mirrorSkeleton(k: Skeleton): Skeleton {
   const f = (v: V3): V3 => [-v[0], v[1], v[2]];
   return {
-    pelvis: f(k.pelvis), waist: f(k.waist), chest: f(k.chest), head: f(k.head), headFwd: f(k.headFwd),
+    pelvis: f(k.pelvis), waist: f(k.waist), chest: f(k.chest), head: f(k.head), headFwd: f(k.headFwd), headPitch: k.headPitch, headRoll: k.headRoll && -k.headRoll,
     hipL: f(k.hipR), hipR: f(k.hipL), kneeL: f(k.kneeR), kneeR: f(k.kneeL), footL: f(k.footR), footR: f(k.footL),
     toeL: f(k.toeR), toeR: f(k.toeL), heelL: f(k.heelR), heelR: f(k.heelL),
     // The racket arm stays "R" (it's the racket arm, now on the left).
@@ -680,10 +687,14 @@ export function mirrorSkeleton(k: Skeleton): Skeleton {
 
 export interface RigColors {
   shirt: string;
+  /** Stripes and sock bands; the shirt's colour if left out. */
+  trim?: string;
   shorts?: string;
   shoes?: string;
   look?: Look;
   racquet?: Racquet;
+  /** Realistic bodies: draw the shadow with it (off where it's drawn separately, under everyone). */
+  shadow?: boolean;
 }
 
 /** Limb thickness (radius, m) from the near joint to the far one. */
@@ -711,7 +722,13 @@ export function skeletonFor(inp: RigInput): Skeleton {
   return mirrorSkeleton(buildSkeleton(evalPose(mirrorInput(withLocals(inp)))));
 }
 
+/** Draws people some other way (`figure/`), if it can: false means it's not ready, and the flat figure's needed. */
+type Painter = (ctx: CanvasRenderingContext2D, cam: Camera, inp: RigInput, colors: RigColors) => boolean;
+let painter: Painter | null = null;
+export const setPainter = (p: Painter | null): void => void (painter = p);
+
 export function drawRig(ctx: CanvasRenderingContext2D, cam: Camera, inp: RigInput, colors: RigColors): void {
+  if (painter?.(ctx, cam, inp, colors)) return;
   const sk = skeletonFor(inp);
   const cosF = Math.cos(inp.facing);
   const sinF = Math.sin(inp.facing);
@@ -759,7 +776,7 @@ export function drawRig(ctx: CanvasRenderingContext2D, cam: Camera, inp: RigInpu
     part(hip, knee, SHORTS, shorts, 0, look.skirt ? 0.45 : 0.62, 0.002);
     part(knee, foot, CALF, skin);
     part(knee, foot, SOCK, '#f6f6f3', 0.7, 0.94, 0.002);
-    band(knee, foot, 0.68, 0.76, 0.045 * build.limbs, colors.shirt);
+    band(knee, foot, 0.68, 0.76, 0.045 * build.limbs, colors.trim ?? colors.shirt);
     if (toe[1] < 0.06) {
       // A foot on the floor gets a contact shadow under it.
       const ps = P([(toe[0] + heel[0]) / 2, 0, (toe[2] + heel[2]) / 2]);
@@ -843,6 +860,7 @@ export function drawRig(ctx: CanvasRenderingContext2D, cam: Camera, inp: RigInpu
   for (const [sh, elbow, hand] of [[sk.shR, sk.elbowR, sk.handR], [sk.shL, sk.elbowL, sk.handL]]) {
     part(sh, elbow, UPPER_ARM, skin);
     part(sh, elbow, SLEEVE, colors.shirt, 0, 0.5, 0.002);
+    if (colors.trim) band(sh, elbow, 0.38, 0.5, 0.061 * build.limbs, colors.trim);
     part(elbow, hand, FOREARM, skin);
   }
   band(sk.elbowR, sk.handR, 0.66, 0.84, 0.036, racquet.grip[0]);

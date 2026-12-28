@@ -371,22 +371,24 @@ Setup cards have an input choice per player: arrows, WASD or gamepad (`Settings.
 ### SFX-001 — Sound engine + placeholders `done`
 Built on the browser's Web Audio API: one shared court reverb, panning and distance by court position, loudness and pitch from shot and ball speed, and a deader sound for harder balls. Every sound in `src/audio/sounds.ts` has a synthesised placeholder. Referee calls use the browser's speech voice until recorded. Triggers cover racket strikes, wall/floor/tin contacts, squeaks on hard stops, the split-step, whiffs, dive thuds, calls, point stings, applause after long rallies, and menus. `M` mutes.
 
-### SFX-002 — Record real sounds `todo`
+### SFX-002 — Record real sounds `in progress`
 Per `SOUND_BRIEF.md`: record at a court, trim in Audacity, drop the files into `src/audio/sfx/`. Optional: a hand clap to capture the court's real reverb.
+
+First session 2026-12-28: 58 files for 10 of the 34 sounds (all the racket hits, whiffs, front wall, floor bounce, tin, squeaks), about 390 KB. The front wall sounds are cut from the hard hits. Still on placeholders: side wall, back wall, nick, the other footwork, club, crowd, referee, stings and menu.
 
 ### CTL-006 — Dive `done`
 Both shot buttons together, or the second within 0.1 s of the first, dive in the held direction (or toward the ball). Reach is 1.85 m, but only for balls below 1.3 m. The ball goes back as a loose lob, and the diver is on the floor for about 1 s. The CPU sometimes dives on harder balls. Covered in the Pose Lab (`V`).
 
-### ART-006 — Choose art route `todo`
-glTF 3D model in the game (recommended) vs pre-rendered sprites. See `ART_BRIEF.md` §4.
+### ART-006 — Choose art route `waiting for Keith`
+ART-011 recommends real 3D drawn by the game's own renderer, with no libraries or downloaded models. It's built on the `player-graphics` branch.
 
-### ART-007 — Blender character + animations `todo`
-Per `ART_BRIEF.md`: Quaternius model → Mixamo rig → keyed shot clips (8 shots × fore/back × prep/swing).
+### ART-007 — A better head and body `proposed`
+Replaces the Blender and Mixamo plan. There are now eight faces shaped from one model, and softer hairlines. Still missing: expressions, loose strands, and long hair that isn't a smooth helmet. Either model more, or start from a freely licensed realistic body such as MakeHuman's. That needs its licence checked and Keith's go-ahead to download it, and would add to the download. Only worth it if replays or the changing room get closer to people.
 
-### ART-008 — Integrate player art `todo`
-Route A: three.js layer that shares the camera, plays glTF clips driven by `Player.anim` and blends by the same timeline. Route B: sprite atlas loader, picking elevation and facing.
+### ART-008 — Movement from real players `proposed`
+Replaces the glTF clip plan. Poses are still set by hand; ART-011 adds breathing, weight shift, lag and follow-through on top. The next step up is copying positions from video of real strokes (our own, filmed at the club, so there's no licence to worry about) into `SHOT_POSES`. No squash motion capture with a clear licence turned up.
 
-### ART-011 — Spike: make the players look real `todo`
+### ART-011 — Spike: make the players look real `built on a branch, waiting for Keith to pick`
 **Problem (Keith, 2026-12-27):** the player animations and rendering look like *Alone in the Dark*: spooky, scary and from the 90s. How do we make them more realistic? Go deep, with plenty of analysis, before choosing. This comes before ART-006 to 008 and may replace them.
 
 **First, why it looks that way.** Render today's players next to video of real players and list what's wrong, worst first. Suspects:
@@ -404,6 +406,24 @@ Route A: three.js layer that shares the camera, plays glTF clips driven by `Play
 
 **Judge each on:** how it looks at game size and in replays; frame rate on a mid-range phone; download size (the whole game is about 260 kB now); 8 looks plus kit colours and left-handers; readable backswings; licences; time to finish.
 **Done when:** there's a page of side-by-side pictures and clips, a recommendation with costs, and Keith has picked a route. Then ART-006 to 008 are rewritten to match.
+
+**Found.** Worst first: no light or shade across a body; limbs that were separate shapes meeting at balls; nothing under the feet but an ellipse; bodies that held a pose perfectly still.
+**Recommended: route 2.** Realism is the aim (Keith, 2026-12-28), and it's the only route that stays sharp at any size and angle, with every look, kit colour and left-hander for free. Better drawing (1) still looks like a drawing. Pre-rendered pictures (3) go soft, jump between frames, and would come to roughly 27 MB a look (4,800 pictures at 5.6 kB, an estimate).
+
+**Built:** `src/render/figure/`.
+- Bodies, kit, hair and racquets are modelled in code as solid shapes and turned into a skinned mesh in a background worker (about a second at the start; people are flat until then).
+- Lit by the court's lamps, with shadows, reflections in the varnish, and a lit floor and front wall. Drawn on a hidden WebGL canvas and copied into the picture, so sorting, fading and replays work as before.
+- Movement on top of the poses (`motion.ts`): breathing, getting out of breath, weight shift, the trunk lagging, eyes on the ball, blinking, cloth and hair that swing. Feet stay planted and the racquet still meets the ball.
+- The whole club too: bar, pool, gallery, bench and Court 2, in street clothes.
+- **Settings → Graphics:** Realistic or Classic. Without WebGL it's Classic. A device that can't keep up steps down by itself: softer, then a flat crowd, then Classic.
+
+**Costs:** about 35 kB more to download, compressed. On a desktop with a fast graphics card, 1.4 ms of the page's time a frame against 1.2 for Classic. Drawn without a graphics card it's about 7 times the work of Classic, so weak phones are the risk. **Not yet tried on a real phone, or in Safari.**
+**Pictures:** `spike/routes.html`, `spike/players.html`, `spike/match.html` and `spike/play.html`, with `npm run dev`. Tests: `tests/figure.test.ts`.
+**After Keith's first look:** the neck is now a joint of fixed length (it used to stretch when someone leaned in or looked down), heads follow a close ball more calmly, and the club members have ten different builds (`BODIES` in `figure/crowd.ts`). There are eight faces (`FACES` in `looks.ts`; pick yours in the changing room), and hair thins out into the skin instead of ending in a hard edge.
+
+**On a phone:** a Pixel 9a ran the first version at 35 to 55 fps. Phones now start on a light version (rougher models, simpler shading, no reflections), the hidden canvas is kept small, and the crowd is drawn in four lots taking turns. The graphics step down below about 46 fps, and step back up if that didn't help (`figure/pace.ts`). `spike/phone.html` times each level on a device. Waiting for its numbers from the Pixel.
+
+**Known limits:** see ART-007 and ART-008. Glasses, cues, furniture and the dog are still drawn flat.
 
 ### ART-009 — Disguise / hold mechanic `moved`
 Now DEP-001.
@@ -489,6 +509,9 @@ Players take long strides with time in the air (`src/render/footwork.ts`): about
 
 ### SHR-004 — The club around the court `done`
 Purely cosmetic, `src/render/clubhouse.ts`. The court now stands in a club: a bar and tables on the left with a street at dusk through the windows (a bus every 26 s), Court 2 with its own rally and a gallery on the right, people waiting on the bench, someone walking through, and the club dog (a scruffy white terrier with dark folded ears, drawn from a photo of the real one). Arms go up when a point is won (not for lets, drills or the tutorial). Everything is placed in world metres through the game camera and drawn before the court, in darker colours so the ball and players stand out. The building is painted once into an offscreen layer (`src/engine/layer.ts`, shared with the court wear); the moving parts cost about 0.9 ms a frame in headless Chrome. Shown in matches, replays, the title demo and the Pose Lab's game view. Tests are in `tests/clubhouse.test.ts`; `RENDER=1` draws `renders/club-*.png`.
+
+### CLB-LOOK — The club, after the real one `in progress`
+See `CLUB_LOOK_PLAN.md`: the bar, lamps, chairs and beams, and Alex as an opponent. Built: the bar, lamps, curtains, timber, old honours boards, clock, Court 2's window, Alex (opponent and spectator), the lob serve, the maple court floor and the tub chairs. Left: a check on a phone. Tests for Alex are in `tests/alex.test.ts`.
 
 ### SHR-002 — Court wear `done`
 Purely cosmetic, `src/render/wear.ts`. Every hard hit on the front (8 m/s+) or a side wall (6 m/s+) leaves a faint rubber imprint, darker the harder the hit, so the walls darken where the ball goes most. The marks last the whole session, carry from match to match, and the oldest go past 1,600. A session starts with about 140 faint marks above the tin and in the front corners, because it's a club court. The back wall is glass, so it gets none. A dive leaves a sweat patch where the body hits the floor, which dries off over about 50 s. The rubber is painted once into an offscreen layer, so a worn court costs one image per frame. Tests are in `tests/wear.test.ts`; `RENDER=1` draws `renders/wear-*.png`. Not yet seen in a browser.

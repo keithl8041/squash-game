@@ -6,10 +6,15 @@ import { VIEW_H, VIEW_W } from '../engine/view';
 import { COURT } from '../game/court';
 import { board } from '../game/honours';
 import { BarLife, COFFEE, PUMP, WINE, type Drink, type Facing, type Seat } from './barLife';
-import { MEMBERS } from './looks';
+import { MEMBERS, lookFor, type Look } from './looks';
 import { BENCH_X, NextBooking } from './nextBooking';
 import { BALL_R, LEDGE, POCKETS, POOL, PoolGame } from './pool';
 import { RACQUETS } from './racquet';
+import { Crowd, pose, realCrowd } from './figure';
+import { crowdFigure, crowdSkeleton, onScreen, world, tallness, type Pose, type Shape } from './figure/crowd';
+import { blinkAt } from './figure/motion';
+import type { V3 } from './figure/field';
+import type { Figure } from './figure/renderer';
 import { SWING_TIMELINE, drawRig } from './rig';
 
 /**
@@ -33,9 +38,22 @@ const PANE_Y1 = 5.2;
 const STREET_SCALE = 0.17;
 /** Court 2, seen through its glass back wall. */
 const C2 = { x0: 8.3, x1: 14.7, h: 2.5, z0: WALL_Z - COURT.length } as const;
+const C2_FRAME = '#8f999f';
 /** Seconds between hits on Court 2. */
 const C2_BEAT = 1.35;
 const GALLERY_Y = 2.6;
+/** The bar's paint: seafoam, kept dim. */
+const GREEN = { front: '#447469', side: '#335a52', skyline: '#375f58', foot: '#2a4442' } as const;
+const TIMBER = '#46301f';
+/** Lampshades over the bar: where, how high, and the colour. */
+const LAMPS = [
+  { x: -7.6, y: 2.3, shade: '#3f7d7c', rim: '#5c9c98' },
+  { x: -5, y: 2.46, shade: '#c08a2c', rim: '#e0ae52' },
+  { x: -2.7, y: 2.3, shade: '#3f7d7c', rim: '#5c9c98' },
+] as const;
+const STOOLS = [-6.35, -5.05, -4.05, -2.75];
+/** Rooftops painted along the front of the bar: width and height of each (m), over and over. */
+const ROOFS: readonly [number, number][] = [[0.3, 0.42], [0.16, 0.62], [0.34, 0.36], [0.22, 0.52], [0.12, 0.78], [0.4, 0.44], [0.26, 0.58], [0.3, 0.32]];
 /** Seconds the club takes to settle down after a point. */
 const CHEER_TIME = 2.6;
 /** Bus timetable: one every so many seconds, at this speed (m/s). */
@@ -84,6 +102,10 @@ interface Person {
   fan?: 0 | 1;
   /** Offsets their timing, so nobody moves in step. */
   phase: number;
+  /** What sort of build, if realistic. */
+  shape?: Shape;
+  /** Someone in particular, whose look this is. */
+  look?: Look;
 }
 
 /** What someone at the bar is up to, beyond standing about. */
@@ -109,43 +131,57 @@ interface Doing {
 
 const SKIN = ['#b98f72', '#8a6048', '#c49a7c', '#6b4a38'];
 
-const BAR_STAFF: Person = { x: -5.9, z: 2.95, face: 'front', shirt: '#8b8f9c', hair: '#2a1d18', skin: SKIN[1], phase: 0.4 };
+const BAR_STAFF: Person = { x: -5.9, z: 2.95, face: 'front', shirt: '#8b8f9c', hair: '#2a1d18', skin: SKIN[1], phase: 0.4, shape: 'average' };
 /** At the bar with nothing on the go. */
-const LEANER: Person = { x: -7.2, z: 4.3, face: 'back', shirt: '#7c4a3a', hair: '#574334', skin: SKIN[0], fan: 0, phase: 2.1 };
+const LEANER: Person = { x: -7.2, z: 4.3, face: 'back', shirt: '#7c4a3a', hair: '#574334', skin: SKIN[0], fan: 0, phase: 2.1, shape: 'older' };
 /** The table on the bar side. */
+/** Tub chairs, in the club's colours: outside, inside, seat and the piping round the top. */
+const TUB = {
+  teal: { out: '#3a6466', inn: '#2b4c50', seat: '#477578', rim: '#568689' },
+  mustard: { out: '#7e5e24', inn: '#59421b', seat: '#8d6b2d', rim: '#a07d3b' },
+  slate: { out: '#44566a', inn: '#313f50', seat: '#50657b', rim: '#64798f' },
+} as const;
+type Tub = keyof typeof TUB;
+/** Two nobody's in, by the glass, clear of the ways to the court. `turn`: which way they face (0 = right, towards us is +). */
+const EMPTY: { x: number; z: number; turn: number; tub: Tub }[] = [
+  { x: 8.55, z: 4.42, turn: Math.PI * 0.86, tub: 'slate' },
+  { x: 7.65, z: 4.5, turn: Math.PI * 0.72, tub: 'mustard' },
+];
 const TABLES: { x: number; z: number }[] = [{ x: -3.75, z: 6 }];
 /** Everyone sitting down with a drink, and one standing at the bar. */
 const DRINKERS: (Person & Seat)[] = [
-  { x: -3.4, z: 4.3, face: -1, shirt: '#3f6b62', hair: '#1f1a1a', skin: SKIN[3], drink: 'stout', fan: 1, phase: 5.3 },
+  { x: -3.4, z: 4.3, face: -1, shirt: '#3f6b62', hair: '#1f1a1a', skin: SKIN[3], drink: 'stout', fan: 1, phase: 5.3, shape: 'lanky' },
   {
-    x: -4.6, z: 6, face: 1, sit: true, shirt: '#8a6a3a', hair: '#6d6a68', cut: 'receding', skin: SKIN[2], drink: 'stout', fan: 0, phase: 1.2,
-    toBar: [{ x: -5.2, z: 5.7 }, { x: -5.5, z: 4.4 }],
-    toHere: [{ x: -1.85, z: 5 }, { x: -4.25, z: 5.2 }],
+    x: -4.6, z: 6, face: 1, sit: true, shirt: '#8a6a3a', hair: '#6d6a68', cut: 'receding', skin: SKIN[2], drink: 'stout', fan: 0, phase: 1.2, shape: 'paunch',
+    toBar: [{ x: -4.2, z: 5.55 }, { x: -4.8, z: 5.1 }, { x: -5.5, z: 4.4 }],
+    toHere: [{ x: -1.85, z: 5 }, { x: -4.2, z: 5.2 }, { x: -4.2, z: 5.55 }],
   },
   {
-    x: -2.9, z: 6, face: -1, sit: true, shirt: '#5a4a80', hair: '#4a2c1c', cut: 'long', skin: SKIN[0], drink: 'red', fan: 1, phase: 3.9,
-    toBar: [{ x: -2.4, z: 5.4 }, { x: -2.7, z: 4.9 }, { x: -4.6, z: 4.75 }, { x: -4.6, z: 4.4 }],
-    toHere: [{ x: -2.25, z: 5.5 }],
+    x: -2.9, z: 6, face: -1, sit: true, shirt: '#5a4a80', hair: '#4a2c1c', cut: 'long', skin: SKIN[0], drink: 'red', fan: 1, phase: 3.9, shape: 'curvy',
+    toBar: [{ x: -3.3, z: 5.55 }, { x: -3.3, z: 4.9 }, { x: -4.6, z: 4.75 }, { x: -4.6, z: 4.4 }],
+    toHere: [{ x: -2.6, z: 5.2 }, { x: -3.3, z: 5.55 }],
   },
 ];
 /** The two playing pool (`pool.ts` moves them). */
 const POOL_PLAYERS: Person[] = [
-  { x: 0, z: 0, face: 'front', shirt: '#35597f', hair: '#231a17', skin: SKIN[3], fan: 0, phase: 6.6 },
-  { x: 0, z: 0, face: 'front', shirt: '#8a4350', hair: '#8c6a3c', cut: 'parted', skin: SKIN[2], fan: 1, phase: 0.3 },
+  { x: 0, z: 0, face: 'front', shirt: '#35597f', hair: '#231a17', skin: SKIN[3], fan: 0, phase: 6.6, shape: 'slim' },
+  { x: 0, z: 0, face: 'front', shirt: '#8a4350', hair: '#8c6a3c', cut: 'parted', skin: SKIN[2], fan: 1, phase: 0.3, shape: 'paunch' },
 ];
 const GALLERY: Person[] = [
-  { x: 8.6, z: 1.9, face: 'front', shirt: '#6f7f4a', hair: '#30231c', skin: SKIN[0], fan: 0, phase: 0.2 },
-  { x: 9.3, z: 1.9, face: 'front', shirt: '#8a4a3a', hair: '#7a7774', cut: 'receding', skin: SKIN[2], fan: 0, phase: 1.7 },
-  { x: 10.9, z: 1.9, face: 'front', shirt: '#41689a', hair: '#1c1716', cut: 'parted', skin: SKIN[1], fan: 1, phase: 2.6 },
-  { x: 11.6, z: 1.9, face: 'front', shirt: '#8b8468', hair: '#8c6a3c', cut: 'long', skin: SKIN[0], size: 0.85, fan: 1, phase: 3.3 },
-  { x: 13.2, z: 1.9, face: 'front', shirt: '#6a4a7c', hair: '#241b18', skin: SKIN[3], phase: 4.4 },
+  { x: 8.6, z: 1.9, face: 'front', shirt: '#6f7f4a', hair: '#30231c', skin: SKIN[0], fan: 0, phase: 0.2, shape: 'stout' },
+  { x: 9.3, z: 1.9, face: 'front', shirt: '#8a4a3a', hair: '#7a7774', cut: 'receding', skin: SKIN[2], fan: 0, phase: 1.7, shape: 'older' },
+  { x: 10.9, z: 1.9, face: 'front', shirt: '#41689a', hair: '#1c1716', cut: 'parted', skin: SKIN[1], fan: 1, phase: 2.6, shape: 'sporty' },
+  { x: 11.6, z: 1.9, face: 'front', shirt: '#8b8468', hair: '#8c6a3c', cut: 'long', skin: SKIN[0], size: 0.85, fan: 1, phase: 3.3, shape: 'petite' },
+  { x: 13.2, z: 1.9, face: 'front', shirt: '#6a4a7c', hair: '#241b18', skin: SKIN[3], phase: 4.4, shape: 'slim' },
 ];
+/** Up in the gallery, unless they're on court. */
+const ALEX: Person = { x: 10.1, z: 1.9, face: 'front', shirt: '#c3c8cd', legs: '#17181d', hair: '#2b1d16', skin: '#c49a7c', fan: 0, phase: 7.3, shape: 'sporty', look: lookFor('ALEX', 1) };
 /** Next on court, waiting on the bench (`nextBooking.ts` moves them). */
 const BENCH: Person[] = [
-  { x: BENCH_X, z: 5.2, face: -1, sit: true, shirt: '#94803c', hair: '#2a1d18', skin: SKIN[3], fan: 0, phase: 2.9 },
-  { x: BENCH_X, z: 6.7, face: -1, sit: true, shirt: '#3a7a70', hair: '#59402c', cut: 'parted', skin: SKIN[0], fan: 1, phase: 5.8 },
+  { x: BENCH_X, z: 5.2, face: -1, sit: true, shirt: '#94803c', hair: '#2a1d18', skin: SKIN[3], fan: 0, phase: 2.9, shape: 'stout' },
+  { x: BENCH_X, z: 6.7, face: -1, sit: true, shirt: '#3a7a70', hair: '#59402c', cut: 'parted', skin: SKIN[0], fan: 1, phase: 5.8, shape: 'lanky' },
 ];
-const JUNIOR: Person = { x: 8.5, z: 8.4, face: -1, shirt: '#8c4058', legs: '#20242f', hair: '#4a2c1c', cut: 'long', skin: SKIN[2], size: 0.8, fan: 0, phase: 1.1 };
+const JUNIOR: Person = { x: 8.5, z: 8.4, face: -1, shirt: '#8c4058', legs: '#20242f', hair: '#4a2c1c', cut: 'long', skin: SKIN[2], size: 0.8, fan: 0, phase: 1.1, shape: 'child' };
 
 /** 0..1..0 over the middle of each `every` seconds: a sip, a wave. */
 function nowAndThen(time: number, phase: number, every: number, lasts: number): number {
@@ -162,13 +198,19 @@ function hash(n: number): number {
 export class Clubhouse {
   private layer: Layer | null | undefined;
   private painted = false;
+  /** Names of whoever's playing: they can't be watching too. */
+  onCourt: readonly string[] = [];
   private time = 0;
+  /** Minutes past midnight when we walked in. */
+  private readonly opened = new Date().getHours() * 60 + new Date().getMinutes();
   private cheerLeft = 0;
   /** Who won the last point, and how many there have been (each gets fresh reactions). */
   private winner: 0 | 1 = 0;
   private points = 0;
   private bar = new BarLife(DRINKERS);
   private pool = new PoolGame();
+  /** Everyone, as realistic bodies. */
+  private crowd: Crowd | null = null;
   /** The two who have the court after you. */
   readonly booking = new NextBooking();
 
@@ -212,21 +254,32 @@ export class Clubhouse {
       ctx.drawImage(this.layer.canvas as CanvasImageSource, 0, 0, VIEW_W, VIEW_H);
     } else this.paintBuilding(ctx);
 
+    if (realCrowd()) (this.crowd ??= new Crowd()).begin(ctx, this.cam, this.time);
+
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     // Furthest first.
     this.street(ctx);
+    this.curtains(ctx);
+    this.clock(ctx);
     this.courtTwo(ctx);
     for (const p of GALLERY) this.person(ctx, p);
+    if (!this.onCourt.includes('ALEX')) this.person(ctx, ALEX);
     this.galleryRail(ctx);
     const { barman } = this.bar;
     const behindBar = barman.z < 3.3;
     if (behindBar) this.barman(ctx);
     this.barCounter(ctx);
+    this.stools(ctx);
+    this.chalkboard(ctx);
     this.barLamps(ctx);
     this.person(ctx, LEANER);
     this.barSide(ctx, behindBar);
+    for (const { x, z, turn, tub } of EMPTY) {
+      this.chairFar(ctx, x, z, turn, tub);
+      this.chairNear(ctx, x, z, turn, tub);
+    }
     this.bench(ctx);
     BENCH.forEach((b, i) => {
       const { x, z, seated, walking, dist } = this.booking.people[i];
@@ -279,19 +332,62 @@ export class Clubhouse {
     ctx.fillStyle = '#161a28';
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
     // Far wall, with a darker dado, and the ceiling line.
-    this.panel(ctx, -40, 46, 0, CEILING, WALL_Z, '#2c3044');
-    this.panel(ctx, -40, 46, 0, 1.1, WALL_Z, '#252839');
+    this.panel(ctx, -40, 46, 0, CEILING, WALL_Z, '#2f3945');
+    this.panel(ctx, -40, 46, 0, 1.1, WALL_Z, '#28313d');
+    this.bricks(ctx, -2.3, 0.2);
+    this.bricks(ctx, 6.2, 8.2);
     this.panel(ctx, -40, 46, CEILING - 0.12, CEILING, WALL_Z, '#3a3f56');
 
     // Carpet, running out past the camera's edge.
-    poly(ctx, [this.P(-40, 0, WALL_Z), this.P(46, 0, WALL_Z), this.P(46, 0, 11), this.P(-40, 0, 11)], '#232a3a');
+    poly(ctx, [this.P(-40, 0, WALL_Z), this.P(46, 0, WALL_Z), this.P(46, 0, 11), this.P(-40, 0, 11)], '#262b35');
     for (let x = -30; x <= 36; x += 1.5) line(ctx, this.P(x, 0, WALL_Z), this.P(x, 0, 11), 'rgba(255,255,255,0.025)', 1);
     for (let z = 3; z <= 10.5; z += 1.5) line(ctx, this.P(-40, 0, z), this.P(46, 0, z), 'rgba(255,255,255,0.025)', 1);
 
+    // A strip of blue along the glass on each side.
+    for (const [x0, x1] of [[-0.95, -0.05], [COURT.width + 0.05, COURT.width + 0.95]]) poly(ctx, [this.P(x0, 0, WALL_Z), this.P(x1, 0, WALL_Z), this.P(x1, 0, 11), this.P(x0, 0, 11)], '#25384e');
+
     this.paintView(ctx);
+    this.paintTimber(ctx);
     this.paintBar(ctx);
     this.paintHonours(ctx);
+    this.paintOldBoards(ctx);
     this.paintCourtTwo(ctx);
+  }
+
+  /** Painted brick, just enough to catch the light. */
+  private bricks(ctx: CanvasRenderingContext2D, x0: number, x1: number): void {
+    const [w, h] = [0.3, 0.13];
+    for (let row = 0; row * h < CEILING; row++) {
+      const y = row * h;
+      line(ctx, this.P(x0, y, WALL_Z), this.P(x1, y, WALL_Z), 'rgba(12,16,24,0.16)', 1);
+      for (let x = x0 + (row % 2 ? w / 2 : w); x < x1; x += w) {
+        line(ctx, this.P(x, y, WALL_Z), this.P(x, y + h, WALL_Z), 'rgba(12,16,24,0.12)', 1);
+        if (hash(row * 31 + Math.round(x * 9)) > 0.8) this.panel(ctx, x, Math.min(x + w, x1), y, y + h, WALL_Z, 'rgba(255,255,255,0.03)');
+      }
+    }
+  }
+
+  /** The roof's dark beams: a post by the window with a brace, and a rafter over the bar. */
+  private paintTimber(ctx: CanvasRenderingContext2D): void {
+    const z = WALL_Z + 0.04;
+    this.panel(ctx, -20, -1.6, PANE_Y1 + 0.2, PANE_Y1 + 0.42, z, TIMBER);
+    poly(ctx, [this.P(-1.55, 4.75, z), this.P(-1.55, 4.5, z), this.P(-0.1, 5.6, z), this.P(-0.1, 5.85, z)], '#3b281a');
+    this.panel(ctx, -1.72, -1.54, 0, CEILING, z, TIMBER);
+    this.panel(ctx, -1.72, -1.69, 0, CEILING, z, '#5b4029');
+  }
+
+  /** Champions of long ago, too high up to read. */
+  private paintOldBoards(ctx: CanvasRenderingContext2D): void {
+    const z = WALL_Z + 0.05;
+    for (const [x0, y0, y1, n] of [[-1.42, 4.05, 4.72, 1], [-0.74, 4.05, 4.95, 2]]) {
+      const x1 = x0 + 0.6;
+      this.panel(ctx, x0 - 0.03, x1 + 0.03, y0 - 0.03, y1 + 0.03, z, '#6b4630');
+      this.panel(ctx, x0, x1, y0, y1, z, '#42261b');
+      this.panel(ctx, x0 + 0.14, x1 - 0.14, y1 - 0.11, y1 - 0.07, z, '#a98a48');
+      for (let i = 0, y = y1 - 0.18; y > y0 + 0.04; y -= 0.065, i++) {
+        for (const c of [0, 1]) this.panel(ctx, x0 + 0.05 + c * 0.28, x0 + 0.17 + c * 0.28 + hash(i + c * 30 + n * 70) * 0.09, y - 0.022, y, z, '#7f683a');
+      }
+    }
   }
 
   private clipToPanes(ctx: CanvasRenderingContext2D): void {
@@ -307,7 +403,7 @@ export class Clubhouse {
 
   /** Dusk over the rooftops, through the windows. */
   private paintView(ctx: CanvasRenderingContext2D): void {
-    this.panel(ctx, PANES[0].x0 - 0.15, PANES[PANES.length - 1].x1 + 0.15, PANE_Y0 - 0.15, PANE_Y1 + 0.15, WALL_Z, '#454154');
+    this.panel(ctx, PANES[0].x0 - 0.15, PANES[PANES.length - 1].x1 + 0.15, PANE_Y0 - 0.15, PANE_Y1 + 0.15, WALL_Z, '#44536a');
     ctx.save();
     this.clipToPanes(ctx);
     const sky = ctx.createLinearGradient(0, this.P(0, PANE_Y1, WALL_Z).y, 0, this.P(0, 3.3, WALL_Z).y);
@@ -367,7 +463,7 @@ export class Clubhouse {
 
   private paintCourtTwo(ctx: CanvasRenderingContext2D): void {
     const { x0, x1, h, z0 } = C2;
-    this.panel(ctx, x0 - 0.15, x1 + 0.15, 0, h + 0.15, WALL_Z, '#4a4f66');
+    this.panel(ctx, x0 - 0.15, x1 + 0.15, 0, h + 0.15, WALL_Z, C2_FRAME);
     ctx.save();
     this.clipToCourtTwo(ctx);
     this.panel(ctx, x0, x1, 0, h, WALL_Z, '#8d8b88');
@@ -377,7 +473,7 @@ export class Clubhouse {
     this.panel(ctx, x0, x1, 0, 6, z0, '#939190');
     this.panel(ctx, x0, x1, 0, COURT.tin, z0, '#6b332f');
     for (const y of [COURT.tin, COURT.serviceLine, COURT.frontOut]) this.panel(ctx, x0, x1, y - 0.03, y + 0.03, z0, '#8a3038');
-    poly(ctx, [this.P(x0, 0, z0), this.P(x1, 0, z0), this.P(x1, 0, WALL_Z), this.P(x0, 0, WALL_Z)], '#826a4a');
+    poly(ctx, [this.P(x0, 0, z0), this.P(x1, 0, z0), this.P(x1, 0, WALL_Z), this.P(x0, 0, WALL_Z)], '#85745c');
     const short = z0 + COURT.shortLineZ;
     line(ctx, this.P(x0, 0, short), this.P(x1, 0, short), '#8a3038', 1.5);
     line(ctx, this.P((x0 + x1) / 2, 0, short), this.P((x0 + x1) / 2, 0, WALL_Z), '#8a3038', 1.5);
@@ -439,10 +535,45 @@ export class Clubhouse {
   }
 
   private barLamps(ctx: CanvasRenderingContext2D): void {
-    for (const x of [-7.6, -5, -2.7]) {
-      line(ctx, this.P(x, CEILING, 3.8), this.P(x, 2.45, 3.8), '#161a28', 1.5);
-      this.glow(ctx, x, 2.2, 3.8, 1);
-      poly(ctx, [this.P(x - 0.2, 2.2, 3.8), this.P(x + 0.2, 2.2, 3.8), this.P(x + 0.07, 2.45, 3.8), this.P(x - 0.07, 2.45, 3.8)], '#c89550');
+    for (const { x, y, shade, rim } of LAMPS) {
+      const c = this.cam.project(x, y, 3.8);
+      const s = c.scale;
+      line(ctx, this.P(x, CEILING, 3.8), this.P(x, y + 0.2, 3.8), '#161a28', 1.5);
+      this.glow(ctx, x, y, 3.8, 0.9);
+      ellipse(ctx, c.x, c.y - 0.2 * s, 0.2 * s, 0.03 * s, shade);
+      poly(ctx, [{ x: c.x - 0.2 * s, y: c.y - 0.2 * s }, { x: c.x + 0.2 * s, y: c.y - 0.2 * s }, { x: c.x + 0.2 * s, y: c.y }, { x: c.x - 0.2 * s, y: c.y }], shade);
+      ellipse(ctx, c.x, c.y, 0.2 * s, 0.045 * s, rim);
+      ellipse(ctx, c.x, c.y, 0.15 * s, 0.03 * s, '#f0d596');
+    }
+  }
+
+  /** Hung over the bar, between the lamps. */
+  private chalkboard(ctx: CanvasRenderingContext2D): void {
+    const [x0, x1, y0, y1, z] = [-4.6, -3.35, 2.25, 2.85, 3.5];
+    for (const x of [x0 + 0.1, x1 - 0.1]) line(ctx, this.P(x, CEILING, z), this.P(x, y1, z), '#161a28', 1);
+    this.panel(ctx, x0 - 0.03, x1 + 0.03, y0 - 0.03, y1 + 0.03, z, '#5b4029');
+    this.panel(ctx, x0, x1, y0, y1, z, '#1b2023');
+    const row = (str: string, up: number, size: number, color: string) => {
+      const c = this.cam.project((x0 + x1) / 2, y0 + up, z);
+      text(ctx, str, c.x, c.y, { size: size * c.scale, color, weight: '600' });
+    };
+    row('OPEN TILL LATE', 0.46, 0.13, '#c9cdc6');
+    row('Lets: free', 0.28, 0.13, '#a9b8ae');
+    row('Strokes: ask nicely', 0.12, 0.115, '#a9b8ae');
+  }
+
+  private stools(ctx: CanvasRenderingContext2D): void {
+    for (const x of STOOLS) {
+      const c = this.cam.project(x, 0, 4.1);
+      const s = c.scale;
+      const at = (dx: number, y: number): Pt => ({ x: c.x + dx * s, y: c.y - y * s });
+      for (const d of [-1, 1]) {
+        line(ctx, at(d * 0.08, 0.7), at(d * 0.19, 0), '#7f8a94', 0.026 * s);
+        line(ctx, at(d * 0.04, 0.7), at(d * 0.08, 0.05), '#5c6670', 0.022 * s);
+      }
+      line(ctx, at(-0.15, 0.26), at(0.15, 0.26), '#939ea8', 0.024 * s);
+      ellipse(ctx, c.x, c.y - 0.71 * s, 0.17 * s, 0.05 * s, '#8b96a0');
+      ellipse(ctx, c.x, c.y - 0.75 * s, 0.17 * s, 0.055 * s, '#20222a');
     }
   }
 
@@ -452,6 +583,115 @@ export class Clubhouse {
       x: C2.x0 + (n % 2 ? 3.9 : 1.7) + hash(n) * 1.3,
       z: lerp(WALL_Z - 3.4, WALL_Z - 0.8, hash(n + 71)),
     };
+  }
+
+  private readonly c2Lives = [{}, {}];
+
+  /** Put a realistic body in the picture. */
+  private body(ctx: CanvasRenderingContext2D, key: string, f: Figure): void {
+    this.crowd?.put(ctx, this.cam, key, f);
+  }
+
+  private dress(p: Person) {
+    return { shirt: p.shirt, legs: p.legs ?? '#1c2130', hair: p.hair ?? '#2a1d18', skin: p.skin ?? SKIN[0], cut: p.cut, phase: p.phase, look: p.look };
+  }
+
+  /** `person`, as a real body. */
+  private realPerson(ctx: CanvasRenderingContext2D, p: Person, { stride, drink, hail, atTable, pouring, knock, watch = 0, cue, chalk }: Doing): () => void {
+    const t = this.time;
+    const side = typeof p.face === 'number';
+    const dir = p.face === -1 ? -1 : 1;
+    const size = 0.95 * (p.size ?? 1) * tallness(p.shape);
+    const y = p.y ?? (p.z < WALL_Z ? GALLERY_Y : 0);
+    const { how, k: react } = stride === undefined ? this.reacting(p) : { how: 'nothing' as const, k: 0 };
+    const joy = how === 'pump' || how === 'cheer' || how === 'wave';
+    const pace = 0.8 + (p.phase % 1) * 0.5;
+    const beat = t * pace + p.phase * 3;
+    const sip = drink ? drink.sip * (1 - react) : 0;
+    // The busy hand is the one on our side (or on the right, seen from the front or back).
+    const near = p.face === 'front' || p.face === -1 ? 0 : 1;
+    const lead = Math.floor(p.phase * 10) % 2 ? 1 : 0;
+    const spare = drink || cue ? 1 - near : lead;
+    const mix = (a: V3, b: V3, k: number): V3 => [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)];
+
+    const hand = (h: 0 | 1): V3 | null => {
+      const s = h ? 1 : -1;
+      const rest: V3 = p.sit ? [-s * 0.03, -0.42, -0.34] : p.z < WALL_Z ? [-s * 0.05, -0.36, -0.3] : [s * 0.05, -0.55, -0.05];
+      const holding = drink !== undefined && h === near;
+      if (holding) {
+        const low: V3 = atTable ? [-s * 0.02, -0.17, -0.44] : [-s * 0.02, -0.27, -0.28];
+        return mix(mix(low, [-s * 0.13, 0.17, -0.25], sip), [s * 0.1, 0.42, -0.12], joy ? react : 0);
+      }
+      if (pouring && h === near && this.bar.barman.pouring) {
+        const d = this.bar.barman.pouring;
+        const [x, up] = d.drink === 'stout' ? [PUMP.x + (d.flowing ? 0.24 : 0.13), 0.44] : d.drink === 'cup' ? [COFFEE.x + 0.2, 0.3] : [WINE.x + 0.24, 0.33];
+        // He's facing us, so his left is our right.
+        return [p.x - x - s * 0.185, 1.1 + up - 1.42, p.z - 3.55];
+      }
+      if (cue && h === (drink ? 1 - near : near)) return [s * 0.14, -0.2, -0.24];
+      if (chalk !== undefined && h !== near) return [-s * 0.5 + 0.02 * Math.sin(t * 16), 0.05, -0.25];
+      if (knock !== undefined && h === near) {
+        const k = clamp(Math.min(knock / 0.1, (0.95 - knock) / 0.2), 0, 1);
+        const out = knock > 0.05 && knock < 0.62 ? 0.5 - 0.5 * Math.cos(((knock - 0.02) / 0.2) * 2 * Math.PI) : 0;
+        return mix(rest, [0, 0.14, -0.32 - 0.1 * out], k);
+      }
+      if (watch > 0 && h === near) return mix(rest, [-s * 0.12, -0.06, -0.27], watch);
+      if (hail && h !== near && react < 0.1) return [s * 0.1 + 0.03 * Math.sin(t * 5), 0.44, -0.12];
+      const w = 0.6 * Math.sin(beat * 9) + 0.4 * Math.sin(beat * 14.3 + 1);
+      const act: V3 | null =
+        how === 'cheer' ? [s * 0.16 + 0.04 * Math.sin(beat * 12 + s), 0.47, -0.08]
+        : how === 'wave' && h === spare ? [s * 0.12 + 0.16 * w, 0.46 - 0.06 * w * w, -0.1]
+        : how === 'pump' && h === spare ? [s * 0.04, -0.02 + 0.34 * Math.abs(Math.sin(beat * 6)), -0.24]
+        : how === 'clap' ? [-s * (0.165 - 0.09 * Math.abs(Math.sin(beat * 9))), -0.12, -0.3]
+        : how === 'despair' ? [-s * 0.06, 0.29, -0.06]
+        : null;
+      if (act) return mix(rest, act, react);
+      // Arms swing by themselves on the move.
+      return stride !== undefined || rest[1] === -0.55 ? null : rest;
+    };
+
+    // They follow the match, with the odd glance elsewhere.
+    const glance = react < 0.1 ? nowAndThen(t, p.phase * 1.7, 7 + (p.phase % 3), 1.6) : 0;
+    const toCourt = Math.sign(COURT.width / 2 - p.x) * (p.face === 'front' ? -1 : 1);
+    const q: Pose = {
+      x: p.x, y, z: p.z, size, shape: p.shape, sit: !!p.sit, stride: stride ?? null,
+      facing: p.face === 'front' ? Math.PI : p.face === 'back' ? 0 : (dir * Math.PI) / 2,
+      up: how === 'cheer' || how === 'pump' ? react * 0.07 * Math.abs(Math.sin(t * 8 * pace + p.phase)) : 0,
+      sink: how === 'slump' ? react : how === 'despair' ? react * 0.4 : 0,
+      sway: 0.012 * Math.sin(t * 1.1 + p.phase * 3),
+      hands: [hand(0), hand(1)],
+      nod: (y > 0 ? -0.22 : -0.03) + 0.3 * sip - 0.35 * watch,
+      turn: stride !== undefined || pouring ? 0 : side ? 0.5 * glance * dir : toCourt * (0.5 - 0.7 * glance),
+      mouth: react > 0.3 ? (joy ? 0.9 : how === 'despair' ? 0.7 : 0) * react : 0,
+      blink: blinkAt(t, p.phase / 7),
+    };
+    const base = this.cam.project(p.x, y, p.z);
+    const s = base.scale * size;
+    if (!p.sit) ellipse(ctx, base.x, base.y, 0.3 * s, 0.09 * s, 'rgba(8,10,18,0.35)');
+    const sk = crowdSkeleton(q);
+    const at = (h: number) => onScreen(this.cam, world(q)(h ? sk.handR : sk.handL));
+    const things = () => {
+      if (drink) {
+        const h = at(near);
+        const tilt = -dir * sip * lerp(1.45, 0.75, drink.level);
+        this.glass(ctx, { x: h.x - 0.08 * Math.sin(tilt) * s + dir * 0.03 * s, y: h.y + 0.09 * Math.cos(tilt) * s }, s, drink.drink, drink.level, tilt);
+      }
+      if (cue) {
+        const low = chalk !== undefined ? -0.42 : stride !== undefined ? 0.08 : 0;
+        const x = at(drink ? 1 - near : near).x;
+        line(ctx, { x, y: base.y - (low + 0.02) * s }, { x, y: base.y - (low + 0.6) * s }, '#4a2f22', 0.03 * s);
+        line(ctx, { x, y: base.y - (low + 0.6) * s }, { x, y: base.y - (low + 1.45) * s }, '#c9a873', 0.02 * s);
+      }
+    };
+    if (p.face === 'back') things();
+    this.body(ctx, `${p.phase}`, crowdFigure(q, this.dress(p)));
+    if (atTable) return () => {
+      // Back on top of the table from the waist up.
+      this.body(ctx, `${p.phase}-upper`, crowdFigure(q, this.dress(p), true));
+      things();
+    };
+    if (p.face !== 'back') things();
+    return () => {};
   }
 
   /** Two members hitting on Court 2: A plays the even beats, B the odd ones. */
@@ -505,24 +745,80 @@ export class Clubhouse {
       : { x: lerp(wallX, to.x, k), y: k < 0.6 ? 2.2 * (1 - (k / 0.6) ** 2) : 0.8 * Math.sin(((k - 0.6) / 0.4) * (Math.PI / 2)), z: lerp(C2.z0, to.z, k) };
 
     players.sort((a, b) => a.inp.z - b.inp.z);
-    for (const p of players) drawRig(ctx, this.cam, p.inp, { shirt: p.who ? '#4f7a58' : '#a08a4a', look: MEMBERS[p.who ? 4 : 3], racquet: RACQUETS[p.who ? 3 : 4], shorts: '#2b2e3a' });
+    for (const p of players) {
+      const colors = { shirt: p.who ? '#4f7a58' : '#a08a4a', look: MEMBERS[p.who ? 4 : 3], racquet: RACQUETS[p.who ? 3 : 4], shorts: '#2b2e3a', shadow: false };
+      if (realCrowd()) this.body(ctx, `court2-${p.who}`, pose({ inp: { ...p.inp, life: { key: this.c2Lives[p.who], time: this.time, seed: 0.3 + 0.4 * p.who } }, colors }));
+      else drawRig(ctx, this.cam, p.inp, colors);
+    }
     const b = this.cam.project(ball.x, ball.y, ball.z);
     ellipse(ctx, b.x, b.y, 1.8, 1.8, '#15161c');
     // A sheen across the glass.
     poly(ctx, [this.P(9.6, 0, WALL_Z), this.P(10.4, 0, WALL_Z), this.P(11.6, C2.h, WALL_Z), this.P(10.8, C2.h, WALL_Z)], 'rgba(200,215,240,0.07)');
     ctx.restore();
+    // The window it's watched through: uprights and a sill.
+    for (const x of [C2.x0 + 2.15, C2.x0 + 4.3]) this.panel(ctx, x - 0.05, x + 0.05, 0, C2.h, WALL_Z + 0.02, C2_FRAME);
+    this.panel(ctx, C2.x0 - 0.15, C2.x1 + 0.15, 0, 0.1, WALL_Z + 0.02, C2_FRAME);
   }
 
   private galleryRail(ctx: CanvasRenderingContext2D): void {
-    this.panel(ctx, 6.8, 16, GALLERY_Y - 0.1, GALLERY_Y + 0.75, WALL_Z + 0.1, '#383d54');
+    const z = WALL_Z + 0.1;
+    this.panel(ctx, 6.8, 16, GALLERY_Y - 0.1, GALLERY_Y + 0.75, z, TIMBER);
+    // Upright boards, all in one go.
+    ctx.beginPath();
+    for (let x = 7; x < 16; x += 0.22) {
+      const [a, b] = [this.P(x, GALLERY_Y - 0.1, z), this.P(x, GALLERY_Y + 0.7, z)];
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+    }
+    ctx.strokeStyle = '#33221a';
+    ctx.lineWidth = 2;
+    ctx.stroke();
     this.panel(ctx, 6.8, 16, GALLERY_Y + 0.7, GALLERY_Y + 0.8, WALL_Z + 0.2, '#7a5a40');
-    const sign = this.cam.project((C2.x0 + C2.x1) / 2 - 0.6, GALLERY_Y + 0.28, WALL_Z + 0.1);
-    text(ctx, 'COURT 2', sign.x, sign.y, { size: 0.34 * sign.scale, color: '#9aa2ba' });
+    // The court's number, on a plate.
+    const x = (C2.x0 + C2.x1) / 2 - 0.6;
+    this.panel(ctx, x - 0.24, x + 0.24, GALLERY_Y + 0.03, GALLERY_Y + 0.57, z + 0.01, '#a9b1b5');
+    const sign = this.cam.project(x, GALLERY_Y + 0.29, z + 0.01);
+    text(ctx, '2', sign.x, sign.y, { size: 0.42 * sign.scale, color: '#262b35' });
+  }
+
+  /** Navy curtains, tied back. In front of the street, so not part of the painted building. */
+  private curtains(ctx: CanvasRenderingContext2D): void {
+    const z = WALL_Z + 0.03;
+    const [top, tie, foot] = [PANE_Y1 + 0.12, 3.15, PANE_Y0 - 0.12];
+    for (const [x, dir] of [[-1.62, -1], [-5.07, -1], [-5.07, 1], [-8.57, 1]]) {
+      const at = (d: number, y: number) => this.P(x + d * dir, y, z);
+      poly(ctx, [at(0, top), at(0.78, top), at(0.62, 4.3), at(0.2, tie), at(0.32, foot), at(0, foot)], '#1f2844');
+      for (const d of [0.22, 0.5]) line(ctx, at(d, top), at(0.05 + d * 0.2, tie), '#2d3960', 2);
+      line(ctx, at(0, tie), at(0.21, tie), '#8a7440', 2.5);
+    }
+  }
+
+  /** A clock that's right. */
+  private clock(ctx: CanvasRenderingContext2D): void {
+    const c = this.cam.project(-0.85, 3.7, WALL_Z + 0.03);
+    const r = 0.2 * c.scale;
+    ellipse(ctx, c.x, c.y, r, r, '#56687a');
+    ellipse(ctx, c.x, c.y, r * 0.84, r * 0.84, '#b4b6b0');
+    const mins = this.opened + Math.floor(this.time / 60);
+    for (const [turn, len, w] of [[mins / 720, 0.45, 2], [mins / 60, 0.7, 1.4]]) {
+      const a = turn * Math.PI * 2;
+      line(ctx, c, { x: c.x + Math.sin(a) * r * len, y: c.y - Math.cos(a) * r * len }, '#1d222c', w);
+    }
   }
 
   private barCounter(ctx: CanvasRenderingContext2D): void {
-    this.box(ctx, -10, -2.3, 0, 1.1, 3.3, 3.8, '#4c3529', '#7d593d', '#3b2a22');
-    for (let x = -9.8; x < -3; x += 1.25) this.panel(ctx, x, x + 1, 0.15, 0.9, 3.8, '#573d2f');
+    this.box(ctx, -10, -2.3, 0, 1.1, 3.3, 3.8, GREEN.front, '#8a6140', GREEN.side);
+    // Rooftops along the front, as one shape.
+    const roofs: Pt[] = [this.P(-10, 0.12, 3.8)];
+    for (let i = 0, x = -10; x < -2.3; i++) {
+      const [w, h] = ROOFS[i % ROOFS.length];
+      const to = Math.min(x + w, -2.3);
+      roofs.push(this.P(x, h, 3.8), this.P(to, h, 3.8));
+      x = to;
+    }
+    poly(ctx, [...roofs, this.P(-2.3, 0.12, 3.8)], GREEN.skyline);
+    this.panel(ctx, -10, -2.3, 0, 0.12, 3.8, GREEN.foot);
+    this.panel(ctx, -10, -2.3, 1.03, 1.1, 3.8, '#6d4a31');
     // Two stouts, a wine and somebody's cup.
     for (const [x, drink] of [[-7.7, 'cup'], [-6.65, 'stout'], [-6.4, 'stout'], [-2.75, 'red']] as const) {
       this.glass(ctx, this.P(x, 1.1, 3.6), this.cam.project(x, 1.1, 3.6).scale, drink);
@@ -535,6 +831,7 @@ export class Clubhouse {
     };
     /** The barman's arm, out to whatever he's pouring with. */
     const arm = (hand: Pt) => {
+      if (realCrowd()) return;
       const { x, z } = this.bar.barman;
       const from = this.P(x + 0.17, 1.33, z);
       const s = this.cam.project(x, 1.33, z).scale;
@@ -661,7 +958,12 @@ export class Clubhouse {
     const things: { z: number; draw: () => void }[] = TABLES.map((t) => ({ z: t.z + 0.02, draw: () => this.table(ctx, t.x, t.z) }));
     this.bar.drinkers.forEach((d, i) => {
       const p = DRINKERS[i];
-      if (p.sit) things.push({ z: p.z, draw: () => this.chair(ctx, p) });
+      if (p.sit) {
+        const tub = i % 2 ? 'teal' : 'mustard';
+        const turn = p.face === 1 ? 0 : Math.PI;
+        // Whoever's in it goes between its far side and its near one.
+        things.push({ z: p.z, draw: () => this.chairFar(ctx, p.x, p.z, turn, tub) }, { z: p.z + 0.035, draw: () => this.chairNear(ctx, p.x, p.z, turn, tub) });
+      }
       const who = { ...p, x: d.x, z: d.z, face: d.face, sit: p.sit && d.seated };
       const doing: Doing = {
         stride: d.walking ? d.dist * 4.4 : undefined,
@@ -769,9 +1071,36 @@ export class Clubhouse {
     const at = (a: number, side: number, y: number): Pt => this.P(p.x + dx * a - dz * side, y, p.z + dz * a + dx * side);
     const skin = p.skin ?? SKIN[0];
     const hair = p.hair ?? '#2a1d18';
+    // The cue ball, from where they stand; the hand it slides over is as far out as they can reach.
+    const reach = Math.hypot(POOL.x + pool.cueBall.x - p.x, POOL.z + pool.cueBall.z - p.z);
+    const tip = reach - BALL_R - pool.pull;
+    const cueY = (a: number) => lerp(1.15, POOL.height + 0.035 + 0.1 * Math.max(0, tip - a), k);
+    const bridge = Math.min(0.86, reach - 0.2);
+    const drawCue = () => {
+      if (racking) return;
+      line(ctx, at(tip - 1.45, 0.02, cueY(tip - 1.45)), at(tip - 0.85, 0.01, cueY(tip - 0.85)), '#4a2f22', 0.032 * s);
+      line(ctx, at(tip - 0.85, 0.01, cueY(tip - 0.85)), at(tip, 0, cueY(tip)), '#d8b880', 0.02 * s);
+    };
+    /** The same, as a real body. */
+    const real = (): Pose => {
+      const from = p.face === 'front' ? Math.PI : p.face === 'back' ? 0 : ((p.face as number) * Math.PI) / 2;
+      const round = Math.atan2(dx, -dz) - from;
+      const size = 0.95 * tallness(p.shape);
+      /** The cue's where it is, whoever's holding it. */
+      const fit = (x: number, y: number, z: number): V3 => [x, y / tallness(p.shape), z / tallness(p.shape)];
+      return {
+        x: p.x, y: 0, z: p.z, size, shape: p.shape, sit: false, stride: null, up: 0, sink: 0, sway: 0, hands: [null, null],
+        facing: from + Math.atan2(Math.sin(round), Math.cos(round)) * clamp(k * 2, 0, 1),
+        bend: racking
+          ? { k: k * 0.75, left: fit(-0.12, 0.88, -0.6), right: fit(0.12, 0.88, -0.6) }
+          : { k, left: fit(-0.02, cueY(bridge) - 0.03, -bridge), right: fit(0.03, cueY(-0.1), 0.1 + pool.pull) },
+        nod: 0.25 * k, turn: 0, mouth: 0, blink: blinkAt(this.time, p.phase / 7),
+      };
+    };
     const legs = () => {
       const c = at(0, 0, 0);
       ellipse(ctx, c.x, c.y, 0.28 * s, 0.08 * s, 'rgba(8,10,18,0.35)');
+      if (realCrowd()) return this.body(ctx, `${p.phase}`, crowdFigure(real(), this.dress(p)));
       line(ctx, at(-0.06 * k, 0.07, 0.86), at(0.14 * k, 0.12, 0.05), '#1c2130', 0.13 * s);
       line(ctx, at(-0.06 * k, -0.07, 0.86), at(-0.18 * k, -0.1, 0.05), '#1c2130', 0.13 * s);
     };
@@ -779,11 +1108,6 @@ export class Clubhouse {
       // Leaning our way, they'd fold up into nothing: keep them a bit more upright.
       const f = Math.max(0, dz);
       const chest = at((0.4 - 0.2 * f) * k, 0, lerp(1.33, 1.09 + 0.12 * f, k));
-      // The cue ball, from where they stand; the hand it slides over is as far out as they can reach.
-      const reach = Math.hypot(POOL.x + pool.cueBall.x - p.x, POOL.z + pool.cueBall.z - p.z);
-      const tip = reach - BALL_R - pool.pull;
-      const cueY = (a: number) => lerp(1.15, POOL.height + 0.035 + 0.1 * Math.max(0, tip - a), k);
-      const bridge = Math.min(0.86, reach - 0.2);
       const [left, right] = racking ? [at(0.62, -0.1, 0.86), at(0.62, 0.1, 0.86)] : [at(lerp(0.3, bridge, k), -0.02, cueY(bridge) - 0.02), at(-0.1 - pool.pull, 0.03, cueY(-0.1))];
       const arm = (from: Pt, hand: Pt, elbow: Pt) => {
         line(ctx, from, elbow, p.shirt, 0.09 * s);
@@ -793,6 +1117,12 @@ export class Clubhouse {
       const bent = at(-0.12 * k, 0.24 + 0.08 * f, lerp(1.1, 1.17 - 0.1 * f, k));
       const half = { x: (shoulders[0].x + left.x) / 2 + 0.1 * f * s, y: (shoulders[0].y + left.y) / 2 + 0.03 * s };
       const back = p.face === 'back';
+      if (realCrowd()) {
+        if (dz < -0.3) drawCue();
+        this.body(ctx, `${p.phase}-upper`, crowdFigure(real(), this.dress(p), true));
+        if (dz >= -0.3) drawCue();
+        return;
+      }
       const head = at((0.53 - 0.23 * f) * k, 0, lerp(1.55, 1.22 + 0.15 * f, k));
       const drawHead = () => {
         line(ctx, chest, head, skin, 0.09 * s);
@@ -802,11 +1132,6 @@ export class Clubhouse {
         if (back) return;
         this.hair(ctx, head, s, way, p);
         this.face(ctx, head, s, way, 'calm', p, skin);
-      };
-      const drawCue = () => {
-        if (racking) return;
-        line(ctx, at(tip - 1.45, 0.02, cueY(tip - 1.45)), at(tip - 0.85, 0.01, cueY(tip - 0.85)), '#4a2f22', 0.032 * s);
-        line(ctx, at(tip - 0.85, 0.01, cueY(tip - 0.85)), at(tip, 0, cueY(tip)), '#d8b880', 0.02 * s);
       };
       // Going away from us, the head and arms are beyond the back.
       if (back) {
@@ -827,15 +1152,66 @@ export class Clubhouse {
     return { legs, rest };
   }
 
-  private chair(ctx: CanvasRenderingContext2D, p: Person): void {
-    const dir = p.face === 1 ? 1 : -1;
-    const c = this.cam.project(p.x, 0, p.z);
-    const at = (dx: number, y: number): Pt => ({ x: c.x + dx * dir * c.scale, y: c.y - y * c.scale });
-    const w = 0.05 * c.scale;
-    ellipse(ctx, c.x, c.y, 0.34 * c.scale, 0.1 * c.scale, 'rgba(8,10,18,0.35)');
-    line(ctx, at(-0.2, 0), at(-0.24, 0.95), '#5b412f', w);
-    line(ctx, at(0.2, 0), at(0.18, 0.45), '#5b412f', w);
-    line(ctx, at(-0.22, 0.45), at(0.2, 0.45), '#6d4d36', w * 1.4);
+  /** The top of a tub chair's wall, from one arm round the back to the other, as [angle, how high]: the stretches of it on the far or the near side. */
+  private tubWall(turn: number, near: boolean): [number, number][][] {
+    const open = 0.9;
+    const n = 14;
+    const runs: [number, number][][] = [];
+    let run: [number, number][] | null = null;
+    for (let i = 0; i < n; i++) {
+      const [u, v] = [i, i + 1].map((j) => open + ((2 * Math.PI - 2 * open) * j) / n);
+      if (Math.sin(turn + (u + v) / 2) > 0 !== near) {
+        run = null;
+        continue;
+      }
+      // Arms low, sweeping up to the back.
+      const top = (a: number): [number, number] => {
+        const k = clamp((-Math.cos(a) + 0.35) / 1.1, 0, 1);
+        return [turn + a, 0.62 + 0.2 * k * k * (3 - 2 * k)];
+      };
+      if (!run) runs.push((run = [top(u)]));
+      run.push(top(v));
+    }
+    return runs;
+  }
+
+  /** Its shadow, legs, seat and the inside of the far side: all that goes behind whoever's in it. */
+  private chairFar(ctx: CanvasRenderingContext2D, x: number, z: number, turn: number, tub: Tub): void {
+    const c = TUB[tub];
+    const on = (a: number, r: number, y: number): Pt => this.P(x + r * Math.cos(a), y, z + r * Math.sin(a));
+    const ring = (r: number, y: number) => Array.from({ length: 20 }, (_, i) => on((i / 20) * 2 * Math.PI, r, y));
+    const s = this.cam.project(x, 0, z).scale;
+    poly(ctx, ring(0.42, 0), 'rgba(8,10,18,0.35)');
+    for (const a of [0.7, 2.4, -2.4, -0.7]) line(ctx, on(turn + a, 0.27, 0.3), on(turn + a, 0.35, 0), '#a77d4c', 0.045 * s);
+    const wall = this.tubWall(turn, false);
+    for (const run of wall) poly(ctx, [...run.map(([a, y]) => on(a, 0.37, y)), ...run.map(([a]) => on(a, 0.33, 0.4)).reverse()], c.inn);
+    // The front of the seat, down to the frame.
+    for (const y of [0.27, 0.35]) poly(ctx, ring(0.32, y), c.out);
+    poly(ctx, ring(0.33, 0.43), c.seat);
+    this.piping(ctx, on, wall, c.rim, s);
+  }
+
+  /** The outside of the near side, over their hips. */
+  private chairNear(ctx: CanvasRenderingContext2D, x: number, z: number, turn: number, tub: Tub): void {
+    const c = TUB[tub];
+    const on = (a: number, r: number, y: number): Pt => this.P(x + r * Math.cos(a), y, z + r * Math.sin(a));
+    const wall = this.tubWall(turn, true);
+    for (const run of wall) poly(ctx, [...run.map(([a, y]) => on(a, 0.37, y)), ...run.map(([a]) => on(a, 0.31, 0.25)).reverse()], c.out);
+    this.piping(ctx, on, wall, c.rim, this.cam.project(x, 0, z).scale);
+  }
+
+  private piping(ctx: CanvasRenderingContext2D, on: (a: number, r: number, y: number) => Pt, wall: [number, number][][], color: string, s: number): void {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 0.06 * s;
+    ctx.beginPath();
+    for (const run of wall) {
+      run.forEach(([a, y], i) => {
+        const p = on(a, 0.36, y);
+        if (i) ctx.lineTo(p.x, p.y);
+        else ctx.moveTo(p.x, p.y);
+      });
+    }
+    ctx.stroke();
   }
 
   private bench(ctx: CanvasRenderingContext2D): void {
@@ -1062,6 +1438,7 @@ export class Clubhouse {
       : p.cut === 'parted' ? [[-0.76, 0.32], [-0.5, 0.42], [0.05, 0.5], [0.42, 0.74], [0.66, 0.56], [0.78, 0.3]]
       : [[-0.76, 0.32], [-0.6, 0.56], [-0.22, 0.6], [0.24, 0.55], [0.6, 0.56], [0.76, 0.32]];
     poly(ctx, [...round(-0.12, Math.PI + 0.12), on(-0.84, -0.2), ...hairline.map(([x, y]) => on(x, y)), on(0.84, -0.2)], color);
+    if (p.look?.headband) poly(ctx, [on(-1, 0.34), on(-0.88, 0.62), on(0, 0.72), on(0.88, 0.62), on(1, 0.34), on(0, 0.44)], '#d5d8da');
   }
 
   /** What hangs behind the head, drawn before it. */
@@ -1073,6 +1450,7 @@ export class Clubhouse {
 
   /** A member, about 1.75 m tall. Returns what draws their near arm, for anyone `atTable`. */
   private person(ctx: CanvasRenderingContext2D, p: Person, { stride, drink, hail, atTable, pouring, knock, watch = 0, cue, chalk }: Doing = {}): () => void {
+    if (realCrowd()) return this.realPerson(ctx, p, { stride, drink, hail, atTable, pouring, knock, watch, cue, chalk });
     const base = this.cam.project(p.x, p.y ?? (p.z < WALL_Z ? GALLERY_Y : 0), p.z);
     const s = base.scale * (p.size ?? 1);
     const t = this.time;

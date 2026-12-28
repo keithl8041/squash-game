@@ -22,8 +22,14 @@ export const RACQUETS: readonly Racquet[] = [
   { frame: '#f4c400', accent: '#1c1f2b', strings: '#1c1f2b', grip: ['#e8202f', '#1f5bff'] },
 ];
 
+/** A racquet nobody else can have. */
+const OWN: Readonly<Record<string, Racquet>> = {
+  ALEX: { frame: '#16171c', accent: '#f2d21b', strings: '#e9ecef', grip: ['#1b1c22', '#f2d21b'] },
+};
+
 /** Everyone keeps the same racquet for life, and two players on court never share one. */
 export function racquetFor(name: string, id: number, dealt?: number): Racquet {
+  if (Object.hasOwn(OWN, name)) return OWN[name];
   return RACQUETS[(dealt ?? usual(name, id)) % RACQUETS.length];
 }
 
@@ -44,7 +50,7 @@ function usual(name: string, id: number): number {
  * tip to throat. The sides run straight down into the shaft with no bridge,
  * so the strings fill the throat. About 69 cm from butt to tip.
  */
-const HALF: [number, number][] = [
+export const HALF: [number, number][] = [
   [0.612, 0], [0.606, 0.035], [0.59, 0.063], [0.56, 0.086], [0.52, 0.099], [0.475, 0.101],
   [0.43, 0.092], [0.385, 0.075], [0.34, 0.056], [0.295, 0.036], [0.255, 0.018], [0.225, 0.008],
 ];

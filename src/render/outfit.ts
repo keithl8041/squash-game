@@ -1,5 +1,5 @@
 import type { Outfit } from '../game/player';
-import { BUILDS, type HairStyle, type Look } from './looks';
+import { BUILDS, FACE_NAMES, type HairStyle, type Look } from './looks';
 import { RACQUETS } from './racquet';
 
 /** What you can pick for yourself, and where it's kept. Purely cosmetic. */
@@ -21,6 +21,7 @@ export interface OutfitRow {
 const NO_YES = ['No', 'Yes'];
 export const OUTFIT_ROWS: readonly OutfitRow[] = [
   { key: 'skin', label: 'Skin', colors: SKINS },
+  { key: 'face', label: 'Face', names: FACE_NAMES.map((n) => n[0].toUpperCase() + n.slice(1)) },
   { key: 'style', label: 'Hair', names: STYLES.map((s) => s[1]) },
   { key: 'hair', label: 'Hair colour', colors: HAIRS },
   { key: 'build', label: 'Build', names: SHAPES.map((s) => s[1]) },
@@ -34,13 +35,14 @@ const choices = (r: OutfitRow) => (r.names ?? r.colors)!.length;
 
 /** Players 1 and 2 as they've always looked. */
 export const USUAL: readonly [Outfit, Outfit] = [
-  { skin: 4, style: 2, hair: 0, build: 0, beard: 0, glasses: 0, band: 0, skirt: 0, racquet: 4 },
-  { skin: 1, style: 4, hair: 3, build: 1, beard: 0, glasses: 0, band: 1, skirt: 0, racquet: 7 },
+  { skin: 4, style: 2, hair: 0, build: 0, beard: 0, glasses: 0, band: 0, skirt: 0, racquet: 4, face: 0 },
+  { skin: 1, style: 4, hair: 3, build: 1, beard: 0, glasses: 0, band: 1, skirt: 0, racquet: 7, face: 6 },
 ];
 
 export function lookOf(o: Outfit, santa = false): Look {
   return {
     skin: SKINS[o.skin],
+    face: FACE_NAMES[o.face],
     hair: HAIRS[o.hair],
     style: STYLES[o.style][0],
     build: BUILDS[SHAPES[o.build][0]],

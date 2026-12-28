@@ -12,7 +12,7 @@ import { DRILLS, DrillRunner } from '../game/drills';
 import { kingName } from '../game/king';
 import { TutorialRunner } from '../game/tutorial';
 import { BOX_BALL, boxSkill, loadLeague, memberCalled, opponentIn, yourBox } from '../game/boxLeague';
-import { LADDER, rungSkill } from '../game/ladder';
+import { GUESTS, LADDER, rungSkill } from '../game/ladder';
 import { Match } from '../game/match';
 import { ReplayPlayer, type Clip } from '../game/replay';
 import type { Ball } from '../game/ball';
@@ -32,7 +32,7 @@ import { racquetAgainst } from '../render/racquet';
 import { CourtWear } from '../render/wear';
 import { Effects } from '../render/effects';
 import { predictContact } from '../render/contact';
-import { drawBall, drawLandingMarker, drawPlayer, drawShadows, drawTArrow, drawTrail, hidesBall } from '../render/entityRenderer';
+import { drawBall, drawLandingMarker, drawPlayer, drawShadows, drawTArrow, drawTrail, hidesBall, readyPlayers, type PlayerView } from '../render/entityRenderer';
 import { KingMode } from './kingMode';
 import { KnockMode } from './knockMode';
 import { DrillMode } from './drillMode';
@@ -87,7 +87,7 @@ function setUp(app: App, rng: SeededRng): Setup {
   const box = league ? yourBox(league) : 0;
   const rung = league ? memberCalled(s.box!)! : s.mode === 'ladder' ? LADDER[s.rung] : null;
   // Taken up a challenge from the King's court: that member, on the ball you've chosen.
-  const member = s.member === undefined ? null : LADDER[s.member];
+  const member = s.member !== undefined ? LADDER[s.member] : s.mode === '1p' ? GUESTS.find((g) => g.short === s.guest) ?? null : null;
   const ballType = BALL_TYPES[league ? BOX_BALL[box] : rung ? rung.ballIndex : s.ballIndex];
   const skill = league ? boxSkill(rung!, box) : rung ? rungSkill(rung) : ballType.cpu;
   const solo = s.mode === 'drills' || s.mode === 'tutorial';
@@ -124,8 +124,8 @@ function setUp(app: App, rng: SeededRng): Setup {
   const demo = typeof location !== 'undefined' && new URLSearchParams(location.search).has('demo');
   const p1 = demo ? new CpuControl(sim, 0, BALL_TYPES[3].cpu, rng, undefined, 'P1') : human(app, 0, 'P1', false);
   // About one CPU in eight plays left-handed, and one member always does.
-  sim.players[1].lefty = rng() < 0.125 || rung?.short === 'LEFTY';
-  return { sim, controllers: humansOff([p1, new CpuControl(sim, 1, skill, rng, (rung ?? member)?.style)]), versus: true };
+  sim.players[1].lefty = (rng() < 0.125 && !GUESTS.some((g) => g.short === names[1])) || rung?.short === 'LEFTY';
+  return { sim, controllers: humansOff([p1, new CpuControl(sim, 1, skill, rng, (rung ?? member)?.style, GUESTS.some((g) => g.short === names[1]) ? names[1] : undefined)]), versus: true };
 }
 
 /** Gets to most things and hits it back tidily, whatever the ball. */
@@ -264,6 +264,7 @@ export class MatchScene implements Scene, ModeHost {
     }
     this.audio = new MatchAudio(app.sound, sim.ballType, app.options.marker !== 'off');
     if (versus && app.options.lights === 'meter') this.lights = new CourtLights(app, sim, this.effects);
+    this.club.onCourt = sim.players.map((p) => p.name);
     if (versus) this.nextOn = new NextOn(app, sim, this.club, this.effects, rematch);
     if (versus && rematch) sim.warmUp();
     const warmUp = versus && !rematch && app.options.warmUp;
@@ -587,9 +588,11 @@ export class MatchScene implements Scene, ModeHost {
     const ballShown = !(mode.hideHeldBall && ball.held);
     const { king, bodies } = this.sim;
     const waiting = king ? king.queue.map((n) => bodies[n]) : [];
+    const views = this.viewsOf(ballShown ? ball : null, shown, true, waiting);
+    readyPlayers(ctx, this.cam, views, alpha, this.time);
     drawShadows(ctx, this.cam, [...shown, ...waiting], ballShown ? ball : null, alpha);
     drawTrail(ctx, this.cam, this.trail, this.hot);
-    this.drawBodies(ctx, ballShown ? ball : null, shown, alpha, true, waiting);
+    this.drawBodies(ctx, ballShown ? ball : null, views, alpha);
     const dark = this.lights?.meter.dark ?? 0;
     if (dark > 0) {
       drawGloom(ctx, this.cam, dark);
@@ -609,22 +612,26 @@ export class MatchScene implements Scene, ModeHost {
     if (this.paused) this.drawPause(ctx);
   }
 
+  /** How everyone on (and waiting beside) the court is to be shown. */
+  private viewsOf(ball: Ball | null, players: readonly Player[], cues: boolean, waiting: readonly Player[] = []): PlayerView[] {
+    return [
+      ...waiting.map((p): PlayerView => ({ p, label: p.name, showTCue: false, watch: ball, waiting: true })),
+      ...players.map((p): PlayerView => {
+        const c = this.controllers[p.id];
+        const showTCue = cues && this.mode.guides >= 3 && c.kind === 'human' && p.recovering && distToT(p.x, p.z) > 1.4;
+        // Live play: predict the hit so the swing meets the ball on time.
+        const contact = cues && p.anim?.phase === 'prep' && !p.dive ? knockContact(this.sim.between, p) ?? predictContact(this.sim.ball, this.sim.referee, p) : null;
+        return { p, label: this.sim.king ? p.name : c.label, showTCue, contact, watch: ball };
+      }),
+    ];
+  }
+
   /** Players and ball, depth sorted (further from the camera first). */
-  private drawBodies(ctx: CanvasRenderingContext2D, ball: Ball | null, players: readonly Player[], alpha: number, cues: boolean, waiting: readonly Player[] = []): void {
+  private drawBodies(ctx: CanvasRenderingContext2D, ball: Ball | null, views: readonly PlayerView[], alpha: number): void {
     const { ballType } = this.sim;
     const items: { z: number; draw: () => void }[] = [
       ...(ball ? [{ z: ball.z, draw: () => drawBall(ctx, this.cam, ball, ballType, alpha, false) }] : []),
-      ...waiting.map((p) => ({ z: p.z, draw: () => drawPlayer(ctx, this.cam, { p, label: p.name, showTCue: false }, alpha, this.time, false) })),
-      ...players.map((p) => ({
-        z: p.z,
-        draw: () => {
-          const c = this.controllers[p.id];
-          const showTCue = cues && this.mode.guides >= 3 && c.kind === 'human' && p.recovering && distToT(p.x, p.z) > 1.4;
-          // Live play: predict the hit so the swing meets the ball on time.
-          const contact = cues && p.anim?.phase === 'prep' && !p.dive ? knockContact(this.sim.between, p) ?? predictContact(this.sim.ball, this.sim.referee, p) : null;
-          drawPlayer(ctx, this.cam, { p, label: this.sim.king ? p.name : c.label, showTCue, contact }, alpha, this.time, ball !== null && hidesBall(this.cam, p, ball, alpha));
-        },
-      })),
+      ...views.map((v) => ({ z: v.p.z, draw: () => drawPlayer(ctx, this.cam, v, alpha, this.time, !v.waiting && ball !== null && hidesBall(this.cam, v.p, ball, alpha)) })),
     ];
     items.sort((a, b) => a.z - b.z);
     for (const it of items) it.draw();
@@ -641,8 +648,10 @@ export class MatchScene implements Scene, ModeHost {
     drawCourt(ctx, this.cam, { tColor: null, bareT: this.mode.guides === 0, time: this.time });
     this.wear.drawWalls(ctx);
     this.wear.drawFloor(ctx);
+    const views = this.viewsOf(f.ball, f.players, false);
+    readyPlayers(ctx, this.cam, views, alpha, this.time);
     drawShadows(ctx, this.cam, f.players, f.ball, alpha);
-    this.drawBodies(ctx, f.ball, f.players, alpha, false);
+    this.drawBodies(ctx, f.ball, views, alpha);
     drawBackGlass(ctx, this.cam);
     ctx.save();
     ctx.globalCompositeOperation = 'saturation';

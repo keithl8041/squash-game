@@ -5,7 +5,7 @@ import { BALL_TYPES } from '../game/ballTypes';
 import { DEVICE_LABEL, bindingsOf, diveLabel, keyLabel, keysLabel, nextDevice, padSlots } from '../game/controls';
 import { DRILLS, DRILL_CONFIG, formatScore, loadBests } from '../game/drills';
 import { BOX_BALL, BOX_SIZE, YOU, loadLeague, memberCalled, opponentIn, roundNews, table, toPlay, yourBox } from '../game/boxLeague';
-import { LADDER, isUnlocked, loadProgress, type LadderProgress } from '../game/ladder';
+import { GUESTS, LADDER, isUnlocked, loadProgress, type LadderProgress } from '../game/ladder';
 import { drawBackdrop } from '../render/courtRenderer';
 import { drawBallBadge } from '../render/hud';
 import { DressingScene } from './dressing';
@@ -16,7 +16,7 @@ import { SettingsScene } from './settings';
 import { TitleScene } from './title';
 
 /** `input1` / `input2`: what player 1 / 2 plays with (shown in their controls card). */
-type Row = 'mode' | 'ball' | 'drill' | 'input1' | 'input2';
+type Row = 'mode' | 'ball' | 'drill' | 'input1' | 'input2' | 'guest';
 const MODES: readonly GameMode[] = ['1p', 'ladder', 'box', '2p', 'online', 'drills'];
 const MODE_LABEL: Record<GameMode, string> = {
   '1p': '1 PLAYER vs CPU',
@@ -55,7 +55,10 @@ export class SetupScene implements Scene {
         s.mode = MODES[(MODES.indexOf(s.mode) + dir + MODES.length) % MODES.length];
         this.row = 0;
       } else if (row === 'drill') s.drill = (s.drill + dir + DRILLS.length) % DRILLS.length;
-      else if (row === 'input1' || row === 'input2') {
+      else if (row === 'guest') {
+        const all = [undefined, ...GUESTS.map((g) => g.short)];
+        s.guest = all[(all.indexOf(s.guest) + dir + all.length) % all.length];
+      } else if (row === 'input1' || row === 'input2') {
         const p = row === 'input1' ? 0 : 1;
         const d = nextDevice(s.devices, p, dir as 1 | -1, this.two);
         s.devices = p === 0 ? [d, s.devices[1]] : [s.devices[0], d];
@@ -99,6 +102,7 @@ export class SetupScene implements Scene {
   private rows(): readonly Row[] {
     const mode = this.app.settings.mode;
     if (mode === 'drills') return ['mode', 'drill', 'ball', 'input1'];
+    if (mode === '1p') return ['mode', 'ball', 'input1', 'guest'];
     return mode === '2p' ? ['mode', 'ball', 'input1', 'input2'] : ['mode', 'ball', 'input1'];
   }
 
@@ -117,7 +121,7 @@ export class SetupScene implements Scene {
     const rowY = rows.map((_, i) => ROW_Y[i]);
     const half = 36;
     for (let i = 0; i < rows.length; i++) {
-      if (rows[i] === 'input1' || rows[i] === 'input2') continue;
+      if (rows[i] === 'input1' || rows[i] === 'input2' || rows[i] === 'guest') continue;
       const sel = i === this.row;
       roundRect(ctx, 240, rowY[i] - half, 800, half * 2, 12, sel ? 'rgba(91,228,155,0.14)' : 'rgba(255,255,255,0.05)', sel ? '#5be49b' : undefined);
       // Tap the left part of a row for the one before, the right for the next.
@@ -171,9 +175,14 @@ export class SetupScene implements Scene {
     } else if (s.mode === 'box') {
       this.boxCard(ctx, 650, 300);
     } else {
-      roundRect(ctx, 650, 300, 390, 250, 12, 'rgba(255,255,255,0.05)');
-      text(ctx, 'CPU', 845, 380, { size: 28, color: PLAYER_COLORS[1] });
-      text(ctx, 'Gets sharper with each ball level.', 845, 420, { size: 15, color: '#b8c0d6', weight: '500' });
+      const guest = GUESTS.find((g) => g.short === s.guest);
+      const sel = this.selected('guest');
+      roundRect(ctx, 650, 300, 390, 250, 12, sel ? 'rgba(91,228,155,0.14)' : 'rgba(255,255,255,0.05)', sel ? '#5be49b' : undefined);
+      this.cardZone(650, 300, 390, 250, 'guest');
+      text(ctx, 'OPPONENT', 674, 330, { size: 16, align: 'left', color: '#9aa4bf' });
+      text(ctx, `◀  ${guest ? guest.name.toUpperCase() : 'WHOEVER\'S ABOUT'}  ▶`, 845, 400, { size: 26, color: PLAYER_COLORS[1] });
+      text(ctx, guest?.blurb ?? 'A club member, played by the CPU.', 845, 440, { size: 15, color: '#dfe4f2', weight: '500' });
+      text(ctx, 'Gets sharper with each ball level.', 845, 470, { size: 15, color: '#b8c0d6', weight: '500' });
     }
 
     const timing = this.app.options.shotControl === 'timing';

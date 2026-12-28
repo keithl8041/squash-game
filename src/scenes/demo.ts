@@ -7,7 +7,7 @@ import { PLAYER, type Player } from '../game/player';
 import { MatchSim } from '../game/sim';
 import { drawBackGlass, drawCourt } from '../render/courtRenderer';
 import { predictContact } from '../render/contact';
-import { drawBall, drawPlayer, drawShadows, hidesBall } from '../render/entityRenderer';
+import { drawBall, drawPlayer, drawShadows, hidesBall, readyPlayers, type PlayerView } from '../render/entityRenderer';
 import { Clubhouse } from '../render/clubhouse';
 import { drawWallTitle } from '../render/wallTitle';
 import { memberAt, newOpponents } from '../render/looks';
@@ -72,16 +72,12 @@ export class DemoMatch {
     this.wear.drawWalls(ctx);
     drawWallTitle(ctx, this.cam);
     this.wear.drawFloor(ctx);
+    const views = players.map((p): PlayerView => ({ p, label: '', showTCue: false, watch: ball, contact: p.anim?.phase === 'prep' && !p.dive ? knockContact(this.sim.between, p) ?? predictContact(ball, this.sim.referee, p) : null }));
+    readyPlayers(ctx, this.cam, views, alpha, this.time);
     drawShadows(ctx, this.cam, players, ball, alpha);
     const items: { z: number; draw: () => void }[] = [
       { z: ball.z, draw: () => drawBall(ctx, this.cam, ball, ballType, alpha, false) },
-      ...players.map((p) => ({
-        z: p.z,
-        draw: () => {
-          const contact = p.anim?.phase === 'prep' && !p.dive ? knockContact(this.sim.between, p) ?? predictContact(ball, this.sim.referee, p) : null;
-          drawPlayer(ctx, this.cam, { p, label: '', showTCue: false, contact }, alpha, this.time, hidesBall(this.cam, p, ball, alpha));
-        },
-      })),
+      ...views.map((v) => ({ z: v.p.z, draw: () => drawPlayer(ctx, this.cam, v, alpha, this.time, hidesBall(this.cam, v.p, ball, alpha)) })),
     ];
     items.sort((a, b) => a.z - b.z);
     for (const it of items) it.draw();
