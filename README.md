@@ -168,7 +168,7 @@ Your keys always move your own player: on court, coming on, or waiting. While yo
 
 **After a match** the results screen shows each player's T control, winners and errors, their best and costliest shot, rally lengths, and a small map of where each player's shots bounced.
 
-**Tutorial:** the first time you press Enter on the title, a one-minute tutorial runs: move, back to the T, a hard shot, a soft shot, then hit and recover. Press `T` on the title to play it again, or Esc then Q to skip it.
+**Tutorial:** the first time you press Enter on the title, you're offered a one-minute tutorial before the setup screen: move, back to the T, a hard shot, a soft shot, then hit and recover. Say no and it won't ask again. Press `T` on the title to play it any time, and Esc then Q to leave it.
 
 **Online:** pick *Play Online* on the setup screen and you go straight on to a King of the Court court with whoever is about, up to six people. When a court is full the next arrivals get another one.
 - **Challenge:** `X` (or Start on a pad) lists everyone on your court. Pick a person and they're asked for a singles match: `Y` to play, `N` for not now (Start and Back / Select on a pad, where X, Y, A, B and RB pick from the list). Say yes and you both go off to a court of your own: one game, point-a-rally, on the ball the challenger picked on the setup screen. Pick a club member and you play them straight away. Afterwards Enter takes you back to the King's court.

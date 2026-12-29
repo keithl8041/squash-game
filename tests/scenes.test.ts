@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DRILLS } from '../src/game/drills';
 import { DrillOverScene } from '../src/scenes/drillOver';
 import { GameOverScene } from '../src/scenes/gameOver';
@@ -179,6 +179,76 @@ describe('match scene, every mode, headless', () => {
     expect(oppChats).toContainEqual({ from: 0, id: 3 });
     expect(a.scene).toBeInstanceOf(GameOverScene);
     a.scene!.render(stubContext(), 0);
+  });
+});
+
+describe('the tutorial offer', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  /** A title screen in a browser that's never played. */
+  function firstVisit() {
+    const store = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v) });
+    const a = app('1p');
+    const title = new TitleScene(a);
+    const step = () => {
+      title.update(1 / 120);
+      a.input.endStep();
+      if (!a.scene) title.render(stubContext());
+    };
+    const press = (key: string) => {
+      a.tap(key);
+      step();
+    };
+    return { a, press, step, seen: () => store.get('backToTheT.tutorialSeen') === '1' };
+  }
+
+  it('the first Enter asks, and yes starts the tutorial', () => {
+    const { a, press, seen } = firstVisit();
+    press('Enter');
+    expect(a.scene).toBeNull();
+    press('Enter');
+    expect(a.scene).toBeInstanceOf(MatchScene);
+    expect(a.settings.mode).toBe('tutorial');
+    expect(seen()).toBe(true);
+  });
+
+  it('no goes to setup, and it never asks again', () => {
+    const { a, press, seen } = firstVisit();
+    press('Enter');
+    press('ArrowRight');
+    press('Enter');
+    expect(a.scene).toBeInstanceOf(SetupScene);
+    expect(seen()).toBe(true);
+    const again = new TitleScene(a);
+    a.scene = null;
+    a.tap('Enter');
+    again.update(1 / 120);
+    expect(a.scene).toBeInstanceOf(SetupScene);
+  });
+
+  it('Esc goes back to the title, and it asks next time', () => {
+    const { a, press, seen } = firstVisit();
+    press('Enter');
+    press('Escape');
+    expect(seen()).toBe(false);
+    press('Enter');
+    expect(a.scene).toBeNull();
+    press('Enter');
+    expect(a.settings.mode).toBe('tutorial');
+  });
+
+  it('by finger: only the buttons answer', () => {
+    const { a, press, step } = firstVisit();
+    press('Enter');
+    const tap = (x: number, y: number) => {
+      (a.input as unknown as { pointerDown(e: unknown): void }).pointerDown({ pointerType: 'touch', pointerId: 1, clientX: x, clientY: y });
+      step();
+    };
+    tap(640, 600);
+    expect(a.scene).toBeNull();
+    tap(780, 386);
+    expect(a.scene).toBeInstanceOf(SetupScene);
   });
 });
 
