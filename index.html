@@ -35,14 +35,15 @@
       html, body, canvas { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
       body { position: fixed; inset: 0; overscroll-behavior: none; }
       canvas { display: block; }
-      /* Only on the title screen (see main.ts). Top right: the title's own buttons run along the bottom. */
-      #by { position: fixed; top: calc(8px + env(safe-area-inset-top, 0px)); right: calc(8px + var(--safe-right)); padding: 8px 12px; border-radius: 10px; background: rgba(10, 14, 26, 0.78); color: #c3cbe0; font: 600 13px system-ui, sans-serif; touch-action: manipulation; }
+      /* Only on the title screen, in a strip under the game (see main.ts). */
+      #by { position: fixed; left: 50%; transform: translateX(-50%); touch-action: manipulation; }
+      #by img { display: block; }
       #by[hidden] { display: none; }
     </style>
   </head>
   <body>
     <canvas id="game"></canvas>
-    <a id="by" href="https://www.psyclone.co.za/#back-to-the-t" target="_blank" rel="noopener">by psyclone</a>
+    <a id="by" href="https://www.psyclone.co.za/#back-to-the-t" target="_blank" rel="noopener"><picture><source media="(prefers-reduced-motion: reduce)" srcset="/by-psyclone-still.svg"><img src="/by-psyclone.svg" alt="by psyclone" width="126" height="28"></picture></a>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
